@@ -1,5 +1,6 @@
 """Exercise real HTTP handlers with fixture scans. No host security commands run."""
 import ast
+from html.parser import HTMLParser
 import http.client
 import importlib.util
 import json
@@ -142,10 +143,37 @@ class GuestHTTPTests(unittest.TestCase):
         self.assertFalse(self.thread.is_alive())
 
 
+def extract_scripts(html):
+    scripts = []
+
+    class ScriptExtractor(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self._in_script = False
+            self._buf = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag.lower() == "script":
+                self._in_script = True
+                self._buf = []
+
+        def handle_data(self, data):
+            if self._in_script:
+                self._buf.append(data)
+
+        def handle_endtag(self, tag):
+            if tag.lower() == "script" and self._in_script:
+                scripts.append("".join(self._buf))
+                self._in_script = False
+
+    ScriptExtractor().feed(html)
+    return scripts
+
+
 class SyntaxTests(unittest.TestCase):
     def test_restricted_export_and_consent_ui(self):
         html = (ROOT / "Engine/Guest Dashboard.html").read_text(encoding="utf-8")
-        script = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I)[0]
+        script = extract_scripts(html)[0]
         harness = r'''
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
@@ -203,7 +231,7 @@ vm.runInContext(SOURCE,context);
     def test_python_and_javascript_syntax(self):
         ast.parse((ROOT / "Engine/Mac and Linux Server.py").read_text(encoding="utf-8"))
         html = (ROOT / "Engine/Guest Dashboard.html").read_text(encoding="utf-8")
-        scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I)
+        scripts = extract_scripts(html)
         self.assertEqual(len(scripts), 1)
         for script in scripts:
             result = subprocess.run(["node", "--check", "--input-type=commonjs"], input=script,

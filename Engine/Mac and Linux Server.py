@@ -506,8 +506,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             elif self.path == "/api/log-read":
                 name = str(body.get("file", ""))
-                path = os.path.join(LOG_DIR, name)
-                if not SAFE_LOG.match(name) or not os.path.isfile(path):
+                log_root = os.path.realpath(LOG_DIR)
+                path = os.path.realpath(os.path.join(log_root, name))
+                if not SAFE_LOG.match(name) or not path.startswith(log_root + os.sep) or not os.path.isfile(path):
                     self.send_json({"ok": False, "text": "Log not found."})
                 else:
                     with open(path, encoding="utf-8", errors="replace") as f:

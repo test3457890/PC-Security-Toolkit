@@ -1,5 +1,7 @@
 # PC Security Toolkit
 
+[Update history and changelog](CHANGELOG.md)
+
 A local, portable security assessment project for computer owners and learners.
 Main branch: scan-only safety preview, based on the documented v3.1 source.
 This is not a released v3.2 build or a validated hardening/recovery product.

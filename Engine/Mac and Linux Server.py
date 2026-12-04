@@ -472,7 +472,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 write_log("INFO", f"Scan finished: score {scan['score']}/100, {len(scan['findings'])} issue(s): " + "; ".join(f"[{f['severity']}] {f['title']}" for f in scan["findings"]))
                 self.send_json(scan)
             elif self.path == "/api/settings":
-                self.send_json({"theme": "midnight", "platform": PLATFORM, "mode": "guest", "persistence": False, "modification": False})
+                self.send_json({"theme": "graphite", "platform": PLATFORM, "mode": "guest", "persistence": False, "modification": False})
             elif self.path == "/api/session":
                 self.send_json({"mode": "guest", "consented": SCAN_CONSENTED, "persistence": False, "modification": False,
                                 "usbModes": {"portable": "preview", "secureSession": "planned", "disposableWorkspace": "planned"}})
@@ -523,9 +523,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 SCAN_CONSENTED = True
                 self.send_json({"ok": True, "message": "Read-only scan authorized for this toolkit session."})
             elif self.path == "/api/settings":
-                theme = str(body.get("theme", "midnight"))
+                theme = str(body.get("theme", "graphite"))
                 if not re.fullmatch(r"[a-z]{2,20}", theme):
-                    theme = "midnight"
+                    theme = "graphite"
                 os.makedirs(CONFIG_DIR, exist_ok=True)
                 with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
                     json.dump({"theme": theme}, f)

@@ -28,8 +28,10 @@ an approved option. Do not disable Defender, Smart App Control, Secure Boot, fir
 UAC, updates or organization controls to run this project.
 
 The preview does not change OS controls, run elevated actions, install helpers,
-launch external tools or automatically save toolkit logs/config/reports. Themes
-last only for the page session. Export JSON report is an explicit browser download;
+launch external tools or automatically save toolkit logs/config/reports. Graphite
+is the default. Choose Graphite Light for white panels, or Classic Midnight for
+the original dark theme. Guest theme changes last only for the page session.
+Export JSON report is an explicit browser download;
 the browser chooses its location. The restricted summary excludes raw evidence and
 free-text findings by allowlist. Review every export before sharing it.
 
@@ -165,9 +167,18 @@ The toolkit is a learning and assessment aid, not a replacement for those contro
 
 ## Screenshots
 
-These are captures from the actual scan-only preview in hosted Chromium. The sample
-results and mobile light-theme images use a labeled CI test fixture, not a scan of
-your computer. They do not verify the Windows launcher or USB behavior.
+### Toolkit themes
+
+| Graphite (default) | Graphite Light |
+| --- | --- |
+| ![Live Toolkit with charcoal panels and blue controls](Docs/Screenshots/Themes/graphite.webp) | ![Live Toolkit with white panels and blue controls](Docs/Screenshots/Themes/graphite-light.webp) |
+
+[Classic Midnight and the Graphite Light mobile preview](Docs/Screenshots/Themes/README.md)
+
+### Scan-only preview
+
+These earlier captures show the scan-only preview in hosted Chromium. The sample
+results and mobile Daylight images use a labeled CI test fixture.
 
 ![Consent screen of the scan-only preview](Docs/Screenshots/Preview/01%20Consent%20screen.webp)
 

@@ -343,7 +343,7 @@
       <div id="optionsContainer">
         <div class="card"><h2>Safety & Storage</h2>
           <label class="opt-item"><input type="checkbox" id="restorePoint" checked onchange="generate()"><span><span class="opt-label">Create System Restore Point <button class="info-btn" onclick="event.preventDefault();showInfo('restorePoint')">i</button></span><span class="opt-sub">A recovery snapshot is also saved to the USB automatically.</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="storageSense" checked onchange="generate()"><span><span class="opt-label">Enable Storage Sense & Clean Safe Caches <button class="info-btn" onclick="event.preventDefault();showInfo('caches')">i</button></span><span class="opt-sub">Temp, npm cache, .cache, NuGet, Playwright.</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="storageSense" checked onchange="generate()"><span><span class="opt-label">Enable Storage Sense & Clean Safe Caches <button class="info-btn" onclick="event.preventDefault();showInfo('caches')">i</button></span><span class="opt-sub">Temp, npm cache, NuGet. Keeps .cache and Playwright.</span></span></label>
           <label class="opt-item"><input type="checkbox" id="ssdTrim" checked onchange="generate()"><span><span class="opt-label">Run SSD ReTrim <button class="info-btn" onclick="event.preventDefault();showInfo('ssdTrim')">i</button></span><span class="opt-sub">Restores NVMe/SSD write speed.</span></span></label>
           <label class="opt-item"><input type="checkbox" id="oneDriveOnDemand" onchange="generate()"><span><span class="opt-label">OneDrive Cloud-Only (Free Up Space) <button class="info-btn" onclick="event.preventDefault();showInfo('oneDrive')">i</button></span><span class="opt-sub">Frees space without deleting files.</span></span></label>
         </div>
@@ -855,7 +855,7 @@ function renderCaches(caches, sizes) {
   $('cacheTable').querySelector('tbody').innerHTML = caches.length
     ? caches.map(c => {
         const sz = sizes && sizes[c.Key] != null ? `<b>${esc(sizes[c.Key])} GB</b>` : (sizes ? '<span class="muted">0 GB</span>' : (c.SizeGB != null && c.SizeGB !== 'Present' ? `<b>${esc(c.SizeGB)}</b>` : '<span class="muted">measuring...</span>'));
-        return `<tr><td>${esc(c.Name)}</td><td>${sz}</td><td class="small muted">${c.Cleanable === false ? 'Disk Cleanup > Clean up system files' : 'Clean Safe Caches button'}</td></tr>`;
+        return `<tr><td>${esc(c.Name)}</td><td>${sz}</td><td class="small muted">${c.Cleanable === false ? (/\(kept/.test(c.Name) ? 'Kept on purpose (needed by your tools)' : 'Disk Cleanup > Clean up system files') : 'Clean Safe Caches button'}</td></tr>`;
       }).join('')
     : `<tr><td colspan="3" class="muted">All safe caches are clean!</td></tr>`;
 }
@@ -1104,7 +1104,7 @@ Enable-ComputerRestore -Drive "C:\"
 New-ItemProperty -Path "HKLM:\Software\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "SystemRestorePointCreationFrequency" -Value 0 -PropertyType DWord -Force | Out-Null
 Checkpoint-Computer -Description "Before PC Security Toolkit" -RestorePointType "MODIFY_SETTINGS"`);
   if (isChecked('storageSense')) add(String.raw`$ss = "HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy"; Ensure-Key $ss; Set-ItemProperty $ss "01" 1 -Type DWord -Force; Set-ItemProperty $ss "04" 1 -Type DWord -Force
-foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\ms-playwright", "$env:LOCALAPPDATA\Temp")) { if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force } }`);
+foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) { if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force } }`);
   if (isChecked('oneDriveOnDemand')) add(String.raw`if (Test-Path "$env:USERPROFILE\OneDrive") { attrib.exe +U -P "$env:USERPROFILE\OneDrive\*" /S /D }`);
   if (isChecked('ssdTrim')) add(`Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { Optimize-Volume -DriveLetter $_.DriveLetter -ReTrim }`);
   if (isChecked('defenderCore')) add(`Set-MpPreference -DisableRealtimeMonitoring $false -PUAProtection Enabled -EnableNetworkProtection Enabled -CloudBlockLevel Default`);

@@ -15,7 +15,7 @@ if (Test-Path -LiteralPath $toolkitRecovery) { & $toolkitRecovery -Mode Snapshot
 Write-Host "=== [SCHOOL MODE] STEP 1: RESTORE POINT & SAFE CACHE CLEANUP ===" -ForegroundColor Cyan
 Enable-ComputerRestore -Drive "C:\"
 Checkpoint-Computer -Description "Pre-School-Optimization" -RestorePointType "MODIFY_SETTINGS"
-foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
+foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
     if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force }
 }
 Optimize-Volume -DriveLetter C -ReTrim

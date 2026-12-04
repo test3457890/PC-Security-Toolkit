@@ -314,9 +314,9 @@ function Invoke-FastScan {
     foreach ($c in @(
         @{ Name = "User Temp"; Path = "$env:LOCALAPPDATA\Temp"; Cleanable = $true },
         @{ Name = "npm cache"; Path = "$env:LOCALAPPDATA\npm-cache"; Cleanable = $true },
-        @{ Name = ".cache folder"; Path = "$env:USERPROFILE\.cache"; Cleanable = $true },
+        @{ Name = ".cache folder (kept: Codex and dev tools)"; Path = "$env:USERPROFILE\.cache"; Cleanable = $false },
         @{ Name = "NuGet packages"; Path = "$env:USERPROFILE\.nuget\packages"; Cleanable = $true },
-        @{ Name = "Playwright browsers"; Path = "$env:LOCALAPPDATA\ms-playwright"; Cleanable = $true },
+        @{ Name = "Playwright browsers (kept: test tools)"; Path = "$env:LOCALAPPDATA\ms-playwright"; Cleanable = $false },
         @{ Name = "Windows.old (old Windows install)"; Path = "C:\Windows.old"; Cleanable = $false },
         @{ Name = "C:\ESD (upgrade files)"; Path = "C:\ESD"; Cleanable = $false }
     )) {

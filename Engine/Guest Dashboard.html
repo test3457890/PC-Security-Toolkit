@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-theme="graphite"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="toolkit-token" content="%%TOOLKIT-TOKEN%%">
 <title>PC Security Toolkit | Scan only</title>
 <style>
@@ -10,11 +10,39 @@
 :root[data-theme=amber]{--bg:#1c1102;--card:#2c1f0e;--text:#fff0d0;--muted:#e6cb98;--accent:#ffca64}
 :root[data-theme=ocean]{--bg:#04202b;--card:#0d3443;--text:#e3ffff;--muted:#b9d7df;--accent:#5debd5}
 :root[data-theme=contrast]{--bg:#000;--card:#000;--text:#fff;--muted:#fff;--accent:#ff0}
+:root[data-theme=graphite]{--bg:#232427;--card:#2c2d30;--text:#dcdee1;--muted:#a7aab0;--accent:#7fb2e5;--g-inset:#26272a;--g-well:#1a1b1d;--g-bar:#353639;--g-line:#3d3f43;--g-strong:#55585d;--g-row:rgba(255,255,255,.025);--g-select:#2b435d;--g-action:#386ba1;--g-action-line:#4f8dcc;--g-focus:#85b9ee;--g-warn:#d9a441}
+:root[data-theme=graphitelight]{color-scheme:light;--bg:#f3f4f6;--card:#fff;--text:#20242b;--muted:#515c6a;--accent:#1f5b94;--g-inset:#f5f6f8;--g-well:#edf0f3;--g-bar:#eef0f3;--g-line:#d7dce3;--g-strong:#8993a1;--g-row:#f5f6f8;--g-select:#dceafa;--g-action:#295d8f;--g-action-line:#346b9f;--g-focus:#235d98;--g-warn:#966200}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px 20px}h1{font-size:30px;margin:0}h2{font-size:21px}p{margin:10px 0}.muted{color:var(--muted)}section{background:var(--card);border:1px solid var(--muted);border-radius:12px;padding:20px;margin-top:20px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}button,select{font:inherit;padding:9px 16px;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--text)}button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{opacity:.6;cursor:default}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:450px;overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--muted);padding:10px}li{margin:12px 0}a{color:var(--accent)}[hidden]{display:none!important}
+/* Graphite: neutral layered workspace, thin separators, compact controls, restrained blue selection */
+:is([data-theme=graphite],[data-theme=graphitelight]) body{font-size:15px;line-height:1.55}
+:is([data-theme=graphite],[data-theme=graphitelight]) main{max-width:1040px;padding:20px 16px}
+:is([data-theme=graphite],[data-theme=graphitelight]) header{background:var(--card);border:1px solid var(--g-strong);border-radius:2px;padding:12px 14px}
+:is([data-theme=graphite],[data-theme=graphitelight]) header h1{font-size:22px;font-weight:600}
+:is([data-theme=graphite],[data-theme=graphitelight]) header>p.muted:first-child{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+:is([data-theme=graphite],[data-theme=graphitelight]) section{border-color:var(--g-line);border-radius:2px;padding:16px;margin-top:12px}
+:is([data-theme=graphite],[data-theme=graphitelight]) h2{margin:0 0 10px;padding-bottom:7px;border-bottom:1px solid var(--g-strong);color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+:is([data-theme=graphite],[data-theme=graphitelight]) button,:is([data-theme=graphite],[data-theme=graphitelight]) select{min-height:34px;padding:6px 12px;background:var(--g-bar);border-color:var(--g-strong);border-radius:2px;color:var(--text)}
+:is([data-theme=graphite],[data-theme=graphitelight]) button:hover:not(:disabled),:is([data-theme=graphite],[data-theme=graphitelight]) select:hover{background:var(--g-select);border-color:var(--g-action-line)}
+:is([data-theme=graphite],[data-theme=graphitelight]) #scan{background:var(--g-action);border-color:var(--g-action-line);color:#fff}
+:is([data-theme=graphite],[data-theme=graphitelight]) #scan:hover:not(:disabled){background:#3f78b3}
+:is([data-theme=graphite],[data-theme=graphitelight]) button:focus-visible,:is([data-theme=graphite],[data-theme=graphitelight]) select:focus-visible,:is([data-theme=graphite],[data-theme=graphitelight]) input:focus-visible,:is([data-theme=graphite],[data-theme=graphitelight]) summary:focus-visible,:is([data-theme=graphite],[data-theme=graphitelight]) a:focus-visible{outline:2px solid var(--g-focus);outline-offset:2px}
+:is([data-theme=graphite],[data-theme=graphitelight]) input[type=checkbox]{accent-color:var(--g-action-line)}
+:is([data-theme=graphite],[data-theme=graphitelight]) #status{padding:7px 10px;background:var(--g-inset);border:1px solid var(--g-line);border-left:3px solid var(--g-action-line);font-size:14px}
+:is([data-theme=graphite],[data-theme=graphitelight]) table{font-size:14px}
+:is([data-theme=graphite],[data-theme=graphitelight]) caption{text-align:left;padding-bottom:6px;color:var(--muted);font-size:12px}
+:is([data-theme=graphite],[data-theme=graphitelight]) th{background:var(--g-bar);color:var(--muted);font-size:12px;font-weight:600;padding:7px 10px}
+:is([data-theme=graphite],[data-theme=graphitelight]) th,:is([data-theme=graphite],[data-theme=graphitelight]) td{border-bottom-color:var(--g-line)}
+:is([data-theme=graphite],[data-theme=graphitelight]) td{padding:8px 10px}
+:is([data-theme=graphite],[data-theme=graphitelight]) tbody tr:nth-child(even) td{background:var(--g-row)}
+:is([data-theme=graphite],[data-theme=graphitelight]) #findings{padding-left:0;list-style:none}
+:is([data-theme=graphite],[data-theme=graphitelight]) #findings li{margin:6px 0;padding:6px 10px;background:var(--g-inset);border:1px solid var(--g-line);border-left:3px solid var(--g-warn)}
+:is([data-theme=graphite],[data-theme=graphitelight]) summary{cursor:pointer;color:var(--accent)}
+:is([data-theme=graphite],[data-theme=graphitelight]) pre{padding:10px;background:var(--g-well);border:1px solid var(--g-line);font:13px/1.5 Consolas,"Cascadia Mono",ui-monospace,monospace}
 @media(max-width:600px){#usbRoles,#usbRoles tbody,#usbRoles tr,#usbRoles td{display:block;width:100%}#usbRoles thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}#usbRoles tr{padding:10px 0;border-bottom:1px solid var(--muted)}#usbRoles td{border:0;padding:3px 0}#usbRoles td:first-child{font-weight:700}#usbRoles td:nth-child(2)::before{content:"How it starts: ";font-weight:700}#usbRoles td:nth-child(3)::before{content:"Status: ";font-weight:700}}
+@media(max-width:600px){:is([data-theme=graphite],[data-theme=graphitelight]) main{padding:12px 10px}:is([data-theme=graphite],[data-theme=graphitelight]) header h1{font-size:20px}:is([data-theme=graphite],[data-theme=graphitelight]) #usbRoles tr{border-bottom-color:var(--g-line)}:is([data-theme=graphite],[data-theme=graphitelight]) #usbRoles td{background:none}}
 </style></head><body><main>
 <header><p class="muted">Portable assessment preview</p><h1>PC Security Toolkit</h1><p>Understand this computer before changing anything.</p>
-<label for="theme">Theme</label> <select id="theme"><option value="midnight">Classic Midnight</option><option value="hacker">Hacker Terminal</option><option value="cyberpunk">Cyberpunk Neon</option><option value="amber">Retro Amber</option><option value="ocean">Deep Ocean</option><option value="light">Daylight</option><option value="contrast">High Contrast</option></select></header>
+<label for="theme">Theme</label> <select id="theme"><option value="graphite">Graphite</option><option value="graphitelight">Graphite Light</option><option value="midnight">Classic Midnight</option><option value="hacker">Hacker Terminal</option><option value="cyberpunk">Cyberpunk Neon</option><option value="amber">Retro Amber</option><option value="ocean">Deep Ocean</option><option value="light">Daylight</option><option value="contrast">High Contrast</option></select></header>
 <section aria-labelledby="scanHeading"><h2 id="scanHeading">Scan only</h2>
 <p>This preview does not change OS controls, run elevated actions, launch external tools, or save toolkit reports and logs automatically. Browser and OS activity records may remain.</p>
 <p>A scan may read device and user names, security settings, processes, ports, startup entries, browser extension metadata, and file names and sizes. It does not inspect document contents or request encryption recovery keys. Some checks require privileges and may be unavailable.</p>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="midnight">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -70,6 +70,31 @@
     --ok-text:#00ff00; --bad-text:#ff6b6b; --ok-soft:#003300; --bad-soft:#330000;
     --code-bg:#000; --code-text:#fff; --sec:#fff; --sec-ink:#000; --chip:#000; --backdrop:rgba(0,0,0,.9);
     --radius:4px; --radius-sm:4px; --bw:2px; color-scheme: dark;
+  }
+  [data-theme="graphite"] {
+    --bg:#232427; --card:#2c2d30; --panel:#323336; --border:#3d3f43;
+    --text:#dcdee1; --muted:#a7aab0; --accent:#7fb2e5; --accent-ink:#10161d; --accent-soft:rgba(79,141,204,.22);
+    --green:#5aa36f; --green-ink:#0b1a10; --amber:#d9a441; --amber-ink:#241803; --red:#c4513f; --red-ink:#fff; --orange:#d9813a;
+    --ok-text:#7cc68a; --bad-text:#f08a7a; --ok-soft:rgba(90,163,111,.18); --bad-soft:rgba(208,97,79,.2);
+    --code-bg:#1a1b1d; --code-text:#d4d6d9; --sec:#38393c; --sec-ink:#dcdee1; --chip:#303134; --backdrop:rgba(16,17,19,.8);
+    --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
+    --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
+    --g-strong:#55585d; --g-row:rgba(255,255,255,.025); --g-bar:#353639; --g-select:#2b435d; --g-action:#386ba1; --g-action-line:#4f8dcc; --g-focus:#85b9ee;
+    --g-warn-bg:#3d3420; --g-warn-fg:#f0d890; --g-warn-line:#7a6430;
+    color-scheme: dark;
+  }
+
+  [data-theme="graphitelight"] {
+    --bg:#f3f4f6; --card:#fff; --panel:#f5f6f8; --border:#d7dce3;
+    --text:#20242b; --muted:#515c6a; --accent:#1f5b94; --accent-ink:#fff; --accent-soft:#e1edf9;
+    --green:#247547; --green-ink:#fff; --amber:#f0c36d; --amber-ink:#422800; --red:#a8372a; --red-ink:#fff; --orange:#8a490d;
+    --ok-text:#205e3b; --bad-text:#9d3226; --ok-soft:#e1f2e7; --bad-soft:#fce8e4;
+    --code-bg:#edf0f3; --code-text:#263342; --sec:#eef0f3; --sec-ink:#20242b; --chip:#eef0f3; --backdrop:rgba(29,36,46,.55);
+    --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
+    --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
+    --g-strong:#8993a1; --g-row:#f5f6f8; --g-bar:#eef0f3; --g-select:#dceafa; --g-action:#295d8f; --g-action-line:#346b9f; --g-focus:#235d98;
+    --g-warn-bg:#fff4d8; --g-warn-fg:#5e430d; --g-warn-line:#c4a15c;
+    color-scheme: light;
   }
 
   /* ================= BASE ================= */
@@ -212,6 +237,49 @@
   [data-theme="hacker"] .card, [data-theme="cyberpunk"] .card { box-shadow: inset 0 0 0 1px rgba(255,255,255,.02), 0 0 18px rgba(0,0,0,.4); }
   [data-theme="cyberpunk"] .card { border-top: 2px solid var(--accent); }
   [data-theme="amber"] body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 2; background: repeating-linear-gradient(0deg, rgba(0,0,0,.15) 0, rgba(0,0,0,.15) 1px, transparent 1px, transparent 3px); }
+  /* Graphite extras: layered neutral surfaces, thin separators, compact toolbar, restrained blue selection */
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) body { font-size: 14px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) header { background: var(--card); border: 1px solid var(--g-strong); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 10px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) header h1 { font-size: 1.15rem; font-weight: 600; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn { border: 1px solid transparent; padding: 6px 12px; min-height: 32px; font-weight: 600; transition: background-color .12s, border-color .12s; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn:hover:not(:disabled) { opacity: 1; filter: brightness(1.08); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn-primary { background: var(--g-action); border-color: var(--g-action-line); color: #fff; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn-sec { background: var(--g-bar); border-color: var(--g-strong); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn-sec:hover:not(:disabled) { background: var(--g-select); border-color: var(--g-action-line); filter: none; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn-sm { min-height: 26px; padding: 3px 8px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .tabs { gap: 4px; padding: 6px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .tab-btn { background: var(--g-bar); border-color: var(--g-strong); color: var(--text); padding: 6px 12px; font-weight: 500; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .tab-btn:hover { background: var(--g-select); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .tab-btn.active { background: var(--g-action); border-color: var(--g-action-line); color: #fff; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .card { padding: 12px 14px; margin-bottom: 12px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .card h2 { margin: 0 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--g-strong); color: var(--muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .card h2 :is(.btn, .badge, .info-btn, small, label, select, input, .small, .muted, .toast) { text-transform: none; letter-spacing: normal; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .card h3 { color: var(--text); font-weight: 600; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) th { background: var(--g-bar); color: var(--muted); font-weight: 600; font-size: .76rem; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) tbody tr:nth-child(even) td { background: var(--g-row); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) tbody tr:hover td { background: rgba(79,141,204,.1); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .badge { border-radius: 2px; border: 1px solid transparent; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .badge-on { border-color: rgba(124,198,138,.45); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .badge-off { border-color: rgba(240,138,122,.5); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .badge-info { border-color: rgba(127,178,229,.45); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .finding { border-radius: 2px; border-left-width: 3px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .static-banner { background: var(--g-warn-bg); color: var(--g-warn-fg); border-color: var(--g-warn-line); border-left: 3px solid var(--amber); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .toast { color: var(--ok-text); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .profile-btn.active, :is([data-theme="graphite"], [data-theme="graphitelight"]) .cat.on { background: var(--g-select); border-color: var(--g-action-line); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .modal-card { border-color: var(--g-strong); border-top: 2px solid var(--g-action-line); box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .modal-head h3 { color: var(--text); font-weight: 600; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .score-circle { border-width: 5px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) input[type=text], :is([data-theme="graphite"], [data-theme="graphitelight"]) input[type=password], :is([data-theme="graphite"], [data-theme="graphitelight"]) textarea, :is([data-theme="graphite"], [data-theme="graphitelight"]) select { border-color: var(--g-strong); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) input[type=text]:focus, :is([data-theme="graphite"], [data-theme="graphitelight"]) input[type=password]:focus, :is([data-theme="graphite"], [data-theme="graphitelight"]) textarea:focus, :is([data-theme="graphite"], [data-theme="graphitelight"]) select:focus { border-color: var(--g-action-line); }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) :focus-visible { outline: 2px solid var(--g-focus); outline-offset: 2px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .theme-card { border-radius: 3px; }
+  :is([data-theme="graphite"], [data-theme="graphitelight"]) .q-chip { border-radius: 2px; }
+  @media (max-width: 600px) {
+    :is([data-theme="graphite"], [data-theme="graphitelight"]) header { padding: 8px 10px; }
+    :is([data-theme="graphite"], [data-theme="graphitelight"]) .tabs { padding: 4px; }
+    :is([data-theme="graphite"], [data-theme="graphitelight"]) .tab-btn { padding: 8px 10px; min-height: 36px; }
+    :is([data-theme="graphite"], [data-theme="graphitelight"]) .btn { min-height: 36px; }
+  }
   @keyframes blink { 50% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { header h1::after { animation: none !important; } }
   @media (max-width: 600px) { header h1 { font-size: 1.15rem; } [data-theme="hacker"] header h1::before { content: "# "; } }
@@ -622,6 +690,8 @@ window.addEventListener('unhandledrejection', e => logToServer(`Page error: ${e.
 // Themes
 // ============================================================================
 const THEMES = [
+  { id: 'graphite', name: 'Graphite', desc: 'Charcoal panels and blue controls', sw: ['#232427', '#2c2d30', '#7fb2e5', '#5aa36f'] },
+  { id: 'graphitelight', name: 'Graphite Light', desc: 'White panels and blue controls', sw: ['#f3f4f6', '#fff', '#295d8f', '#247547'] },
   { id: 'midnight', name: 'Classic Midnight', desc: 'The original look', sw: ['#0b1120', '#162033', '#38bdf8', '#22c55e'] },
   { id: 'hacker', name: 'Hacker Terminal', desc: 'Green-on-black + code rain', sw: ['#000', '#020a03', '#00ff41', '#86ffa6'] },
   { id: 'cyberpunk', name: 'Cyberpunk Neon', desc: 'Hot pink and cyan', sw: ['#0d0221', '#1a0b3a', '#ff2a6d', '#05d9e8'] },
@@ -642,7 +712,7 @@ function openThemes() {
   $('infoModal').classList.add('open');
 }
 function setTheme(id, quiet) {
-  if (!THEMES.find(t => t.id === id)) id = 'midnight';
+  if (!THEMES.find(t => t.id === id)) id = 'graphite';
   document.documentElement.dataset.theme = id;
   try { localStorage.setItem('toolkit-theme', id); } catch (e) {}
   if (!quiet) {
@@ -750,7 +820,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
     $('staticBanner').style.display = 'block';
     $('runLiveBtn').style.display = 'none';
   }
-  setTheme(document.documentElement.dataset.theme || 'midnight', true);
+  setTheme(document.documentElement.dataset.theme || 'graphite', true);
   try { const t = sessionStorage.getItem('toolkit-tab'); if (t && $(t)) goTab(t); } catch (e) {}
   generate();
 })();
@@ -1163,7 +1233,7 @@ function offlineAdvisorReply(q) {
   if (/(ipad|iphone|ios|apple|phone|tablet|android|chromebook)/.test(ql)) {
     return 'Phones and tablets (📱 tab):\n• iPhone/iPad: plug in, unlock, tap "Trust This Computer", then "Scan Connected Device". Work through the 🍎 Apple Safety Checklist, and use the spyware check on a backup you made with Apple Devices.\n• Android: get Google\'s adb (link in the Android Spyware Check card), turn on USB debugging, plug in and scan. It flags an unlocked bootloader, old patches, Accessibility and Device admin apps, and apps not from an app store. Then use the Android checklist.\n• Chromebook: use the 💻 Chromebook tab of the checklist. A PC can\'t scan a Chromebook; it checks itself every time it starts.';
   }
-  if (/(theme|color|colour|dark|hacker|look)/.test(ql)) return 'Click 🎨 Themes at the top. Pick Hacker Terminal, Cyberpunk Neon, Retro Amber, Deep Ocean, Daylight, High Contrast, or the Classic Midnight look. Your choice is saved on the USB.';
+  if (/(theme|color|colour|dark|hacker|look)/.test(ql)) return 'Click 🎨 Themes at the top. Pick Graphite (the default), Graphite Light, Classic Midnight, Hacker Terminal, Cyberpunk Neon, Retro Amber, Deep Ocean, Daylight, or High Contrast. Your choice is saved on the USB.';
   if (!lastScan) return 'Click "Rescan PC" at the top first so I can look at this computer.';
   const d = lastScan;
   if (/(infect|virus|malware|spyware|hitman|hack)/.test(ql)) {

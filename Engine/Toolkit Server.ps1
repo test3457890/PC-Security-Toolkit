@@ -1047,14 +1047,14 @@ try {
                 '/api/settings' {
                     if ($method -eq 'POST') {
                         $theme = [string]$body.theme
-                        if ($theme -notmatch '^[a-z]{2,20}$') { $theme = 'midnight' }
+                        if ($theme -notmatch '^[a-z]{2,20}$') { $theme = 'graphite' }
                         Write-JsonFile $settingsFile @{ theme = $theme }
                         Send-Json $res @{ ok = $true }
                     } elseif ($script:guestMode) {
-                        Send-Json $res @{ theme = 'midnight'; platform = 'Windows'; mode = 'guest'; persistence = $false; modification = $false }
+                        Send-Json $res @{ theme = 'graphite'; platform = 'Windows'; mode = 'guest'; persistence = $false; modification = $false }
                     } else {
                         $s = Read-JsonFile $settingsFile
-                        Send-Json $res @{ theme = $(if ($s -and $s.theme) { $s.theme } else { 'midnight' }); platform = 'Windows'; computer = $env:COMPUTERNAME; mode = 'owner'; persistence = $true; modification = $true }
+                        Send-Json $res @{ theme = $(if ($s -and $s.theme) { $s.theme } else { 'graphite' }); platform = 'Windows'; computer = $env:COMPUTERNAME; mode = 'owner'; persistence = $true; modification = $true }
                     }
                 }
 

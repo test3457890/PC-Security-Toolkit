@@ -116,7 +116,11 @@ function Read-Body($req) {
 function Quote-PS([string]$s) { return "'" + ($s -replace "'", "''") + "'" }
 
 function Start-Elevated([string]$scriptText, [string]$fileName, [string]$label) {
-    $tmp = Join-Path $env:TEMP $fileName
+    # Hardened (restored v3.1): random temp name + SHA-256 fingerprint, checked by
+    # 'Verified Run.ps1', which shows the script and needs you to type RUN before it runs.
+    if (-not $scriptText.Trim()) { return @{ ok = $false; message = 'Nothing to run.' } }
+    if ($scriptText.Length -gt 200KB) { return @{ ok = $false; message = 'Script too large.' } }
+    $tmp = Join-Path $env:TEMP ("PCST-" + [guid]::NewGuid().ToString('N') + ".ps1")
     $pre = ''
     if ($label -and (Test-Path -LiteralPath $recovery)) {
         $pre = "`$toolkitRecovery = $(Quote-PS $recovery)`r`n" +
@@ -128,11 +132,18 @@ function Start-Elevated([string]$scriptText, [string]$fileName, [string]$label) 
     $pre = "Start-Transcript -LiteralPath $(Quote-PS $runLog) -Append | Out-Null`r`n" + $pre
     $post = "`r`n`r`nStop-Transcript | Out-Null`r`nWrite-Host 'A full log of this run is saved in the toolkit Logs folder.' -ForegroundColor DarkGray`r`n"
     Write-Log 'INFO' "Starting elevated script '$label' (log: $([IO.Path]::GetFileName($runLog)))"
-    Set-Content -LiteralPath $tmp -Value ($pre + $scriptText + $post) -Encoding UTF8
+    $bytes = [Text.Encoding]::UTF8.GetBytes($pre + $scriptText + $post)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant()
+    [IO.File]::WriteAllBytes($tmp, $bytes)
+    $runner = Join-Path $engineDir 'Verified Run.ps1'
+    $safeLabel = (($label -replace '[^A-Za-z0-9 \-]', '').Trim())
+    if (-not $safeLabel) { $safeLabel = 'Toolkit fix' }
     try {
-        Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$tmp`"" -ErrorAction Stop
-        return @{ ok = $true; message = "Started! Click 'Yes' on the Windows permission prompt." }
+        Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$runner`" -ScriptPath `"$tmp`" -Sha256 $hash -Label `"$safeLabel`"" -ErrorAction Stop
+        return @{ ok = $true; message = "Started! Click 'Yes' on the Windows prompt, check the script, then type RUN." }
     } catch {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         return @{ ok = $false; message = "Cancelled - Windows permission was not given." }
     }
 }
@@ -665,6 +676,15 @@ try {
             if (-not $path.StartsWith('/api/')) { $res.StatusCode = 404; $res.Close(); continue }
             if ($req.Headers['X-Toolkit-Token'] -ne $token) { Send-Json $res @{ ok = $false; message = 'Missing or wrong toolkit token. Reload the page.' } 403; continue }
 
+            # Hardened: a POST must come from the toolkit's own page, not another website or program.
+            if ($method -eq 'POST') {
+                $origin = [string]$req.Headers['Origin']
+                if ($origin -notin @("http://127.0.0.1:$port", "http://localhost:$port")) {
+                    Write-Log 'WARN' "Refused $path from origin '$origin'"
+                    Send-Json $res @{ ok = $false; message = 'Refused: request did not come from the toolkit page.' } 403; continue
+                }
+            }
+
             $body = $null
             if ($method -eq 'POST') { $body = Read-Body $req }
 
@@ -782,7 +802,8 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
 
                 '/api/clean-caches' {
                     $before = [math]::Round((Get-PSDrive C).Free / 1GB, 2)
-                    foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\ms-playwright", "$env:LOCALAPPDATA\Temp")) {
+                    # .cache (Codex runtimes etc.) and ms-playwright are left alone: tools on this PC need them.
+                    foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
                         if (Test-Path -LiteralPath $c) { Remove-Item "$c\*" -Recurse -Force -ErrorAction SilentlyContinue }
                     }
                     $after = [math]::Round((Get-PSDrive C).Free / 1GB, 2)

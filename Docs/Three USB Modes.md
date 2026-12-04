@@ -24,6 +24,17 @@ legacy Recovery launcher remain unaudited modification entry points, outside Gue
 Mode; do not run them on borrowed/managed machines. This PR does not fix their
 rollback limitations. Do not describe all P0 concerns as resolved.
 
+## Owner Mode (not one of the three roles)
+
+`START HERE Owner Mode Windows.bat` (repository only, not in the curated preview) starts
+`Toolkit Server.ps1 -Mode Owner` after the user types YES to confirm the computer is
+theirs. It serves the restored v3.1 `Live Toolkit.html`; admin changes run only through
+`Verified Run.ps1` (fingerprinted, shown in full, typed RUN). It keeps the Guest Mode
+token/Host/Origin/JSON checks but not the allowlist, and it writes logs, settings and
+reports. It is not the Secure Session USB: there is no host helper, no enrollment, no
+credential check, and the legacy rollback limitations still apply. Guest Mode stays the
+default for every launcher.
+
 ## Secure Session USB acceptance requirements
 
 No helper, autorun.inf or insert-trigger installation is included. Windows USB

@@ -37,6 +37,34 @@ Choose End session, confirm the launcher finishes, close the page and safely eje
 the drive. Closing a browser tab alone does not stop the server. OS/browser/network
 records can remain. This software makes no zero-trace or anonymity guarantee.
 
+## Owner Mode (Windows, your own PC only)
+
+Guest Mode above stays the default. For a computer you own, the full v3.1 toolkit
+(with fix buttons) can be started separately with `START HERE Owner Mode Windows.bat`.
+It asks you to type YES to confirm the PC is yours, then runs
+`Engine\Toolkit Server.ps1 -Mode Owner`, which serves `Engine/Live Toolkit.html`.
+
+- Every administrator change goes through `Engine/Verified Run.ps1`: the script gets a
+  random name and a SHA-256 fingerprint, is shown in full, and runs only after you type RUN.
+  It stops if the file changed after it was fingerprinted.
+- The same token, Host, Origin, JSON and request-size checks as Guest Mode apply
+  (Owner Mode allows larger bodies, up to 8 MB, for scripts, saved modules and reports).
+- Owner Mode keeps logs, settings and reports in the toolkit folder (`Logs`, `Config`, `Reports`).
+- Included: Script Builder with your own modules, presets and an editable final script;
+  AI advisor (offline rules, local AI, or a cloud API with your own key, encrypted with
+  Windows DPAPI and with personal details redacted before sending); "Was I hacked?"
+  read-only check; Apple, Android and Chromebook checklists; iPhone/Android spyware checks
+  with Amnesty International's MVT and AndroidQF (run in WSL); Family Plan with a
+  PBKDF2-SHA256 (600,000 rounds) parent PIN; Recovery Mode.
+- Apple devices are read-only. Android app removal is limited to apps the user installed.
+- The curated preview ZIP stays Guest-only: it does not include the Owner launcher or
+  `Live Toolkit.html`, and `-Mode Owner` refuses to start without them. Use `git clone`
+  for Owner Mode.
+
+Owner Mode is the restored v3.1 toolkit, not the planned Secure Session USB below, and
+the rollback limits in "What changed from v3.1" still apply. Never use it on a borrowed,
+school or work computer.
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |
@@ -52,7 +80,8 @@ on insertion. No mode promises to erase audit logs or bypass managed-device rule
 
 ## What changed from v3.1
 
-The ordinary launchers now serve `Engine/Guest Dashboard.html`. Servers enforce a
+The ordinary launchers serve `Engine/Guest Dashboard.html` (Owner Mode, above, is the
+separate opt-in exception for your own Windows PC). Servers enforce a
 small route allowlist before the legacy dispatch code, require scan consent, check
 methods and browser Origin, and bound JSON request sizes. APIs for arbitrary scripts,
 cleanup, family/mobile changes, recovery, persistent reports/settings, external tools

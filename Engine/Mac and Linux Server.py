@@ -405,27 +405,52 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if isinstance(obj, dict) and "message" in obj:
             write_log("INFO" if obj.get("ok") else "WARN", f"{self.path}: {obj['message']}")
 
+    def discard_small_body(self, limit=4096):
+        # Before refusing a request, read (and ignore) a small declared body. Otherwise Windows
+        # resets the connection because unread data is left behind, and the client never sees
+        # the refusal. Larger bodies are never read.
+        if self.headers.get("Transfer-Encoding"):
+            # No declared length: take only what has already arrived, briefly.
+            try:
+                self.connection.settimeout(0.2)
+                self.rfile.read1(limit)
+            except OSError:
+                pass
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return
+        if 0 < length <= limit:
+            try:
+                self.connection.settimeout(10)
+                self.rfile.read(length)
+            except OSError:
+                pass
+
+    def refuse(self, obj, status):
+        self.discard_small_body()
+        self.send_json(obj, status)
+        return False
+
     def guard(self):
         if self.headers.get("Host") not in ALLOWED_HOSTS:
+            self.discard_small_body()
             self.send_response(403)
             self.end_headers()
             return False
         if self.path.startswith("/api/") and self.headers.get("X-Toolkit-Token") != TOKEN:
-            self.send_json({"ok": False, "message": "Missing or wrong toolkit token. Reload the page."}, 403)
-            return False
+            return self.refuse({"ok": False, "message": "Missing or wrong toolkit token. Reload the page."}, 403)
         origin = self.headers.get("Origin")
         expected_origin = f"http://{self.headers.get('Host')}"
         if origin and origin != expected_origin:
-            self.send_json({"ok": False, "code": "origin_denied", "message": "Origin denied."}, 403)
-            return False
+            return self.refuse({"ok": False, "code": "origin_denied", "message": "Origin denied."}, 403)
         if self.command == "POST" and not origin:
-            self.send_json({"ok": False, "code": "origin_required", "message": "Same-origin browser request required."}, 403)
-            return False
+            return self.refuse({"ok": False, "code": "origin_required", "message": "Same-origin browser request required."}, 403)
         if self.path.startswith("/api/"):
             status, code = guest_decision(self.path, self.command, SCAN_CONSENTED)
             if status != 200:
-                self.send_json({"ok": False, "code": code, "message": "Scan only. Confirm permission before scanning. Changes and persistent data are unavailable in this preview."}, status)
-                return False
+                return self.refuse({"ok": False, "code": code, "message": "Scan only. Confirm permission before scanning. Changes and persistent data are unavailable in this preview."}, status)
         return True
 
     def do_GET(self):
@@ -476,10 +501,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             length = -1
         if length < 0 or length > 4096 or self.headers.get("Transfer-Encoding"):
+            self.discard_small_body(65536)
             self.send_json({"ok": False, "message": "Known request size of at most 4096 bytes required."}, 413)
             return
         if self.headers.get_content_type() != "application/json":
-            self.send_json({"ok": False, "message": "JSON required."}, 415)
+            self.refuse({"ok": False, "message": "JSON required."}, 415)
             return
         try:
             self.connection.settimeout(10)

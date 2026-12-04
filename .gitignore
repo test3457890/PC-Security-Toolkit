@@ -17,6 +17,7 @@ Docs/System Optimization Storage and Security Report.docx
 # ---------------------------------------------------------------------------
 Tools/HitmanPro*.exe
 Tools/adb/
+Tools/androidqf/
 
 # Junk
 __pycache__/

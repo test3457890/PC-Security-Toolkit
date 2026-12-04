@@ -132,6 +132,17 @@
   .msg.user { background: var(--accent-soft); margin-left: auto; }
   .msg.bot { background: var(--card); border: var(--bw) solid var(--border); }
   .chat-input-row { display: flex; gap: 8px; }
+  .msg .ai-code { white-space: pre; overflow-x: auto; background: var(--code-bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0; font-size: .8rem; }
+  .ai-code-actions { margin: 4px 0 8px; }
+  .param-in { width: 60px; padding: 2px 6px; margin: 0 2px; }
+  #codePreview[contenteditable="plaintext-only"], #codePreview[contenteditable="true"] { outline: 2px dashed var(--accent); }
+  .mymod { border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; }
+  .mymod .row { margin-top: 6px; }
+  .mod-editor textarea { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: .8rem; }
+  .mod-editor input[type=text] { width: 100%; box-sizing: border-box; }
+  .ai-set label { display: block; margin: 6px 0; }
+  .ai-set input[type=text], .ai-set input[type=password], .ai-set select { width: 100%; box-sizing: border-box; margin-top: 3px; }
+  .ai-mode { padding: 8px 10px; border: var(--bw) solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
   input[type=text], input[type=password], textarea, select { background: var(--code-bg); border: var(--bw) solid var(--border); color: var(--text); padding: 8px 11px; border-radius: var(--radius-sm); font-size: .88rem; font-family: inherit; }
   [data-theme="light"] input[type=text], [data-theme="light"] input[type=password], [data-theme="light"] textarea, [data-theme="light"] select { background: #fff; color: var(--text); }
   .chat-input-row input { flex: 1; min-width: 0; }
@@ -258,9 +269,31 @@
           <h2><span class="h-left">Detected Issues & Recommendations <button class="info-btn" onclick="showInfo('findings')">i</button></span></h2>
           <div id="findingsList"><p class="muted">Waiting for live scan...</p></div>
         </div>
+        <div class="card" id="hackCard">
+          <h2><span class="h-left">🕵️ Was I hacked? <button class="info-btn" onclick="showInfo('hackCheck')">i</button></span>
+            <select id="hackDays" class="param-in" title="How far back to look"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></h2>
+          <p class="small muted" style="margin-top:0">Reads Windows' own logs and settings for signs of a break-in. Read-only: nothing is changed.</p>
+          <div class="row">
+            <button class="btn btn-primary btn-sm" onclick="runHackCheck(false)">🔍 Quick check</button>
+            <button class="btn btn-sec btn-sm" onclick="runHackCheck(true)">🛡️ Deep check (as admin)</button>
+            <button class="btn btn-sec btn-sm" onclick="loadHackResult()">📂 Load deep check results</button>
+          </div>
+          <div id="hackResult" style="margin-top:10px"></div>
+          <details style="margin-top:8px"><summary class="small"><b>Also check your online accounts</b> (most hacks happen there, not on the PC)</summary>
+            <ul class="small" style="margin:6px 0 0 18px; padding:0">
+              <li><b>Google:</b> <a href="https://myaccount.google.com/notifications" target="_blank" rel="noopener noreferrer">recent security activity</a> and <a href="https://myaccount.google.com/device-activity" target="_blank" rel="noopener noreferrer">your devices</a></li>
+              <li><b>Microsoft:</b> <a href="https://account.live.com/Activity" target="_blank" rel="noopener noreferrer">recent sign-in activity</a></li>
+              <li><b>Apple:</b> Settings > your name > scroll to the device list (on the iPhone)</li>
+              <li><b>Email:</b> check forwarding rules and filters you did not create (attackers use them to copy or hide mail)</li>
+              <li><b>Data breaches:</b> <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener noreferrer">haveibeenpwned.com</a> shows if your email was in a leak</li>
+              <li><b>Money:</b> look for small "test" charges on bank and card statements</li>
+            </ul>
+            <p class="small muted">Something wrong? Change passwords from a different, clean device, sign out everywhere, turn on passkeys or 2-step verification, then run a Microsoft Defender Offline scan.</p>
+          </details>
+        </div>
       </div>
       <div class="card">
-        <h2><span class="h-left">💬 Ask the Offline Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span id="aiBadge" class="small muted" style="font-weight:500;">Rule engine ready</span></h2>
+        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
         <div class="quick-qs">
           <button class="q-chip" onclick="askPreset('Is this computer safe or infected?')">Is this PC infected?</button>
           <button class="q-chip" onclick="askPreset('Is this PC safe for public Wi-Fi?')">Safe for public Wi-Fi?</button>
@@ -270,13 +303,14 @@
           <button class="q-chip" onclick="askPreset('How do I scan my iPad?')">Scan my iPad</button>
           <button class="q-chip" onclick="askPreset('What should I do on a friend\'s computer?')">Friend's PC checklist</button>
           <button class="q-chip" onclick="askPreset('Are there any open ports or backdoors?')">Any backdoors?</button>
+          <button class="q-chip" onclick="askPreset('Was I hacked? Explain my Was I hacked check results.')">Was I hacked?</button>
         </div>
         <div class="chat-box" id="chatBox" aria-live="polite">
           <div class="msg bot">Hi! Click any ⓘ icon for a plain-English explanation, or ask me anything about this computer, your iPad, the Family Plan, or Recovery Mode.</div>
         </div>
         <div class="chat-input-row">
           <input type="text" id="chatInput" placeholder="Ask about ports, Wi-Fi, storage, kids, iPad, undoing changes..." onkeydown="if(event.key==='Enter') sendChat()">
-          <button class="btn btn-primary" onclick="sendChat()">Ask</button>
+          <button class="btn btn-primary" id="chatSend" onclick="sendChat()">Ask</button>
         </div>
       </div>
     </div>
@@ -339,11 +373,12 @@
       <button class="profile-btn" onclick="applyPreset('gaming', this)"><span class="profile-title">🎮 Gaming & GNS3 Lab</span><span class="profile-desc">Keeps games, anti-cheats and GNS3/VMs intact.</span></button>
       <button class="profile-btn" onclick="applyPreset('audit', this)"><span class="profile-title">🔍 Friend PC Audit</span><span class="profile-desc">Read-only check; changes zero settings.</span></button>
     </div>
+    <div class="profiles" id="myPresets"></div>
     <div class="grid-2">
       <div id="optionsContainer">
         <div class="card"><h2>Safety & Storage</h2>
           <label class="opt-item"><input type="checkbox" id="restorePoint" checked onchange="generate()"><span><span class="opt-label">Create System Restore Point <button class="info-btn" onclick="event.preventDefault();showInfo('restorePoint')">i</button></span><span class="opt-sub">A recovery snapshot is also saved to the USB automatically.</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="storageSense" checked onchange="generate()"><span><span class="opt-label">Enable Storage Sense & Clean Safe Caches <button class="info-btn" onclick="event.preventDefault();showInfo('caches')">i</button></span><span class="opt-sub">Temp, npm cache, .cache, NuGet, Playwright.</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="storageSense" checked onchange="generate()"><span><span class="opt-label">Enable Storage Sense & Clean Safe Caches <button class="info-btn" onclick="event.preventDefault();showInfo('caches')">i</button></span><span class="opt-sub">Temp, npm cache, NuGet. Keeps .cache and Playwright.</span></span></label>
           <label class="opt-item"><input type="checkbox" id="ssdTrim" checked onchange="generate()"><span><span class="opt-label">Run SSD ReTrim <button class="info-btn" onclick="event.preventDefault();showInfo('ssdTrim')">i</button></span><span class="opt-sub">Restores NVMe/SSD write speed.</span></span></label>
           <label class="opt-item"><input type="checkbox" id="oneDriveOnDemand" onchange="generate()"><span><span class="opt-label">OneDrive Cloud-Only (Free Up Space) <button class="info-btn" onclick="event.preventDefault();showInfo('oneDrive')">i</button></span><span class="opt-sub">Frees space without deleting files.</span></span></label>
         </div>
@@ -361,14 +396,19 @@
           <label class="opt-item"><input type="checkbox" id="disableRemote" checked onchange="generate()"><span><span class="opt-label">Disable Remote Assistance, RDP, WinRM & LMS <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_remote')">i</button></span></span></label>
           <label class="opt-item"><input type="checkbox" id="disableGuest" checked onchange="generate()"><span><span class="opt-label">Disable the Guest Account</span></span></label>
           <label class="opt-item"><input type="checkbox" id="doSvcHttp" checked onchange="generate()"><span><span class="opt-label">Stop Windows Update P2P Sharing <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_dosvc')">i</button></span></span></label>
-          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock (10 min battery / 15 min plugged in)</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Database (3306) & CDP (5040) on Public Wi-Fi</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="dbManual" checked onchange="generate()"><span><span class="opt-label">Set MySQL, SQL Server & Maps services to Manual</span></span></label>
           <label class="opt-item"><input type="checkbox" id="browserPolicy" checked onchange="generate()"><span><span class="opt-label">Disable Edge/Chrome Password Manager & Background Mode</span></span></label>
           <label class="opt-item"><input type="checkbox" id="filmoraLockdown" onchange="generate()"><span><span class="opt-label">Wondershare Filmora Offline Isolation (If Installed)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="sasCookiesOnly" onchange="generate()"><span><span class="opt-label">SUPERAntiSpyware On-Demand Only</span></span></label>
           <label class="opt-item"><input type="checkbox" id="gns3Keep" onchange="generate()"><span><span class="opt-label">Keep GNS3 Labs Working on Private LAN</span></span></label>
           <label class="opt-item"><input type="checkbox" id="wingetUpdate" onchange="generate()"><span><span class="opt-label">Silently Update Apps with Winget</span></span></label>
+        </div>
+        <div class="card"><h2><span class="h-left">🧩 My Modules <button class="info-btn" onclick="showInfo('myModules')">i</button></span>
+          <span class="row"><button class="btn btn-sec btn-sm" onclick="editModule()">➕ New</button><button class="btn btn-sec btn-sm" onclick="$('myImportFile').click()">📥 Import</button><button class="btn btn-sec btn-sm" onclick="exportMyScripts()">📤 Export</button></span></h2>
+          <input type="file" id="myImportFile" accept=".ps1,.json" style="display:none" onchange="importMyScripts(this)">
+          <div id="myModulesList"><p class="muted small">No modules yet. Click ➕ New to write one, 📥 Import a .ps1 file, or save a script the AI suggests.</p></div>
         </div>
       </div>
       <div class="card">
@@ -378,9 +418,12 @@
           <button class="btn btn-primary" onclick="downloadScript()">⬇️ Download .ps1</button>
           <button class="btn btn-sec" onclick="goTab('tab8')">↩️ Undo (Recovery Mode)</button>
           <button class="btn btn-sec" onclick="copyCode()">📋 Copy</button>
+          <button class="btn btn-sec" id="editScriptBtn" onclick="toggleEditScript()">✏️ Edit script</button>
+          <button class="btn btn-sec" onclick="saveMyPreset()">💾 Save as my preset</button>
         </div>
-        <p class="small muted" style="margin-top:0;">Before anything runs, the toolkit saves a recovery snapshot on the USB, so you can undo it from the Recovery Mode tab.</p>
-        <pre id="codePreview"></pre>
+        <p class="small muted" style="margin-top:0;">Before anything runs, the toolkit saves a recovery snapshot on the USB, so you can undo it from the Recovery Mode tab. You always see the final script and type RUN before it runs.</p>
+        <div id="editNote" class="finding MEDIUM" style="display:none">✏️ <b>Edited by hand.</b> Ticking boxes won't change the script until you click <button class="btn btn-sec btn-sm" onclick="resetScript()">↺ Reset to the ticked modules</button></div>
+        <pre id="codePreview" oninput="scriptEdited = true; $('editNote').style.display = '';"></pre>
       </div>
     </div>
   </section>
@@ -399,21 +442,39 @@
           <div id="appleBox" class="muted small">No scan yet.</div>
         </div>
         <div class="card">
-          <h2>🤖 Android Apps over USB (no root needed)</h2>
-          <div class="table-wrap"><table id="androidTable"><thead><tr><th>App package</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
+          <h2>🤖 Android Security Check over USB (no root needed)</h2>
+          <div id="androidFindings"></div>
+          <div class="table-wrap"><table id="androidTable"><thead><tr><th>App you installed</th><th>Installed from</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
         </div>
       </div>
-      <div class="card">
-        <h2>🛡️ iPad & iPhone Security Checklist</h2>
-        <div class="finding LOW"><b>Passcode + Face ID / Touch ID:</b> <span class="muted">Settings > Face ID & Passcode. Use 6 digits or more. This is also what encrypts the device.</span></div>
-        <div class="finding LOW"><b>Stolen Device Protection:</b> <span class="muted">Settings > Face ID & Passcode > turn ON. Stops a thief who saw your passcode from changing your Apple Account.</span></div>
-        <div class="finding LOW"><b>Find My iPad / iPhone:</b> <span class="muted">Settings > [your name] > Find My > ON, plus "Send Last Location".</span></div>
-        <div class="finding LOW"><b>Automatic updates:</b> <span class="muted">Settings > General > Software Update > Automatic Updates > turn on Security Responses and iPadOS/iOS updates.</span></div>
-        <div class="finding LOW"><b>App tracking & Safari privacy:</b> <span class="muted">Settings > Privacy & Security > Tracking > turn OFF "Allow Apps to Request to Track". In Safari turn on "Hide IP Address".</span></div>
-        <div class="finding LOW"><b>Lockdown Mode (optional):</b> <span class="muted">Settings > Privacy & Security > Lockdown Mode. Extreme protection for travel or if you think you're being targeted.</span></div>
-        <div class="finding LOW"><b>Android: Private DNS:</b> <span class="muted">Settings > Network > Private DNS > <code>dns.quad9.net</code> blocks malware and phishing sites.</span></div>
-        <div class="finding LOW"><b>Android: turn USB debugging OFF</b> <span class="muted">in Developer Options when you are done scanning.</span></div>
-        <p class="small muted">Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
+      <div>
+        <div class="card">
+          <h2><span class="h-left">🍎 Apple Safety Checklist <button class="info-btn" onclick="showInfo('appleChecklist')">i</button></span><span id="appleProgress" class="small muted"></span></h2>
+          <div class="row" id="appleDeviceTabs" style="margin-bottom:8px"></div>
+          <div id="appleChecklist"></div>
+          <p class="small muted">Everything here uses Apple's own settings on the device, so it is fully within Apple's rules. Your ticks are saved in this browser. Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
+        </div>
+        <div class="card">
+          <h2><span class="h-left">🕵️ iPhone & iPad Spyware Check <button class="info-btn" onclick="showInfo('mvt')">i</button></span></h2>
+          <p class="small">Checks a backup of your device for signs of known spyware (like Pegasus) with <b>Amnesty International's Mobile Verification Toolkit</b>. It only reads your own backup: nothing on the phone is changed.</p>
+          <div class="finding LOW"><b>1.</b> Install Apple's free <b>Apple Devices</b> app <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Open Microsoft Store</button></div>
+          <div class="finding LOW"><b>2.</b> Plug in the iPhone/iPad, tap <b>Trust</b>. In Apple Devices tick <b>Encrypt local backup</b> (pick a password you'll remember), then <b>Back Up Now</b>.</div>
+          <div class="finding LOW"><b>3.</b> <button class="btn btn-primary btn-sm" onclick="startSpywareCheck()">🕵️ Start spyware check</button> <span class="small muted">Uses Ubuntu (WSL) on this PC; installs MVT the first time after asking you.</span></div>
+        </div>
+        <div class="card">
+          <h2><span class="h-left">🤖 Android, Google & Chromebook Checklist <button class="info-btn" onclick="showInfo('googleChecklist')">i</button></span><span id="googleProgress" class="small muted"></span></h2>
+          <div class="row" id="googleDeviceTabs" style="margin-bottom:8px"></div>
+          <div id="googleChecklist"></div>
+          <p class="small muted">Everything here uses Google's own settings on the device, so it is fully within Google's rules. Chromebooks can't be scanned from a PC (ChromeOS checks itself every time it starts), so this checklist is the Chromebook check. Your ticks are saved in this browser.</p>
+        </div>
+        <div class="card">
+          <h2><span class="h-left">🕵️ Android Spyware Check <button class="info-btn" onclick="showInfo('mvtAndroid')">i</button></span></h2>
+          <p class="small">Looks for signs of known spyware with <b>Amnesty International's AndroidQF and MVT</b>. Uses USB debugging only: no root, nothing on the phone is changed.</p>
+          <div class="finding LOW"><b>1.</b> Get Google's <b>adb</b> for the scan above <button class="btn btn-sec btn-sm" onclick="openThing('platform-tools')">🌐 Google's download page</button> and Amnesty's <b>AndroidQF</b> (Windows file) <button class="btn btn-sec btn-sm" onclick="openThing('androidqf')">🌐 AndroidQF releases</button></div>
+          <div class="finding LOW"><b>2.</b> Unzip/put them in the toolkit's Tools folder (<code>Tools\adb</code>, <code>Tools\androidqf</code>) <button class="btn btn-sec btn-sm" onclick="openThing('android-tools')">📂 Open Tools folder</button></div>
+          <div class="finding LOW"><b>3.</b> On the phone turn on <b>USB debugging</b>, plug in, tap <b>Allow</b>. Then <button class="btn btn-primary btn-sm" onclick="startAndroidSpywareCheck()">🕵️ Start Android spyware check</button></div>
+          <p class="small muted">Turn USB debugging off again when you're done.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -617,7 +678,8 @@ function rain(on) {
 const INFO_DB = {
   score: { title: 'System Health & Security Score (0 to 100)', what: 'A quick overall grade of how protected, clean and fast this computer is right now.', why: 'It checks disk space, Defender, the firewall, UAC, disk encryption, Windows updates, the Wi-Fi you are on, Wi-Fi spoofing protections, open ports, backdoors and privacy settings. Above 85 is strong; below 60 means important protections are missing.', safe: '100% read-only.' },
   findings: { title: 'Detected Issues & Recommendations', what: 'A prioritized list of anything slowing down or exposing this computer.', why: 'Critical/High items are real risks (for example the firewall being off or an open Wi-Fi network). Medium/Low items are privacy or performance improvements.', safe: 'Review each item before changing anything in the Script Builder.' },
-  advisor: { title: 'Offline Advisor', what: 'An instant Q&A helper that reads the live scan and answers in plain English.', why: 'Works 100% offline. If Ollama is running locally on port 11434, it automatically uses your local AI model too.', safe: 'Never sends your data to the cloud.' },
+  myModules: { title: 'My Modules', what: 'Your own PowerShell steps, saved as extra checkboxes in the Script Builder. Each can have an undo script and settings boxes: write {{Name=default}} in the script and you get a box to fill in. Save the ticked boxes, modules and settings as your own ⭐ preset, and use Export / Import to copy them to another PC.', why: 'So the toolkit fits your PC: for example a "Business laptop" preset that keeps your VMs and MySQL working, or a module that blocks the exact ports you choose.', safe: 'Modules run as administrator, only when you click Run: you see the whole final script and must type RUN, and a recovery snapshot is saved first. Risky commands (downloads, hidden commands, turning off Defender or the firewall, deleting folders, creating admins) get a red warning. Only import files you trust.' },
+  advisor: { title: 'Advisor', what: 'A Q&A helper that reads the live scan and answers in plain English. Pick how it thinks in 🤖 AI settings: built-in offline rules, a real AI running on this PC (Ollama or LM Studio), or a cloud AI from the lab you choose (Claude, ChatGPT, Gemini, Mistral, Groq, DeepSeek, OpenRouter or any OpenAI-compatible service).', why: 'Rules are instant and fully offline. A local AI understands any question and still keeps everything on this PC. A cloud AI is the smartest and fastest, using your own API key.', safe: 'The AI can only answer: if it suggests a PowerShell fix you see the exact script and must type RUN before anything changes. Cloud AI is off until you tick the privacy box, and your user name, PC name, Wi-Fi name and user folder are removed before anything is sent. API keys are stored encrypted for your Windows account only.' },
   caches: { title: 'Safe Caches & Upgrade Leftovers', what: 'Temporary files, developer package caches and old Windows upgrade folders.', why: 'Clearing them frees gigabytes. If a tool needs a cached package again it just downloads it again. Windows.old and C:\\ESD must be removed with Disk Cleanup (Clean up system files).', safe: 'Never deletes documents, photos or projects.' },
   downloads: { title: 'Largest Items in Downloads', what: 'Big installers, ISO images or archives in your Downloads folder.', why: 'People often forget 5 to 20 GB of installers in Downloads.', safe: 'Read-only list. Nothing is deleted.' },
   ports: { title: 'Listening Ports', what: 'Programs waiting for connections from your Wi-Fi or Ethernet network.', why: 'Normal Windows ports (135, 445, 49664+) are protected by the firewall. Unexpected ones like 3306 (MySQL), 8090, 623 (Intel AMT) or 3389 (Remote Desktop) are targets on public Wi-Fi.', safe: '"Block Public" adds a firewall rule only for public networks, and can be undone in Recovery Mode.' },
@@ -642,7 +704,12 @@ const INFO_DB = {
   ctrl_bing: { title: 'Start Menu Bing Search', what: 'Stops the Start menu sending what you type to Bing.', why: 'Faster, private, local search.', safe: 'Safe.' },
   ctrl_clip: { title: 'Cloud Clipboard & Ad ID', what: 'Clipboard history/sync and your Windows advertising ID.', why: 'Copied passwords won\'t linger in clipboard history or sync to the cloud.', safe: 'Safe.' },
   ctrl_dosvc: { title: 'Windows Update P2P Sharing', what: 'Stops Windows uploading update pieces to strangers.', why: 'Saves bandwidth and closes port 7680.', safe: 'Updates keep working.' },
-  mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Read-only, except the buttons you click. Bluetooth-only connections are not counted as plugged in.' },
+  mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Apple devices are read-only: the toolkit never installs, removes or changes anything on them (remove apps on the device itself). It uses the same "Trust This Computer" pairing as Apple\'s own apps. Android app removal works over USB debugging. Bluetooth-only connections are not counted as plugged in.' },
+  appleChecklist: { title: 'Apple Safety Checklist', what: 'Step-by-step checks for iPhone, iPad, Mac, your Apple Account, Apple Watch, AirTags and Home, using only Apple\'s own settings.', why: 'Apple does not let any app or PC "virus scan" an iPhone, so the best protection is these settings: Safety Check, no unknown profiles, updates, a strong passcode, Stolen Device Protection and two-factor sign-in.', safe: 'You make every change yourself on the device, so it is fully within Apple\'s terms. Ticks are saved in this browser only.' },
+  hackCheck: { title: 'Was I hacked?', what: 'Looks through Windows\' own records for the traces a break-in usually leaves: sign-ins from other computers, many wrong passwords, new accounts or administrators, wiped logs, new background services, programs set to start by themselves, remote-control apps, Defender detections or Defender being switched off, and redirected web traffic.', why: 'Most attackers need to sign in, keep a way back in, or hide their tracks, and Windows records much of that. The quick check runs as you. The deep check also reads the Security log, which only an administrator can open.', safe: 'Read-only: it changes nothing. The deep check goes through the same RUN window as every fix, so you can see the whole script first. A clean result is good news but not proof, so also check your online accounts (listed under the buttons).' },
+  googleChecklist: { title: 'Android, Google & Chromebook Checklist', what: 'Step-by-step checks for Android phones, your Google Account and Chromebooks, using only Google\'s own settings.', why: 'The most common Android "backdoors" are apps with Accessibility or Device admin access, apps installed from outside the Play Store, and old security patches. Chromebooks check themselves every time they start (Verified Boot), so the main risks are developer mode, unknown management, extensions and running out of updates.', safe: 'You make every change yourself on the device, so it is fully within Google\'s terms. Ticks are saved in this browser only.' },
+  mvtAndroid: { title: 'Android Spyware Check (AndroidQF + MVT)', what: 'Amnesty International\'s AndroidQF collects read-only data from your phone (app list, settings, system logs) over USB debugging. Their Mobile Verification Toolkit then checks it for signs of known spyware such as Pegasus and Predator.', why: 'It is the method security researchers use for Android. MVT no longer checks phones directly over adb, so AndroidQF is the supported way.', safe: 'No root and no unlocked bootloader. You turn on USB debugging and tap Allow yourself. AndroidQF runs a small temporary collector on the phone while it reads. Choose no SMS backup: messages are not needed. The collection stays on this PC in Reports. Android keeps less evidence than an iPhone, so a clean result is good news but not proof.' },
+  mvt: { title: 'iPhone & iPad Spyware Check (MVT)', what: 'Amnesty International\'s free, open-source Mobile Verification Toolkit looks through a backup of your device for signs of known spyware such as Pegasus and Predator.', why: 'It is the tool security researchers use to confirm real spyware cases. An encrypted backup contains more data, so the check finds more.', safe: 'It only reads a backup you made yourself with Apple\'s app: nothing on the phone is changed, nothing is installed on it and there is no jailbreak. MVT runs inside Ubuntu (WSL) on this PC. If the backup is encrypted, MVT asks for the password in its own window; the decrypted copy stays inside Linux and is deleted at the end. A clean result is good news but cannot prove a device is 100% clean.' },
   snapshots: { title: 'Recovery Snapshots', what: 'A saved copy of every setting this toolkit can change: registry policies, services, firewall rules it added, DNS, NetBIOS, the hosts file, Defender settings, startup apps, account sign-in hours, admin rights and Family Plan tasks.', why: 'Restoring one puts all of those back exactly. Before a restore, the current state is saved too, so a restore can itself be undone. Snapshots are kept per PC, so you can carry the USB between computers safely.', safe: 'Use "Preview" to see exactly what would change before restoring.' },
   repair: { title: 'Windows Repair Tools', what: 'Built-in Microsoft repair commands.', why: 'They fix the most common problems: corrupted system files, broken networking and hijacked hosts files.', safe: 'Each one asks for Windows permission and shows its progress in a window.' },
   boot: { title: 'Boot Recovery', what: 'Ways to start Windows in a repair mode.', why: 'The Recovery Environment can undo bad updates, run Startup Repair or System Restore. Safe Mode starts Windows with almost nothing loaded so malware can\'t fight back.', safe: 'Remember to switch Safe Mode back off.' },
@@ -668,13 +735,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
 // ============================================================================
 (async function init() {
   if (isLocalServer) {
-    $('serverStatus').textContent = 'Connected to the toolkit server (127.0.0.1:8765). Live scanning and controls are on.';
+    $('serverStatus').textContent = 'Owner Mode: connected to the toolkit server (' + location.host + '). Every change shows its script and needs you to type RUN.';
     $('stopBtn').style.display = 'inline-flex';
     try {
       const s = await api('/api/settings');
       platform = s.platform || 'Windows';
       if (s.theme) setTheme(s.theme, true);
     } catch (e) {}
+    loadAiSettings();
+    loadMyScripts();
     setTimeout(runLiveScan, 150);
   } else {
     $('serverStatus').textContent = 'Offline file mode. Double-click "START HERE Windows.bat" for live scanning.';
@@ -801,7 +870,7 @@ async function runLiveScan() {
     ${wifi}
     <span class="stat-pill">🛡️ HitmanPro: <b>${d.hitmanProAvailable ? 'Ready on USB' : 'Missing'}</b></span>`;
 
-  if (d.ollamaAvailable) { $('aiBadge').textContent = '🟢 Local Ollama AI + offline rules'; $('aiBadge').style.color = 'var(--ok-text)'; }
+  updateAiBadge();
 
   const sevOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
   const findings = (d.findings || []).slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
@@ -855,7 +924,7 @@ function renderCaches(caches, sizes) {
   $('cacheTable').querySelector('tbody').innerHTML = caches.length
     ? caches.map(c => {
         const sz = sizes && sizes[c.Key] != null ? `<b>${esc(sizes[c.Key])} GB</b>` : (sizes ? '<span class="muted">0 GB</span>' : (c.SizeGB != null && c.SizeGB !== 'Present' ? `<b>${esc(c.SizeGB)}</b>` : '<span class="muted">measuring...</span>'));
-        return `<tr><td>${esc(c.Name)}</td><td>${sz}</td><td class="small muted">${c.Cleanable === false ? 'Disk Cleanup > Clean up system files' : 'Clean Safe Caches button'}</td></tr>`;
+        return `<tr><td>${esc(c.Name)}</td><td>${sz}</td><td class="small muted">${c.Cleanable === false ? (/\(kept/.test(c.Name) ? 'Kept on purpose (needed by your tools)' : 'Disk Cleanup > Clean up system files') : 'Clean Safe Caches button'}</td></tr>`;
       }).join('')
     : `<tr><td colspan="3" class="muted">All safe caches are clean!</td></tr>`;
 }
@@ -870,18 +939,210 @@ async function loadCacheSizes() {
 // Advisor
 // ============================================================================
 function askPreset(q) { $('chatInput').value = q; sendChat(); }
+
+// aiCfg comes from the Windows server. It stays null on servers without AI settings
+// (Mac/Linux), which keep the older automatic Ollama behaviour.
+var aiCfg = null;
+let aiHistory = [];
+const aiScripts = [];
+async function loadAiSettings() {
+  if (!isLocalServer) return;
+  try { const j = await api('/api/ai-settings'); if (j && j.ok) aiCfg = j; } catch (e) {}
+  updateAiBadge();
+}
+function aiProvider(id) { return aiCfg ? aiCfg.providers.find(p => p.id === (id || aiCfg.provider)) : null; }
+function aiIsLocal(p, customBase) { return !!p && (p.local || (p.id === 'custom' && /^http:\/\/(127\.0\.0\.1|localhost)\b/i.test(customBase || ''))); }
+function updateAiBadge() {
+  const b = $('aiBadge'); if (!b) return;
+  if (aiCfg && aiCfg.mode === 'ai') {
+    const p = aiProvider();
+    b.textContent = `${aiIsLocal(p, aiCfg.customBase) ? '🟢 Local AI' : '☁️ Cloud AI'}: ${p ? p.name : '?'}${aiCfg.model ? ' · ' + aiCfg.model : ''}`;
+    b.style.color = 'var(--ok-text)';
+  } else if (!aiCfg && lastScan && lastScan.ollamaAvailable) {
+    b.textContent = '🟢 Local Ollama AI + offline rules'; b.style.color = 'var(--ok-text)';
+  } else { b.textContent = 'Offline rules (AI off)'; b.style.color = ''; }
+}
+
 async function sendChat() {
   const input = $('chatInput'); const q = input.value.trim(); if (!q) return; input.value = '';
   const box = $('chatBox');
   box.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
+  box.scrollTop = box.scrollHeight;
+  if (aiCfg && aiCfg.mode === 'ai') {
+    const wait = document.createElement('div'); wait.className = 'msg bot muted'; wait.textContent = '🤔 Thinking...';
+    box.appendChild(wait); box.scrollTop = box.scrollHeight;
+    $('chatSend').disabled = true;
+    let j;
+    try { j = await api('/api/ai-chat', { question: q, history: aiHistory.slice(-8) }); } catch (e) { j = { ok: false, message: 'Could not reach the toolkit server.' }; }
+    $('chatSend').disabled = false; wait.remove();
+    if (j.ok && j.answer) {
+      aiHistory.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer });
+      aiHistory = aiHistory.slice(-12);
+      appendBotAnswer(j.answer, j.source, false);
+    } else {
+      appendBotAnswer(`⚠️ ${j.message || 'The AI did not answer.'}\n\nOffline answer instead:\n${offlineAdvisorReply(q)}`, null, true);
+    }
+    return;
+  }
   let answer = '';
-  if (lastScan && lastScan.ollamaAvailable && isLocalServer) {
+  if (!aiCfg && lastScan && lastScan.ollamaAvailable && isLocalServer) {
     const prompt = `You are a concise, friendly computer security advisor. Live scan of ${lastScan.hostname}: score ${lastScan.score}/100, free disk ${lastScan.freeGB} GB (${lastScan.freePct}%), free RAM ${lastScan.freeRAM} GB, findings ${JSON.stringify(lastScan.findings)}. The toolkit also has a Family Plan tab (parental controls), a Recovery Mode tab (undo snapshots and Windows repair) and an iPad/iPhone USB scanner. User question: ${q}`;
     try { const j = await api('/api/ollama', { prompt }); if (j.ok && j.answer) answer = `[Local AI: ${j.model}]\n` + j.answer; } catch (e) {}
   }
   if (!answer) answer = offlineAdvisorReply(q);
-  box.insertAdjacentHTML('beforeend', `<div class="msg bot">${esc(answer)}</div>`);
+  appendBotAnswer(answer, null, true);
+}
+
+// Shows an answer. AI answers can contain ```powershell blocks: those get a Copy button and a
+// "Review & run" button that goes through the same admin path as every other fix
+// (Windows permission prompt, then the exact script is shown and only runs if you type RUN).
+function appendBotAnswer(text, source, plain) {
+  text = String(text || '');
+  let html = source ? `<div class="small muted">🤖 ${esc(source)}</div>` : '';
+  if (plain) html += esc(text);
+  else {
+    const re = /```([A-Za-z0-9]*)[^\n]*\n([\s\S]*?)```/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      html += esc(text.slice(last, m.index));
+      const code = m[2].replace(/\s+$/, '');
+      html += `<pre class="ai-code">${esc(code)}</pre>`;
+      if (/^(powershell|pwsh|ps1|ps)?$/i.test(m[1]) && isLocalServer && code) {
+        const i = aiScripts.push(code) - 1;
+        html += `<div class="row ai-code-actions"><button class="btn btn-sec btn-sm" onclick="copyAiScript(${i})">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="saveAiAsModule(${i})">➕ Save as my module</button><button class="btn btn-primary btn-sm" onclick="reviewAiScript(${i})">🔍 Review &amp; run as admin</button></div>`;
+      }
+      last = re.lastIndex;
+    }
+    html += esc(text.slice(last));
+  }
+  const box = $('chatBox');
+  box.insertAdjacentHTML('beforeend', `<div class="msg bot">${html}</div>`);
   box.scrollTop = box.scrollHeight;
+}
+function copyAiScript(i) { navigator.clipboard.writeText(aiScripts[i]).then(() => showToast('Script copied.'), () => showToast('Could not copy.', true)); }
+function saveAiAsModule(i) {
+  const s = aiScripts[i];
+  const first = (s.split('\n').find(l => /^\s*#/.test(l)) || '').replace(/^\s*#\s*/, '').slice(0, 80);
+  editModule(null, { name: first || 'AI suggestion', desc: 'Suggested by the AI advisor - check it before running.', script: s });
+}
+function reviewAiScript(i) {
+  if (!confirm('This script was written by an AI, and AIs can make mistakes.\n\nWindows will ask for permission. Then a blue window shows the exact script: read it, and type RUN only if you understand and agree with it. A recovery snapshot is saved first.\n\nContinue?')) return;
+  runAction('/api/execute', { script: aiScripts[i], label: 'AI suggestion' });
+}
+
+// ---- AI settings window ----------------------------------------------------
+function openAiSettings() {
+  if (!isLocalServer) return needServer();
+  if (!aiCfg) { showToast('AI settings need the Windows toolkit server. Restart it with START HERE Windows.bat.', true); return; }
+  const cur = aiProvider();
+  const startMode = aiCfg.mode !== 'ai' ? 'rules' : (aiIsLocal(cur, aiCfg.customBase) ? 'local' : 'cloud');
+  $('modalTitle').textContent = '🤖 AI Advisor settings';
+  $('modalBody').innerHTML = `<div class="ai-set">
+    <label class="ai-mode"><input type="radio" name="aiMode" value="rules"> <b>Offline rules</b> - instant built-in answers. Nothing leaves this PC.</label>
+    <label class="ai-mode"><input type="radio" name="aiMode" value="local"> <b>Local AI on this PC</b> - a real AI in Ollama or LM Studio. Works offline; nothing leaves this PC.</label>
+    <label class="ai-mode"><input type="radio" name="aiMode" value="cloud"> <b>Cloud AI</b> - the smartest answers, from the AI lab you pick. Needs internet and your own API key (usually a fraction of a cent per question).</label>
+    <div id="aiProvBox" class="modal-box">
+      <label>Provider <select id="aiProv" onchange="aiProvChanged()"></select></label>
+      <label id="aiCustomRow">Address (OpenAI-compatible, ends in /v1) <input type="text" id="aiCustom" placeholder="https://example.com/v1" autocomplete="off"></label>
+      <label>Model <input type="text" id="aiModel" list="aiModelList" autocomplete="off" placeholder="Click Load models"></label>
+      <datalist id="aiModelList"></datalist>
+      <div class="row"><button class="btn btn-sec btn-sm" onclick="loadAiModels()">📋 Load models</button><span id="aiModelsMsg" class="small muted"></span></div>
+      <div id="aiKeyRow">
+        <label>API key <input type="password" id="aiKey" autocomplete="off"></label>
+        <div class="row small"><a id="aiKeyLink" target="_blank" rel="noopener noreferrer">Get an API key ↗</a><button class="btn btn-sec btn-sm" id="aiClearKey" onclick="clearAiKey()">Remove saved key</button></div>
+        <div class="small muted">Stored encrypted for your Windows account on this PC only. It is never shown again and only ever sent to this provider.</div>
+      </div>
+      <div id="aiLocalHelp" class="small muted"></div>
+      <label id="aiConsentRow" class="small"><input type="checkbox" id="aiConsent"> I understand that my questions, my instructions below and a summary of this scan (security settings, findings, port numbers, program, startup and extension names) are sent to <b id="aiConsentProv"></b>. My user name, PC name, Wi-Fi name and user folder are removed first. Their privacy terms apply, and API use may cost money.</label>
+      <label>My instructions (optional) <textarea id="aiInstructions" rows="4" maxlength="2000" style="width:100%; box-sizing:border-box; margin-top:3px;" placeholder="Example: I run VirtualBox VMs and MySQL for my business - never suggest disabling them. Explain things simply. Keep answers short."></textarea></label>
+      <div class="small muted">Added to the built-in rules for every question. The built-in safety rules always win.</div>
+    </div>
+    <div class="modal-box small">🔒 The AI can only answer. If it suggests a PowerShell fix, you see the exact script and must type <b>RUN</b> before anything changes. It never runs anything by itself.</div>
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" onclick="saveAiSettings(false)">💾 Save</button><button class="btn btn-sec" onclick="saveAiSettings(true)">💬 Save &amp; test</button></div>
+    <div id="aiSetMsg" class="small" style="margin-top:8px; white-space:pre-wrap"></div>
+  </div>`;
+  document.querySelectorAll('input[name=aiMode]').forEach(r => { r.checked = r.value === startMode; r.onchange = aiModeChanged; });
+  $('aiCustom').value = aiCfg.customBase || '';
+  $('aiInstructions').value = aiCfg.instructions || '';
+  aiModeChanged(true);
+  $('infoModal').classList.add('open');
+}
+function aiModeSel() { return (document.querySelector('input[name=aiMode]:checked') || {}).value || 'rules'; }
+function aiModeChanged(first) {
+  const mode = aiModeSel();
+  $('aiProvBox').style.display = mode === 'rules' ? 'none' : '';
+  if (mode === 'rules') return;
+  const wantLocal = mode === 'local';
+  const list = aiCfg.providers.filter(p => p.id === 'custom' ? true : p.local === wantLocal);
+  $('aiProv').innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const cur = aiProvider();
+  $('aiProv').value = (cur && list.some(p => p.id === cur.id)) ? cur.id : list[0].id;
+  aiProvChanged(first === true);
+}
+function aiProvChanged(keepModel) {
+  const p = aiProvider($('aiProv').value); if (!p) return;
+  const mode = aiModeSel();
+  const isCustom = p.id === 'custom';
+  $('aiCustomRow').style.display = isCustom ? '' : 'none';
+  $('aiCustom').placeholder = mode === 'local' ? 'http://127.0.0.1:8080/v1' : 'https://example.com/v1';
+  const saved = keepModel !== false && p.id === aiCfg.provider && aiCfg.model;
+  $('aiModel').value = saved ? aiCfg.model : (p.defaultModel || '');
+  $('aiModelList').innerHTML = ''; $('aiModelsMsg').textContent = '';
+  const cloud = mode === 'cloud';
+  $('aiKeyRow').style.display = cloud ? '' : 'none';
+  $('aiConsentRow').style.display = cloud ? '' : 'none';
+  $('aiKey').value = '';
+  $('aiKey').placeholder = p.hasKey ? '•••••••• saved - leave blank to keep it' : 'Paste your API key';
+  $('aiClearKey').style.display = p.hasKey ? '' : 'none';
+  $('aiKeyLink').style.display = p.keyUrl ? '' : 'none';
+  if (p.keyUrl) $('aiKeyLink').href = p.keyUrl;
+  $('aiConsent').checked = !!p.consent;
+  $('aiConsentProv').textContent = p.name;
+  $('aiLocalHelp').innerHTML = mode !== 'local' ? '' : p.id === 'ollama'
+    ? 'Install Ollama from <b>ollama.com</b>, download a small model (3-8B runs best on this laptop) and leave Ollama running. Then click Load models.'
+    : p.id === 'lmstudio'
+      ? 'Open LM Studio, download a small model (3-8B runs best on this laptop), then go to the <b>Developer</b> tab and start the server (port 1234). Then click Load models.'
+      : 'Enter the address of an OpenAI-compatible AI server running on this PC (http://127.0.0.1:port/v1).';
+}
+function aiSetMsg(t, bad) { const m = $('aiSetMsg'); m.textContent = t; m.style.color = bad ? 'var(--bad-text)' : 'var(--ok-text)'; }
+async function loadAiModels() {
+  $('aiModelsMsg').textContent = 'Loading...';
+  const j = await api('/api/ai-models', { provider: $('aiProv').value, customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim() });
+  if (!j.ok) { $('aiModelsMsg').textContent = j.message || 'Could not load models.'; return; }
+  const ids = (j.models || []).slice().sort();
+  $('aiModelList').innerHTML = ids.map(id => `<option value="${esc(id)}">`).join('');
+  $('aiModelsMsg').textContent = ids.length ? `${ids.length} models found - click the Model box to pick one.` : 'No models found. For a local AI, download a model first.';
+  if (!$('aiModel').value && ids.length) $('aiModel').value = ids[0];
+}
+async function clearAiKey() {
+  if (!confirm('Remove the saved API key for this provider? Cloud AI stops working until you add a key again.')) return;
+  const j = await api('/api/ai-settings', { mode: aiCfg.mode, provider: $('aiProv').value, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), clearKey: true });
+  await loadAiSettings();
+  aiSetMsg(j.ok ? 'Key removed.' : j.message, !j.ok);
+  if (j.ok) aiProvChanged(true);
+}
+async function saveAiSettings(test) {
+  const mode = aiModeSel();
+  const p = aiProvider($('aiProv').value) || aiProvider();
+  const body = { mode: mode === 'rules' ? 'rules' : 'ai', provider: p.id, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim(), instructions: $('aiInstructions').value };
+  if (mode !== 'rules' && !body.model) { aiSetMsg('Pick a model first (click Load models).', true); return; }
+  if (mode === 'cloud') {
+    if (!body.apiKey && !p.hasKey) { aiSetMsg(`Paste your ${p.name} API key first.`, true); return; }
+    if (!$('aiConsent').checked) { aiSetMsg('Tick the privacy box to use a cloud AI.', true); return; }
+    body.consent = true;
+  }
+  aiSetMsg('Saving...');
+  const j = await api('/api/ai-settings', body);
+  $('aiKey').value = '';
+  if (!j.ok) { aiSetMsg(j.message || 'Could not save.', true); return; }
+  await loadAiSettings();
+  aiHistory = [];
+  aiProvChanged(true);
+  if (mode === 'rules') { aiSetMsg('✅ Saved. The advisor uses offline rules.'); return; }
+  if (!test) { aiSetMsg('✅ Saved.'); return; }
+  aiSetMsg('✅ Saved. Testing the AI (local AIs can take a minute the first time)...');
+  const t = await api('/api/ai-chat', { question: 'Connection test: in one short sentence, confirm you can read the scan data and say the security score.', history: [] });
+  aiSetMsg(t.ok ? `✅ It works! ${t.source}:\n${t.answer.slice(0, 300)}` : `❌ ${t.message}`, !t.ok);
 }
 
 function offlineAdvisorReply(q) {
@@ -892,8 +1153,15 @@ function offlineAdvisorReply(q) {
   if (/(undo|recover|restore|rollback|roll back|broke|broken|revert)/.test(ql)) {
     return 'Recovery Mode (🛟 tab):\n• Every change the toolkit makes first saves a snapshot on the USB. Pick one, click Preview to see what would change, then Restore.\n• "Back to Windows defaults" undoes everything even without a snapshot.\n• Repair tools: System Restore point, DISM/SFC file repair, network reset, hosts reset, Safe Mode and Windows Recovery.\n• If this page won\'t open, double-click "RECOVERY MODE Windows.bat" on the USB.';
   }
-  if (/(ipad|iphone|ios|apple|phone|tablet|android)/.test(ql)) {
-    return 'iPad / iPhone (📱 tab):\n1. Plug it in with a USB cable (Bluetooth doesn\'t count), unlock it and tap "Trust This Computer".\n2. Click "Scan Connected Device". Basic mode confirms it is connected.\n3. For the full scan (iPadOS version, passcode, storage, battery, backup encryption, apps, and "Back up to this USB"), install the free Apple Devices app from the Microsoft Store and put the libimobiledevice tools in the Tools\\libimobiledevice folder on the USB.\nAndroid works out of the box with USB debugging on.';
+  if (/(hacked|hack check|break-?in|broke into|someone (is |was )?in my|unauthori[sz]ed|strange (log|sign)|unknown (log|sign))/.test(ql)) {
+    const r = lastHackReport;
+    if (!r) return 'Use the 🕵️ "Was I hacked?" card on this tab:\n1. Click "Quick check" (runs as you, about a minute).\n2. For sign-ins, wrong passwords, new accounts and wiped logs, click "Deep check (as admin)", type RUN in the window, then "Load deep check results".\n3. Also open "Also check your online accounts" under the buttons: most hacks happen in email and online accounts, not on the PC.\nEverything there is read-only.';
+    const top = (r.findings || []).filter(f => f.severity !== 'LOW');
+    const head = { act: 'Some findings need attention now.', check: 'Nothing clearly bad, but a few things are worth checking.', clean: 'No signs of a break-in were found.' }[r.verdict] || '';
+    return `"Was I hacked?" ${r.admin ? 'deep' : 'quick'} check (last ${r.days} days): ${head}\n` + (top.length ? top.map(f => `• [${f.severity}] ${f.title}\n  What to do: ${f.fix}`).join('\n') : '• Only informational items.') + (r.admin ? '' : '\n\nThe deep check (as admin) also looks at sign-ins and wrong passwords.') + '\n\nA clean result is good news, not proof. Also check your online accounts (links on the card).';
+  }
+  if (/(ipad|iphone|ios|apple|phone|tablet|android|chromebook)/.test(ql)) {
+    return 'Phones and tablets (📱 tab):\n• iPhone/iPad: plug in, unlock, tap "Trust This Computer", then "Scan Connected Device". Work through the 🍎 Apple Safety Checklist, and use the spyware check on a backup you made with Apple Devices.\n• Android: get Google\'s adb (link in the Android Spyware Check card), turn on USB debugging, plug in and scan. It flags an unlocked bootloader, old patches, Accessibility and Device admin apps, and apps not from an app store. Then use the Android checklist.\n• Chromebook: use the 💻 Chromebook tab of the checklist. A PC can\'t scan a Chromebook; it checks itself every time it starts.';
   }
   if (/(theme|color|colour|dark|hacker|look)/.test(ql)) return 'Click 🎨 Themes at the top. Pick Hacker Terminal, Cyberpunk Neon, Retro Amber, Deep Ocean, Daylight, High Contrast, or the Classic Midnight look. Your choice is saved on the USB.';
   if (!lastScan) return 'Click "Rescan PC" at the top first so I can look at this computer.';
@@ -1010,9 +1278,14 @@ async function scanMobile() {
     <span class="stat-pill">🍎 ${esc(a.kind || 'iPad / iPhone')}: <b>${esc(a.status || 'Not detected')}</b></span>
     <span class="stat-pill">🤖 Android: <b>${esc(an.status || 'Not detected')}</b> ${an.connected ? esc(`(${an.model}, Android ${an.version}, patch ${an.patch})`) : ''}</span>`;
   renderApple(a);
-  $('androidTable').querySelector('tbody').innerHTML = (an.apps || []).length
-    ? an.apps.map(pkg => `<tr><td class="mono">${esc(pkg)}</td><td><button class="btn btn-red btn-sm" data-pkg="${esc(pkg)}" onclick="uninstallAndroidApp(this.dataset.pkg)">🗑️ Remove</button></td></tr>`).join('')
-    : `<tr><td colspan="2" class="muted">${esc(an.status || 'No Android device.')}${an.available === false ? ' (adb.exe is missing from Tools\\adb)' : ''}</td></tr>`;
+  $('androidFindings').innerHTML = an.connected
+    ? (an.findings || []).map(f => `<div class="finding ${esc(f.severity)}"><b>[${esc(f.severity)}] ${esc(f.title)}</b><br><span class="muted">${esc(f.fix)}</span></div>`).join('')
+    : '';
+  const STORES = { 'com.android.vending': 'Google Play', 'com.sec.android.app.samsungapps': 'Galaxy Store', 'com.amazon.venezia': 'Amazon Appstore', 'com.huawei.appmarket': 'Huawei AppGallery', 'org.fdroid.fdroid': 'F-Droid' };
+  const appRows = (an.appInfo && an.appInfo.length) ? an.appInfo : (an.apps || []).map(pkg => ({ pkg, installer: '?', sideloaded: false }));
+  $('androidTable').querySelector('tbody').innerHTML = appRows.length
+    ? appRows.map(a => `<tr><td class="mono">${esc(a.pkg)}</td><td>${a.sideloaded ? `<span class="badge badge-off">⚠️ Not an app store</span> <span class="small muted">${esc(a.installer)}</span>` : esc(STORES[a.installer] || a.installer)}</td><td><button class="btn btn-red btn-sm" data-pkg="${esc(a.pkg)}" onclick="uninstallAndroidApp(this.dataset.pkg)">🗑️ Remove</button></td></tr>`).join('')
+    : `<tr><td colspan="3" class="muted">${esc(an.status || 'No Android device.')}${an.available === false ? ' (Google\'s adb is not installed: see step 1 in the Android Spyware Check card)' : ''}</td></tr>`;
   showToast('Device scan finished.');
 }
 
@@ -1049,10 +1322,108 @@ function renderApple(a) {
     <div class="row" style="margin:10px 0;"><button class="btn btn-green btn-sm" data-u="${esc(i.udid)}" onclick="appleAction('backup', this.dataset.u)">💾 Back up to this USB</button><button class="btn btn-sec btn-sm" data-u="${esc(i.udid)}" onclick="appleAction('pair', this.dataset.u)">🤝 Re-pair</button></div>`;
   if ((a.apps || []).length) {
     html += `<h3>Installed apps (${a.apps.length})</h3><div class="table-wrap" style="max-height:320px; overflow:auto;"><table><thead><tr><th>App</th><th>ID</th><th></th></tr></thead><tbody>
-      ${a.apps.map(p => `<tr><td><b>${esc(p.name || p.id)}</b> <span class="muted small">${esc(p.version)}</span></td><td class="mono">${esc(p.id)}</td><td><button class="btn btn-red btn-sm" data-u="${esc(i.udid)}" data-b="${esc(p.id)}" data-n="${esc(p.name || p.id)}" onclick="appleUninstall(this.dataset.u,this.dataset.b,this.dataset.n)">Remove</button></td></tr>`).join('')}
+      ${a.apps.map(p => `<tr><td><b>${esc(p.name || p.id)}</b> <span class="muted small">${esc(p.version)}</span></td><td class="mono">${esc(p.id)}</td><td class="small muted">Remove on the device if unknown</td></tr>`).join('')}
       </tbody></table></div>`;
   }
   box.innerHTML = html;
+}
+// ---- Apple Safety Checklist (Apple's own settings only) ---------------------
+var APPLE_CHECKS = {
+  iphone: { label: '📱 iPhone & iPad', items: [
+    ['safetycheck', 'Run Safety Check', 'Settings > Privacy & Security > Safety Check > Manage Sharing & Access. Reviews who you share with, which devices are signed in, and which apps can see your location, camera and more.'],
+    ['profiles', 'No unknown profiles or device management', 'Settings > General > VPN & Device Management. Anything you did not add yourself (or your school/work did not add) can control the device: remove it. This is the most common iPhone "backdoor".'],
+    ['update', 'Latest iOS / iPadOS, automatic updates on', 'Settings > General > Software Update > Automatic Updates: turn on everything, including Security Responses.'],
+    ['passcode', 'Strong passcode (6+ digits) with Face ID / Touch ID', 'Settings > Face ID & Passcode. The passcode is also what encrypts everything on the device.'],
+    ['stolen', 'Stolen Device Protection on', 'Settings > Face ID & Passcode > Stolen Device Protection. Stops a thief who saw your passcode from changing your Apple Account.'],
+    ['findmy', 'Find My on, with Send Last Location', 'Settings > [your name] > Find My > Find My iPhone.'],
+    ['apps', 'No apps you do not recognise', 'Look through your Home Screens and App Library. Remove anything unknown (press and hold > Remove App).'],
+    ['perms', 'App permissions reviewed', 'Settings > Privacy & Security: check Location, Camera, Microphone, Local Network and Bluetooth. Turn off anything that does not need it.'],
+    ['tracking', 'App tracking requests off, Safari privacy on', 'Settings > Privacy & Security > Tracking: off. Safari > Hide IP Address: on.'],
+    ['lockdown', 'Lockdown Mode (only if you might be targeted)', 'Settings > Privacy & Security > Lockdown Mode. Extreme protection for journalists, activists or risky travel. Some features stop working.'],
+  ]},
+  account: { label: '🆔 Apple Account', items: [
+    ['devices', 'Only your own devices are signed in', 'Settings > [your name] > scroll to the device list. Tap any you do not recognise > Remove from Account.'],
+    ['2fa', 'Two-factor authentication on', 'Settings > [your name] > Sign-In & Security. It is on for almost every account; make sure your trusted phone number is current.'],
+    ['recovery', 'Recovery contact or recovery key set up', 'Settings > [your name] > Sign-In & Security > Account Recovery. So you are never locked out.'],
+    ['adp', 'Advanced Data Protection (optional, strongest)', 'Settings > [your name] > iCloud > Advanced Data Protection. End-to-end encrypts almost all iCloud data so not even Apple can read it. Needs a recovery contact or key first. Not offered in every country.'],
+    ['passwords', 'Passwords app: fix weak or leaked passwords', 'Passwords app > Security. Change anything marked as compromised or reused.'],
+  ]},
+  mac: { label: '💻 Mac', items: [
+    ['mupdate', 'Latest macOS, automatic updates on', 'System Settings > General > Software Update > Automatic Updates: turn on everything, including Security Responses.'],
+    ['filevault', 'FileVault disk encryption on', 'System Settings > Privacy & Security > FileVault.'],
+    ['mfirewall', 'Firewall on', 'System Settings > Network > Firewall. Under Options you can also turn on Stealth Mode.'],
+    ['gatekeeper', 'Apps only from the App Store and identified developers', 'System Settings > Privacy & Security > Allow applications from: App Store & Known Developers.'],
+    ['login', 'No unknown startup items', 'System Settings > General > Login Items & Extensions. Turn off anything you do not recognise under "Allow in the Background".'],
+    ['mprofiles', 'No unknown profiles or device management', 'System Settings > General > Device Management (or Profiles). Remove anything you did not add.'],
+    ['sharing', 'Sharing services off unless needed', 'System Settings > General > Sharing: Remote Login, Remote Management, Screen Sharing and File Sharing off unless you use them.'],
+  ]},
+  other: { label: '⌚ Watch, AirTags & more', items: [
+    ['watch', 'Apple Watch: passcode and latest watchOS', 'Watch app on iPhone > Passcode, and General > Software Update.'],
+    ['airtag', 'Know what to do about unknown AirTags', 'If your iPhone says "AirTag Found Moving With You", tap the alert to play a sound and see how to disable it. Find My > Items > Identify Found Item works too. Android users can use the "Tracker Detect" app.'],
+    ['home', 'Home: only people you trust', 'Home app > Home Settings: remove people and accessories you do not recognise.'],
+    ['old', 'Old devices erased before selling or giving away', 'Settings > General > Transfer or Reset > Erase All Content and Settings, and remove it from your Apple Account.'],
+  ]},
+};
+// ---- Android, Google Account & Chromebook Checklist (Google's own settings only) ----
+var GOOGLE_CHECKS = {
+  android: { label: '🤖 Android phone', items: [
+    ['update', 'Latest Android and security patch', 'Settings > System > Software update, and Settings > Security & privacy > Updates > Google Play system update. Patch older than 3 months? Update. No updates offered any more? The phone is out of support.'],
+    ['protect', 'Google Play Protect on, scan done', 'Play Store > your picture > Play Protect > Scan. Keep "Scan apps with Play Protect" on.'],
+    ['status', 'Security & privacy page shows all green', 'Settings > Security & privacy. Fix anything it flags.'],
+    ['unknown', 'No app is allowed to install unknown apps', 'Settings > Apps > Special app access > Install unknown apps: everything "Not allowed".'],
+    ['admin', 'No unknown device admin apps', 'Settings > Security & privacy > More security settings > Device admin apps. Only Find My Device, work/school or a parental app you chose. Others can lock or wipe the phone: turn them off, then uninstall.'],
+    ['access', 'No unknown apps in Accessibility', 'Settings > Accessibility > Downloaded / Installed apps. Accessibility can read the screen and tap for you: it is what most stalkerware uses. Turn off anything you did not set up.'],
+    ['notif', 'Notification access reviewed', 'Settings > Apps > Special app access > Notification read, reply & control. Remove anything you do not recognise.'],
+    ['lock', 'Strong screen lock (6+ digit PIN or password)', 'Settings > Security & privacy > Device unlock > Screen lock. The lock is also what encrypts the phone.'],
+    ['theft', 'Theft protection on', 'Settings > Google > All services > Theft protection: Theft Detection Lock, Offline Device Lock and Remote Lock (Android 10+). Identity Check too if offered.'],
+    ['findmy', 'Find My Device on', 'Settings > Google > All services > Find My Device.'],
+    ['trackers', 'Unknown tracker alerts on', 'Settings > Safety & emergency > Unknown tracker alerts. "Scan now" checks for AirTags or other trackers travelling with you.'],
+    ['perms', 'App permissions reviewed', 'Settings > Security & privacy > Privacy > Permission manager (or Privacy dashboard): Location, Camera, Microphone, SMS, Phone.'],
+    ['dns', 'Private DNS (optional)', 'Settings > Network & internet > Private DNS > dns.quad9.net blocks known malware and phishing sites.'],
+    ['advanced', 'Advanced Protection (only if you might be targeted)', 'Android 16+: Settings > Security & privacy > Advanced Protection. Samsung: Settings > Security and privacy > Auto Blocker (Maximum restrictions). Some features stop working.'],
+    ['usbdebug', 'USB debugging OFF after scanning', 'Settings > System > Developer options > USB debugging: off. You can turn Developer options off completely too.'],
+  ]},
+  google: { label: '🆔 Google Account', items: [
+    ['checkup', 'Security Checkup all green', 'myaccount.google.com/security-checkup (or Settings > Google > Manage your Google Account > Security).'],
+    ['2sv', 'Passkey or 2-Step Verification on', 'Google Account > Security > How you sign in to Google. Passkeys are the strongest and easiest option.'],
+    ['devices', 'Only your own devices are signed in', 'Google Account > Security > Your devices. Sign out of anything you do not recognise.'],
+    ['thirdparty', 'Third-party app access reviewed', 'Google Account > Security > Your connections to third-party apps & services. Remove anything you no longer use.'],
+    ['recovery', 'Recovery phone and email are current', 'Google Account > Security > How you sign in to Google.'],
+    ['passwords', 'Password Manager: fix weak or leaked passwords', 'passwords.google.com > Password Checkup.'],
+    ['app', 'Advanced Protection Program (only if you might be targeted)', 'landing.google.com/advancedprotection. Google\'s strongest account protection for journalists, activists and people at high risk.'],
+  ]},
+  chromebook: { label: '💻 Chromebook', items: [
+    ['cupdate', 'Latest ChromeOS and still supported', 'Settings > About ChromeOS > Check for updates. Then Additional details > Update schedule shows when it stops getting updates.'],
+    ['verified', 'Not in developer mode', 'If the Chromebook shows "OS verification is OFF" when it starts, it is in developer mode and its self-check is off. To fix it, back up your files and press Space at that screen to turn verification back on (this erases it).'],
+    ['managed', 'Not managed by someone else', 'Click the clock: a briefcase icon or "This device is managed by..." means an organisation controls it. Fine for school or work. On a personal Chromebook, check chrome://management and powerwash if it is unknown.'],
+    ['extensions', 'No unknown browser extensions', 'chrome://extensions. Remove anything you did not add yourself.'],
+    ['safebrowsing', 'Enhanced Safe Browsing on', 'Chrome > Settings > Privacy and security > Security > Enhanced protection.'],
+    ['clock', 'Screen locks when the lid closes or it sleeps', 'Settings > Security and privacy > Lock screen and sign-in > "Lock when sleeping or lid is closed" on.'],
+    ['people', 'Only people you trust can sign in', 'Settings > Security and privacy > Manage other people. Turn off guest browsing and restrict sign-in to the people listed.'],
+    ['apps', 'Linux and Android apps reviewed', 'Settings > Apps > Manage your apps. Remove unknown Android apps (Play Protect scans them too). Settings > About ChromeOS > Developers: remove Linux if you do not use it.'],
+    ['powerwash', 'Know how to powerwash', 'If anything seems wrong: Settings > System preferences > Reset settings > Powerwash. It erases the Chromebook and returns it to a clean, verified state.'],
+  ]},
+};
+var CHECKLISTS = {
+  apple: { data: APPLE_CHECKS, cat: 'iphone', store: 'toolkit-apple-checks' },
+  google: { data: GOOGLE_CHECKS, cat: 'android', store: 'toolkit-google-checks' },
+};
+function checkTicks(name) { try { return JSON.parse(localStorage.getItem(CHECKLISTS[name].store) || '{}'); } catch (e) { return {}; } }
+function renderChecklist(name) {
+  const L = CHECKLISTS[name];
+  if (!$(name + 'Checklist')) return;
+  const t = checkTicks(name);
+  $(name + 'DeviceTabs').innerHTML = Object.entries(L.data).map(([k, c]) => `<button class="btn btn-sm ${k === L.cat ? 'btn-primary' : 'btn-sec'}" onclick="CHECKLISTS['${name}'].cat='${k}'; renderChecklist('${name}')">${c.label}</button>`).join('');
+  $(name + 'Checklist').innerHTML = L.data[L.cat].items.map(([id, title, how]) => `<label class="opt-item"><input type="checkbox" ${t[L.cat + '.' + id] ? 'checked' : ''} onchange="tickCheck('${name}', '${L.cat}.${id}', this.checked)"><span><span class="opt-label">${esc(title)}</span><span class="opt-sub">${esc(how)}</span></span></label>`).join('');
+  const all = Object.entries(L.data).flatMap(([k, c]) => c.items.map(i => k + '.' + i[0]));
+  $(name + 'Progress').textContent = `${all.filter(k => t[k]).length} of ${all.length} done`;
+}
+function tickCheck(name, key, on) { const t = checkTicks(name); if (on) t[key] = 1; else delete t[key]; try { localStorage.setItem(CHECKLISTS[name].store, JSON.stringify(t)); } catch (e) {} renderChecklist(name); }
+function renderAppleChecklist() { renderChecklist('apple'); }
+renderChecklist('apple'); renderChecklist('google');
+function startSpywareCheck() {
+  if (!confirm('Start the iPhone/iPad spyware check?\n\nA new window opens. It finds your backup, installs Amnesty\'s MVT inside Ubuntu (WSL) the first time (after asking), and asks for your backup password in that window if the backup is encrypted. The toolkit never sees the password.')) return;
+  runAction('/api/apple-spyware-check', {});
 }
 async function appleAction(action, udid) { return runAction('/api/apple-action', { action, udid: udid || '' }); }
 async function appleUninstall(udid, bundle, name) {
@@ -1060,8 +1431,40 @@ async function appleUninstall(udid, bundle, name) {
   const j = await runAction('/api/apple-action', { action: 'uninstall', udid, bundle });
   if (j && j.ok) setTimeout(scanMobile, 800);
 }
+// ---- Was I hacked? (read-only check of Windows' own logs and settings) ------
+var lastHackReport = null;
+async function runHackCheck(deep) {
+  if (!isLocalServer) return needServer();
+  const days = Number($('hackDays').value) || 30;
+  if (deep) {
+    if (!confirm('Run the deep check as administrator?\n\nIt also reads the Security log (sign-ins, wrong passwords, new accounts, wiped logs). It only reads and changes nothing. Windows asks for permission, then you see the whole check script and type RUN. When the window says it is done, click "Load deep check results".')) return;
+    return runAction('/api/hack-check', { deep: true, days });
+  }
+  $('hackResult').innerHTML = '<p class="muted small">Checking... this takes up to a minute.</p>';
+  const j = await api('/api/hack-check', { deep: false, days });
+  if (!j.ok) { $('hackResult').innerHTML = `<div class="finding MEDIUM">${esc(j.message || 'The check failed.')}</div>`; return; }
+  renderHackReport(j.report);
+}
+async function loadHackResult() {
+  if (!isLocalServer) return needServer();
+  const j = await api('/api/hack-check-result');
+  if (!j.ok) { showToast(j.message || 'No deep check results yet.', true); return; }
+  renderHackReport(j.report);
+}
+function renderHackReport(r) {
+  lastHackReport = r;
+  const V = { act: ['HIGH', '🚨 Some things need attention now'], check: ['MEDIUM', '⚠️ Nothing clearly bad, but check the yellow items'], clean: ['OK', '✅ No signs of a break-in found'] }[r.verdict] || ['LOW', 'Done'];
+  const when = (r.generatedAt || '').replace('T', ' ').slice(0, 16);
+  const fs = (r.findings || []).map(f => `<div class="finding ${esc(f.severity)}"><b>[${esc(f.severity)}] ${esc(f.title)}</b><br><span class="muted">${esc(f.detail)}</span><br><span class="small"><b>What to do:</b> ${esc(f.fix)}</span>${(f.evidence || []).length ? `<details><summary class="small">Show details (${f.evidence.length})</summary><pre class="small" style="white-space:pre-wrap; margin:4px 0">${esc(f.evidence.join('\n'))}</pre></details>` : ''}</div>`).join('');
+  $('hackResult').innerHTML = `<div class="finding ${V[0]}"><b>${V[1]}</b><br><span class="small muted">${r.admin ? 'Deep check' : 'Quick check'} · last ${esc(r.days)} days · ${esc(when)}</span></div>${fs}
+    <p class="small muted">Checked: ${esc((r.checked || []).join(', '))}.${(r.skipped || []).length ? `<br>Not checked: ${esc(r.skipped.join('; '))}.` : ''}</p>`;
+}
+function startAndroidSpywareCheck() {
+  if (!confirm('Start the Android spyware check?\n\nA new window opens. Amnesty\'s AndroidQF reads data from your phone over USB debugging (you tap Allow on the phone), then MVT checks it inside Ubuntu (WSL). MVT is installed the first time, after asking.')) return;
+  runAction('/api/android-spyware-check', {});
+}
 async function uninstallAndroidApp(pkg) {
-  if (!confirm(`Remove "${pkg}" from this Android phone?`)) return;
+  if (!confirm(`Remove "${pkg}" from this Android phone?\n\nOnly apps you installed can be removed (never parts of Android). Its data on the phone is deleted too.`)) return;
   await runAction('/api/android-uninstall', { pkg });
   setTimeout(scanMobile, 500);
 }
@@ -1097,6 +1500,7 @@ const PS_HEADER = [
 ];
 
 function generate() {
+  if (scriptEdited) { $('editNote').style.display = ''; return; }
   const L = ['# PC Security Toolkit - custom security, privacy and speed script', ...PS_HEADER];
   const add = s => L.push(s + '\n');
   if (isChecked('restorePoint')) add(String.raw`Write-Host "Creating a System Restore point..." -ForegroundColor Cyan
@@ -1104,7 +1508,7 @@ Enable-ComputerRestore -Drive "C:\"
 New-ItemProperty -Path "HKLM:\Software\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "SystemRestorePointCreationFrequency" -Value 0 -PropertyType DWord -Force | Out-Null
 Checkpoint-Computer -Description "Before PC Security Toolkit" -RestorePointType "MODIFY_SETTINGS"`);
   if (isChecked('storageSense')) add(String.raw`$ss = "HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy"; Ensure-Key $ss; Set-ItemProperty $ss "01" 1 -Type DWord -Force; Set-ItemProperty $ss "04" 1 -Type DWord -Force
-foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\ms-playwright", "$env:LOCALAPPDATA\Temp")) { if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force } }`);
+foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) { if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force } }`);
   if (isChecked('oneDriveOnDemand')) add(String.raw`if (Test-Path "$env:USERPROFILE\OneDrive") { attrib.exe +U -P "$env:USERPROFILE\OneDrive\*" /S /D }`);
   if (isChecked('ssdTrim')) add(`Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { Optimize-Volume -DriveLetter $_.DriveLetter -ReTrim }`);
   if (isChecked('defenderCore')) add(`Set-MpPreference -DisableRealtimeMonitoring $false -PUAProtection Enabled -EnableNetworkProtection Enabled -CloudBlockLevel Default`);
@@ -1128,8 +1532,14 @@ Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Lsa" LmCompatibilityLev
 foreach ($s in @("TermService","WinRM","LMS","RemoteRegistry")) { if (Get-Service $s) { Stop-Service $s -Force; Set-Service $s -StartupType Disabled } }`);
   if (isChecked('disableGuest')) add(`net user Guest /active:no | Out-Null`);
   if (isChecked('doSvcHttp')) add(String.raw`$k = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"; Ensure-Key $k; Set-ItemProperty $k DODownloadMode 0 -Type DWord -Force`);
-  if (isChecked('screenLock')) add(`powercfg /change monitor-timeout-dc 10; powercfg /change monitor-timeout-ac 15; powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACTIVE SCHEME_CURRENT`);
-  if (isChecked('blockPublicPorts')) add(`foreach ($p in 3306, 5040) { if (-not (Get-NetFirewallRule -DisplayName "Block Public $p")) { New-NetFirewallRule -DisplayName "Block Public $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True | Out-Null } }`);
+  if (isChecked('screenLock')) {
+    const mins = id => Math.min(240, Math.max(1, parseInt($(id).value, 10) || 10));
+    add(`powercfg /change monitor-timeout-dc ${mins('lockBattery')}; powercfg /change monitor-timeout-ac ${mins('lockPlugged')}; powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACTIVE SCHEME_CURRENT`);
+  }
+  if (isChecked('blockPublicPorts')) {
+    const ports = [...new Set(String($('publicPorts').value).split(/[\s,;]+/).map(Number).filter(p => Number.isInteger(p) && p > 0 && p < 65536))];
+    if (ports.length) add(`foreach ($p in ${ports.join(', ')}) { if (-not (Get-NetFirewallRule -DisplayName "Block Public $p")) { New-NetFirewallRule -DisplayName "Block Public $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True | Out-Null } }`);
+  }
   if (isChecked('dbManual')) add('foreach ($s in @("MySQL80","MSSQL`$SQLEXPRESS","SQLTELEMETRY","SQLWriter","MapsBroker","dptftcs")) { if (Get-Service $s) { Set-Service $s -StartupType Manual; Stop-Service $s -Force } }');
   if (isChecked('browserPolicy')) add(String.raw`foreach ($b in @("HKLM:\SOFTWARE\Policies\Microsoft\Edge", "HKLM:\SOFTWARE\Policies\Google\Chrome")) { Ensure-Key $b; Set-ItemProperty $b PasswordManagerEnabled 0 -Type DWord -Force; Set-ItemProperty $b BackgroundModeEnabled 0 -Type DWord -Force; Set-ItemProperty $b StartupBoostEnabled 0 -Type DWord -Force }`);
   if (isChecked('filmoraLockdown')) add(`if (Get-Service NativePushService) { Stop-Service NativePushService -Force; Set-Service NativePushService -StartupType Disabled }
@@ -1138,8 +1548,183 @@ winget pin add --id Wondershare.Filmora --blocking 2>$null`);
   if (isChecked('sasCookiesOnly')) add(String.raw`Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" SUPERAntiSpyware -Force; sc.exe config "!SASCORE" start= demand | Out-Null; sc.exe config SASKUTIL start= demand | Out-Null; sc.exe config SASDIFSV start= demand | Out-Null`);
   if (isChecked('gns3Keep')) add(`Get-NetFirewallRule | Where-Object { $_.DisplayName -match 'GNS3|Dynamips|VPCS|Qemu' -and $_.Profile -match 'Public' } | Set-NetFirewallRule -Profile Private`);
   if (isChecked('wingetUpdate')) add(`winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --disable-interactivity`);
+  for (const m of (myScripts ? myScripts.modules : [])) {
+    if (!myChecked.has(m.id)) continue;
+    add(`# ===== My module: ${m.name.replace(/[\r\n]+/g, ' ')} =====\nWrite-Host "Running my module: ${m.name.replace(/[\r\n"`$]+/g, ' ')}" -ForegroundColor Cyan\n${fillParams(m, m.script)}`);
+  }
   L.push('Write-Host "All selected modules finished. Undo any of it from Recovery Mode." -ForegroundColor Green');
   $('codePreview').textContent = L.join('\n');
+}
+
+// ---- Editing the generated script by hand -----------------------------------
+var scriptEdited = false;
+function toggleEditScript() {
+  const p = $('codePreview');
+  const on = p.getAttribute('contenteditable') !== 'plaintext-only' && p.getAttribute('contenteditable') !== 'true';
+  if (on) { try { p.contentEditable = 'plaintext-only'; } catch (e) { p.contentEditable = 'true'; } p.focus(); }
+  else p.removeAttribute('contenteditable');
+  $('editScriptBtn').textContent = on ? '✅ Done editing' : '✏️ Edit script';
+}
+function resetScript() { scriptEdited = false; $('editNote').style.display = 'none'; generate(); }
+
+// ---- My Modules and my presets (saved in Config\my scripts.json) -------------
+// A module is your own PowerShell. {{Name}} or {{Name=default}} in it becomes a setting box.
+var myScripts = { modules: [], presets: [] };
+var myChecked = new Set();
+var myParams = {};   // "moduleId:Name" -> value
+const PARAM_RE = /\{\{([A-Za-z][A-Za-z0-9_]{0,30})(?:=([^}\r\n]{0,200}))?\}\}/g;
+const PARAM_OK = /^[\w .,:\/\\@+\-]{0,200}$/;
+const RISKY = [
+  [/\b(iex|Invoke-Expression)\b/i, 'runs text as code (Invoke-Expression)'],
+  [/DownloadString|DownloadFile|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|Start-BitsTransfer|curl(\.exe)?\s/i, 'downloads something from the internet'],
+  [/-enc(odedcommand)?\b|FromBase64String/i, 'contains hidden (encoded) commands'],
+  [/Set-MpPreference[^\n]*-Disable\w*\s+\$?true|Add-MpPreference[^\n]*-Exclusion/i, 'weakens or adds exclusions to Microsoft Defender'],
+  [/Set-NetFirewallProfile[^\n]*-Enabled\s+\$?False|netsh\s+advfirewall\s+set\s+\w+\s+state\s+off/i, 'turns the firewall off'],
+  [/EnableLUA[^\n]*\b0\b/i, 'turns off User Account Control'],
+  [/Remove-Item[^\n]*-Recurse|\brd\s+\/s|\brmdir\s+\/s|Format-Volume|Clear-Disk|cipher\s+\/w/i, 'deletes files or folders in bulk'],
+  [/net\s+user\s+\S+\s+\S+\s+\/add|New-LocalUser|Add-LocalGroupMember[^\n]*Administrators/i, 'creates accounts or admins'],
+  [/Enable-PSRemoting|fDenyTSConnections[^\n]*\b0\b|Set-Service[^\n]*(TermService|WinRM|RemoteRegistry)[^\n]*Automatic/i, 'turns on remote access'],
+];
+function riskNotes(text) { return RISKY.filter(([re]) => re.test(text)).map(([, why]) => why); }
+function newId() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4); }
+function moduleParams(m) {
+  const found = new Map();
+  for (const src of [m.script, m.undo || '']) for (const x of src.matchAll(PARAM_RE)) if (!found.has(x[1])) found.set(x[1], x[2] ?? '');
+  return [...found].map(([name, def]) => ({ name, def }));
+}
+function fillParams(m, text) {
+  return text.replace(PARAM_RE, (all, name, def) => {
+    const v = myParams[`${m.id}:${name}`];
+    return (v !== undefined && PARAM_OK.test(v)) ? v : (def ?? '');
+  });
+}
+async function loadMyScripts() {
+  if (!isLocalServer) return;
+  try { const j = await api('/api/my-scripts'); if (j && j.ok) myScripts = { modules: j.modules || [], presets: j.presets || [] }; } catch (e) {}
+  renderMyScripts(); generate();
+}
+async function saveMyScripts(quiet) {
+  const j = await api('/api/my-scripts', myScripts);
+  if (!quiet || !j.ok) showToast(j.message || (j.ok ? 'Saved.' : 'Could not save.'), !j.ok);
+  return j.ok;
+}
+function renderMyScripts() {
+  const list = $('myModulesList');
+  list.innerHTML = myScripts.modules.length ? myScripts.modules.map(m => {
+    const risks = riskNotes(m.script + '\n' + (m.undo || ''));
+    const params = moduleParams(m).map(p => {
+      const key = `${m.id}:${p.name}`; const val = myParams[key] ?? p.def;
+      return `<label class="small">${esc(p.name)} <input type="text" class="param-in" style="width:140px" value="${esc(val)}" data-k="${esc(key)}" oninput="setMyParam(this)"></label>`;
+    }).join(' ');
+    return `<div class="mymod">
+      <label class="opt-label"><input type="checkbox" ${myChecked.has(m.id) ? 'checked' : ''} data-id="${esc(m.id)}" onchange="toggleMyModule(this.dataset.id, this.checked)"> ${esc(m.name)}</label>
+      ${m.desc ? `<div class="small muted">${esc(m.desc)}</div>` : ''}
+      ${risks.length ? `<div class="small" style="color:var(--bad-text)">⚠️ Careful: ${esc(risks.join('; '))}.</div>` : ''}
+      ${params ? `<div class="row">${params}</div>` : ''}
+      <div class="row"><button class="btn btn-sec btn-sm" data-id="${esc(m.id)}" onclick="editModule(this.dataset.id)">✏️ Edit</button>
+        ${m.undo ? `<button class="btn btn-sec btn-sm" data-id="${esc(m.id)}" onclick="runModuleUndo(this.dataset.id)">↩️ Run its undo</button>` : '<span class="small muted">No undo script</span>'}
+        <button class="btn btn-red btn-sm" data-id="${esc(m.id)}" onclick="deleteModule(this.dataset.id)">🗑️ Delete</button></div>
+    </div>`;
+  }).join('') : '<p class="muted small">No modules yet. Click ➕ New to write one, 📥 Import a .ps1 file, or save a script the AI suggests.</p>';
+  $('myPresets').innerHTML = myScripts.presets.map(p => `<span class="profile-btn" style="display:inline-flex; gap:6px; align-items:center">
+      <button class="btn btn-sec btn-sm" data-id="${esc(p.id)}" onclick="applyMyPreset(this.dataset.id)">⭐ ${esc(p.name)}</button>
+      <button class="btn btn-sec btn-sm" title="Delete preset" data-id="${esc(p.id)}" onclick="deleteMyPreset(this.dataset.id)">✕</button></span>`).join('');
+}
+function setMyParam(el) {
+  const ok = PARAM_OK.test(el.value);
+  el.style.borderColor = ok ? '' : 'var(--bad-text)';
+  el.title = ok ? '' : 'Only letters, numbers, spaces and . , : / \\ @ + - _ are allowed here. The default is used until you fix it.';
+  myParams[el.dataset.k] = el.value; generate();
+}
+function toggleMyModule(id, on) { if (on) myChecked.add(id); else myChecked.delete(id); generate(); }
+function editModule(id, prefill) {
+  const m = myScripts.modules.find(x => x.id === id) || Object.assign({ id: '', name: '', desc: '', script: '', undo: '' }, prefill || {});
+  $('modalTitle').textContent = m.id ? `✏️ Edit module: ${m.name}` : '➕ New module';
+  $('modalBody').innerHTML = `<div class="mod-editor">
+    <label>Name <input type="text" id="modName" maxlength="80" value="${esc(m.name)}"></label>
+    <label>What it does (optional) <input type="text" id="modDesc" maxlength="300" value="${esc(m.desc)}"></label>
+    <label>PowerShell to run <textarea id="modScript" rows="10" spellcheck="false">${esc(m.script)}</textarea></label>
+    <label>Undo script (optional, recommended) <textarea id="modUndo" rows="5" spellcheck="false" placeholder="PowerShell that puts things back the way they were">${esc(m.undo)}</textarea></label>
+    <div class="modal-box small"><b>Settings:</b> write <code>{{Name}}</code> or <code>{{Name=default}}</code> anywhere in the script and the module gets a box to fill in, e.g. <code>-LocalPort {{Port=3306}}</code>. Boxes accept letters, numbers, spaces and <code>. , : / \\ @ + - _</code> only.</div>
+    <div class="modal-box small">🔒 Saving only stores the text. A module runs only when you tick it and click Run: you see the whole final script and must type RUN. Runs as administrator, so only use scripts you understand.</div>
+    <div id="modRisk" class="small" style="color:var(--bad-text); margin-top:6px"></div>
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" onclick="saveModule('${esc(m.id)}')">💾 Save module</button></div></div>`;
+  const check = () => { const r = riskNotes($('modScript').value + '\n' + $('modUndo').value); $('modRisk').textContent = r.length ? '⚠️ This script ' + r.join('; ') + '. Make sure that is what you want.' : ''; };
+  $('modScript').oninput = check; $('modUndo').oninput = check; check();
+  $('infoModal').classList.add('open');
+}
+async function saveModule(id) {
+  const name = $('modName').value.trim(), script = $('modScript').value;
+  if (!name || !script.trim()) { $('modRisk').textContent = 'Give the module a name and some PowerShell.'; return; }
+  const m = { id: id || newId(), name, desc: $('modDesc').value.trim(), script, undo: $('modUndo').value };
+  const i = myScripts.modules.findIndex(x => x.id === m.id);
+  if (i >= 0) myScripts.modules[i] = m; else myScripts.modules.push(m);
+  if (await saveMyScripts()) { closeInfo(); renderMyScripts(); generate(); }
+}
+async function deleteModule(id) {
+  const m = myScripts.modules.find(x => x.id === id); if (!m) return;
+  if (!confirm(`Delete the module "${m.name}"? (This deletes the saved text only; it does not undo anything it already changed.)`)) return;
+  myScripts.modules = myScripts.modules.filter(x => x.id !== id); myChecked.delete(id);
+  myScripts.presets.forEach(p => { p.mods = (p.mods || []).filter(x => x !== id); });
+  await saveMyScripts(); renderMyScripts(); generate();
+}
+function runModuleUndo(id) {
+  const m = myScripts.modules.find(x => x.id === id); if (!m || !m.undo) return;
+  if (!confirm(`Run the undo script for "${m.name}" as administrator? You will see it and type RUN first.`)) return;
+  runAction('/api/execute', { script: PS_HEADER.join('\n') + '\n' + fillParams(m, m.undo), label: 'Undo ' + m.name });
+}
+function saveMyPreset() {
+  const name = (prompt('Name for this preset (it saves which boxes and modules are ticked, and their settings):') || '').trim();
+  if (!name) return;
+  const checks = {}; document.querySelectorAll('#optionsContainer input[type=checkbox][id]').forEach(c => { checks[c.id] = c.checked; });
+  const params = { lockBattery: $('lockBattery').value, lockPlugged: $('lockPlugged').value, publicPorts: $('publicPorts').value };
+  for (const [k, v] of Object.entries(myParams)) params[k] = v;
+  const existing = myScripts.presets.find(p => p.name.toLowerCase() === name.toLowerCase());
+  const p = { id: existing ? existing.id : newId(), name: name.slice(0, 60), checks, mods: [...myChecked], params };
+  if (existing) Object.assign(existing, p); else myScripts.presets.push(p);
+  saveMyScripts().then(renderMyScripts);
+}
+function applyMyPreset(id) {
+  const p = myScripts.presets.find(x => x.id === id); if (!p) return;
+  document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
+  for (const [k, v] of Object.entries(p.checks || {})) { const el = $(k); if (el && el.type === 'checkbox') el.checked = !!v; }
+  for (const k of ['lockBattery', 'lockPlugged', 'publicPorts']) if (p.params && p.params[k] != null) $(k).value = p.params[k];
+  for (const [k, v] of Object.entries(p.params || {})) if (k.includes(':')) myParams[k] = v;
+  myChecked.clear(); (p.mods || []).forEach(m => { if (myScripts.modules.some(x => x.id === m)) myChecked.add(m); });
+  scriptEdited = false; $('editNote').style.display = 'none';
+  renderMyScripts(); generate(); showToast(`Loaded preset "${p.name}".`);
+}
+async function deleteMyPreset(id) {
+  const p = myScripts.presets.find(x => x.id === id); if (!p || !confirm(`Delete the preset "${p.name}"?`)) return;
+  myScripts.presets = myScripts.presets.filter(x => x.id !== id);
+  await saveMyScripts(); renderMyScripts();
+}
+function exportMyScripts() {
+  const blob = new Blob([JSON.stringify({ format: 'pc-security-toolkit-scripts', version: 1, ...myScripts }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PC Toolkit my scripts.json'; a.click(); URL.revokeObjectURL(a.href);
+  showToast('Exported your modules and presets.');
+}
+async function importMyScripts(input) {
+  const f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  if (f.size > 2 * 1024 * 1024) { showToast('That file is too big.', true); return; }
+  const text = await f.text();
+  if (/\.ps1$/i.test(f.name)) { editModule(null, { name: f.name.replace(/\.ps1$/i, '').slice(0, 80), script: text }); return; }
+  let d; try { d = JSON.parse(text); } catch (e) { showToast('That is not a toolkit export file.', true); return; }
+  const mods = Array.isArray(d.modules) ? d.modules : [], pres = Array.isArray(d.presets) ? d.presets : [];
+  if (!mods.length && !pres.length) { showToast('No modules or presets found in that file.', true); return; }
+  if (!confirm(`Import ${mods.length} module(s) and ${pres.length} preset(s) from "${f.name}"?\n\nOnly import files you trust. Nothing runs until you tick a module and type RUN.`)) return;
+  const idMap = {};
+  for (const m of mods) {
+    if (!m || !m.name || !m.script) continue;
+    const id = newId(); idMap[m.id] = id;
+    myScripts.modules.push({ id, name: String(m.name).slice(0, 80), desc: String(m.desc || '').slice(0, 300), script: String(m.script), undo: String(m.undo || '') });
+  }
+  for (const p of pres) {
+    if (!p || !p.name) continue;
+    const params = {}; for (const [k, v] of Object.entries(p.params || {})) { const [mid, n] = k.split(':'); params[n !== undefined && idMap[mid] ? `${idMap[mid]}:${n}` : k] = v; }
+    myScripts.presets.push({ id: newId(), name: String(p.name).slice(0, 60), checks: p.checks || {}, mods: (p.mods || []).map(x => idMap[x]).filter(Boolean), params });
+  }
+  if (await saveMyScripts()) { renderMyScripts(); generate(); }
 }
 function downloadScript() {
   const blob = new Blob([$('codePreview').textContent], { type: 'text/plain;charset=utf-8' });

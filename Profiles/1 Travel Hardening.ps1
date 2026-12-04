@@ -18,7 +18,7 @@ New-ItemProperty -Path "HKLM:\Software\Microsoft\Windows NT\CurrentVersion\Syste
 Checkpoint-Computer -Description "Pre-Travel-Hardening" -RestorePointType "MODIFY_SETTINGS"
 
 Write-Host "=== [TRAVEL MODE] STEP 2: STORAGE & SSD TRIM ===" -ForegroundColor Cyan
-foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
+foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
     if (Test-Path $c) { Remove-Item "$c\*" -Recurse -Force }
 }
 Optimize-Volume -DriveLetter C -ReTrim

@@ -8,6 +8,11 @@ Open START HERE for your OS, then confirm permission and choose Scan this PC.
 Windows basic checks use current-user permissions. Do not elevate Guest Mode.
 macOS/Linux require Python 3. Respect school/employer application controls.
 
+YOUR OWN WINDOWS PC ONLY: "START HERE Owner Mode Windows.bat" (full git clone,
+not the preview ZIP) starts the full toolkit with fix buttons. Every change shows
+its script first and runs only after you type RUN. Never use it on a borrowed,
+school or work computer. See README.md > Owner Mode.
+
 No automatic toolkit report/log/config writes. Themes last for this page only.
 Export JSON report explicitly downloads a file through the browser. Review it
 before sharing. OS/browser/network records may remain.

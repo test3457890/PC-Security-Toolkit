@@ -17,10 +17,12 @@ Docs/System Optimization Storage and Security Report.docx
 # ---------------------------------------------------------------------------
 Tools/HitmanPro*.exe
 Tools/adb/
+Tools/androidqf/
 
 # Junk
 __pycache__/
 *.pyc
+Dist/
 Thumbs.db
 desktop.ini
 .DS_Store

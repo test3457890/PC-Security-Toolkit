@@ -735,7 +735,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
 // ============================================================================
 (async function init() {
   if (isLocalServer) {
-    $('serverStatus').textContent = 'Connected to the toolkit server (127.0.0.1:8765). Live scanning and controls are on.';
+    $('serverStatus').textContent = 'Owner Mode: connected to the toolkit server (' + location.host + '). Every change shows its script and needs you to type RUN.';
     $('stopBtn').style.display = 'inline-flex';
     try {
       const s = await api('/api/settings');

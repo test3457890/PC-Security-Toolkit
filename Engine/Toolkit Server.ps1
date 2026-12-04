@@ -115,14 +115,15 @@ function Read-Body($req) {
 
 function Quote-PS([string]$s) { return "'" + ($s -replace "'", "''") + "'" }
 
-function Start-Elevated([string]$scriptText, [string]$fileName, [string]$label) {
+function Start-Elevated([string]$scriptText, [string]$fileName, [string]$label, [bool]$snapshot = $true) {
     # Hardened (restored v3.1): random temp name + SHA-256 fingerprint, checked by
     # 'Verified Run.ps1', which shows the script and needs you to type RUN before it runs.
+    # $snapshot = $false for read-only checks, which change nothing and need no recovery snapshot.
     if (-not $scriptText.Trim()) { return @{ ok = $false; message = 'Nothing to run.' } }
     if ($scriptText.Length -gt 200KB) { return @{ ok = $false; message = 'Script too large.' } }
     $tmp = Join-Path $env:TEMP ("PCST-" + [guid]::NewGuid().ToString('N') + ".ps1")
     $pre = ''
-    if ($label -and (Test-Path -LiteralPath $recovery)) {
+    if ($snapshot -and $label -and (Test-Path -LiteralPath $recovery)) {
         $pre = "`$toolkitRecovery = $(Quote-PS $recovery)`r`n" +
                "Write-Host 'Saving a recovery snapshot first (you can undo this in Recovery Mode)...' -ForegroundColor Cyan`r`n" +
                "& `$toolkitRecovery -Mode Snapshot -Label $(Quote-PS ('Before ' + $label)) -Quiet | Out-Null`r`n`r`n"
@@ -359,6 +360,7 @@ function Get-AiScanContext([bool]$redact) {
         startupApps = @($d.startupItems | Select-Object -First 40 | ForEach-Object { "$($_.Name): $($_.Command)" })
         riskyBrowserExtensions = @($d.riskyExts | ForEach-Object { "$($_.Browser): $($_.Name)" })
         backdoorChecks = @{ ifeoDebuggerHijacks = @($d.ifeoHijacks); stickyKeysAndUtilmanValid = $d.stickyKeysClean }
+        wasIHackedCheck = $(if ($script:lastHackCheck) { $h = $script:lastHackCheck; @{ when = $h.generatedAt; deep = $h.admin; verdict = $h.verdict; findings = @($h.findings | ForEach-Object { "[$($_.severity)] $($_.title) | $(@($_.evidence) | Select-Object -First 5 | ForEach-Object { $_ })" }) } } else { 'not run yet' })
     }
     $text = $ctx | ConvertTo-Json -Depth 6 -Compress
     if ($redact) { $text = Hide-PersonalInfo $text }
@@ -1279,6 +1281,38 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Apple Spyware Check.ps1 is missing from the Engine folder.' }; break }
                     Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
                     Send-Json $res @{ ok = $true; message = 'The spyware check opened in a new window. Follow the steps there.' }
+                }
+
+                '/api/hack-check' {
+                    # "Was I hacked?" - read-only. Quick: runs here as you. Deep: the whole check script goes
+                    # through the RUN window as administrator so it can read the Security log.
+                    $checker = Join-Path $engineDir 'Hack Check.ps1'
+                    if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Hack Check.ps1 is missing from the Engine folder.' }; break }
+                    $days = 30; if ([int]$body.days -in 7, 30, 90) { $days = [int]$body.days }
+                    if ($body.deep) {
+                        $outFile = Join-Path $reportsDir 'Was I hacked - latest deep check.json'
+                        $code = [IO.File]::ReadAllText($checker)
+                        $script = "# Read-only 'Was I hacked?' check. It only reads logs and settings and changes nothing.`r`n`$hackCheck = {`r`n$code`r`n}`r`n& `$hackCheck -OutFile $(Quote-PS $outFile) -Days $days`r`n"
+                        Send-Json $res (Start-Elevated $script 'Was I hacked check.ps1' 'Was I hacked check' $false)
+                        break
+                    }
+                    $tmpOut = Join-Path $env:TEMP ("PCST-hack-" + [guid]::NewGuid().ToString('N') + '.json')
+                    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                    $r = Invoke-Tool $ps "-NoProfile -ExecutionPolicy Bypass -File `"$checker`" -OutFile `"$tmpOut`" -Days $days" 180000
+                    if (Test-Path -LiteralPath $tmpOut) {
+                        $rep = [IO.File]::ReadAllText($tmpOut) | ConvertFrom-Json
+                        Remove-Item -LiteralPath $tmpOut -Force -ErrorAction SilentlyContinue
+                        $script:lastHackCheck = $rep
+                        Send-Json $res @{ ok = $true; report = $rep }
+                    } else { Send-Json $res @{ ok = $false; message = "The check did not finish. $($r.err.Trim())".Trim() } }
+                }
+
+                '/api/hack-check-result' {
+                    $outFile = Join-Path $reportsDir 'Was I hacked - latest deep check.json'
+                    if (-not (Test-Path -LiteralPath $outFile)) { Send-Json $res @{ ok = $false; message = 'No deep check yet. Click "Deep check", type RUN in the window, then load the results.' }; break }
+                    $rep = [IO.File]::ReadAllText($outFile) | ConvertFrom-Json
+                    $script:lastHackCheck = $rep
+                    Send-Json $res @{ ok = $true; report = $rep }
                 }
 
                 '/api/android-spyware-check' {

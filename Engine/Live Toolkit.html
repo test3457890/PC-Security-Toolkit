@@ -269,6 +269,28 @@
           <h2><span class="h-left">Detected Issues & Recommendations <button class="info-btn" onclick="showInfo('findings')">i</button></span></h2>
           <div id="findingsList"><p class="muted">Waiting for live scan...</p></div>
         </div>
+        <div class="card" id="hackCard">
+          <h2><span class="h-left">🕵️ Was I hacked? <button class="info-btn" onclick="showInfo('hackCheck')">i</button></span>
+            <select id="hackDays" class="param-in" title="How far back to look"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></h2>
+          <p class="small muted" style="margin-top:0">Reads Windows' own logs and settings for signs of a break-in. Read-only: nothing is changed.</p>
+          <div class="row">
+            <button class="btn btn-primary btn-sm" onclick="runHackCheck(false)">🔍 Quick check</button>
+            <button class="btn btn-sec btn-sm" onclick="runHackCheck(true)">🛡️ Deep check (as admin)</button>
+            <button class="btn btn-sec btn-sm" onclick="loadHackResult()">📂 Load deep check results</button>
+          </div>
+          <div id="hackResult" style="margin-top:10px"></div>
+          <details style="margin-top:8px"><summary class="small"><b>Also check your online accounts</b> (most hacks happen there, not on the PC)</summary>
+            <ul class="small" style="margin:6px 0 0 18px; padding:0">
+              <li><b>Google:</b> <a href="https://myaccount.google.com/notifications" target="_blank" rel="noopener noreferrer">recent security activity</a> and <a href="https://myaccount.google.com/device-activity" target="_blank" rel="noopener noreferrer">your devices</a></li>
+              <li><b>Microsoft:</b> <a href="https://account.live.com/Activity" target="_blank" rel="noopener noreferrer">recent sign-in activity</a></li>
+              <li><b>Apple:</b> Settings > your name > scroll to the device list (on the iPhone)</li>
+              <li><b>Email:</b> check forwarding rules and filters you did not create (attackers use them to copy or hide mail)</li>
+              <li><b>Data breaches:</b> <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener noreferrer">haveibeenpwned.com</a> shows if your email was in a leak</li>
+              <li><b>Money:</b> look for small "test" charges on bank and card statements</li>
+            </ul>
+            <p class="small muted">Something wrong? Change passwords from a different, clean device, sign out everywhere, turn on passkeys or 2-step verification, then run a Microsoft Defender Offline scan.</p>
+          </details>
+        </div>
       </div>
       <div class="card">
         <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
@@ -281,6 +303,7 @@
           <button class="q-chip" onclick="askPreset('How do I scan my iPad?')">Scan my iPad</button>
           <button class="q-chip" onclick="askPreset('What should I do on a friend\'s computer?')">Friend's PC checklist</button>
           <button class="q-chip" onclick="askPreset('Are there any open ports or backdoors?')">Any backdoors?</button>
+          <button class="q-chip" onclick="askPreset('Was I hacked? Explain my Was I hacked check results.')">Was I hacked?</button>
         </div>
         <div class="chat-box" id="chatBox" aria-live="polite">
           <div class="msg bot">Hi! Click any ⓘ icon for a plain-English explanation, or ask me anything about this computer, your iPad, the Family Plan, or Recovery Mode.</div>
@@ -683,6 +706,7 @@ const INFO_DB = {
   ctrl_dosvc: { title: 'Windows Update P2P Sharing', what: 'Stops Windows uploading update pieces to strangers.', why: 'Saves bandwidth and closes port 7680.', safe: 'Updates keep working.' },
   mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Apple devices are read-only: the toolkit never installs, removes or changes anything on them (remove apps on the device itself). It uses the same "Trust This Computer" pairing as Apple\'s own apps. Android app removal works over USB debugging. Bluetooth-only connections are not counted as plugged in.' },
   appleChecklist: { title: 'Apple Safety Checklist', what: 'Step-by-step checks for iPhone, iPad, Mac, your Apple Account, Apple Watch, AirTags and Home, using only Apple\'s own settings.', why: 'Apple does not let any app or PC "virus scan" an iPhone, so the best protection is these settings: Safety Check, no unknown profiles, updates, a strong passcode, Stolen Device Protection and two-factor sign-in.', safe: 'You make every change yourself on the device, so it is fully within Apple\'s terms. Ticks are saved in this browser only.' },
+  hackCheck: { title: 'Was I hacked?', what: 'Looks through Windows\' own records for the traces a break-in usually leaves: sign-ins from other computers, many wrong passwords, new accounts or administrators, wiped logs, new background services, programs set to start by themselves, remote-control apps, Defender detections or Defender being switched off, and redirected web traffic.', why: 'Most attackers need to sign in, keep a way back in, or hide their tracks, and Windows records much of that. The quick check runs as you. The deep check also reads the Security log, which only an administrator can open.', safe: 'Read-only: it changes nothing. The deep check goes through the same RUN window as every fix, so you can see the whole script first. A clean result is good news but not proof, so also check your online accounts (listed under the buttons).' },
   googleChecklist: { title: 'Android, Google & Chromebook Checklist', what: 'Step-by-step checks for Android phones, your Google Account and Chromebooks, using only Google\'s own settings.', why: 'The most common Android "backdoors" are apps with Accessibility or Device admin access, apps installed from outside the Play Store, and old security patches. Chromebooks check themselves every time they start (Verified Boot), so the main risks are developer mode, unknown management, extensions and running out of updates.', safe: 'You make every change yourself on the device, so it is fully within Google\'s terms. Ticks are saved in this browser only.' },
   mvtAndroid: { title: 'Android Spyware Check (AndroidQF + MVT)', what: 'Amnesty International\'s AndroidQF collects read-only data from your phone (app list, settings, system logs) over USB debugging. Their Mobile Verification Toolkit then checks it for signs of known spyware such as Pegasus and Predator.', why: 'It is the method security researchers use for Android. MVT no longer checks phones directly over adb, so AndroidQF is the supported way.', safe: 'No root and no unlocked bootloader. You turn on USB debugging and tap Allow yourself. AndroidQF runs a small temporary collector on the phone while it reads. Choose no SMS backup: messages are not needed. The collection stays on this PC in Reports. Android keeps less evidence than an iPhone, so a clean result is good news but not proof.' },
   mvt: { title: 'iPhone & iPad Spyware Check (MVT)', what: 'Amnesty International\'s free, open-source Mobile Verification Toolkit looks through a backup of your device for signs of known spyware such as Pegasus and Predator.', why: 'It is the tool security researchers use to confirm real spyware cases. An encrypted backup contains more data, so the check finds more.', safe: 'It only reads a backup you made yourself with Apple\'s app: nothing on the phone is changed, nothing is installed on it and there is no jailbreak. MVT runs inside Ubuntu (WSL) on this PC. If the backup is encrypted, MVT asks for the password in its own window; the decrypted copy stays inside Linux and is deleted at the end. A clean result is good news but cannot prove a device is 100% clean.' },
@@ -1129,8 +1153,15 @@ function offlineAdvisorReply(q) {
   if (/(undo|recover|restore|rollback|roll back|broke|broken|revert)/.test(ql)) {
     return 'Recovery Mode (🛟 tab):\n• Every change the toolkit makes first saves a snapshot on the USB. Pick one, click Preview to see what would change, then Restore.\n• "Back to Windows defaults" undoes everything even without a snapshot.\n• Repair tools: System Restore point, DISM/SFC file repair, network reset, hosts reset, Safe Mode and Windows Recovery.\n• If this page won\'t open, double-click "RECOVERY MODE Windows.bat" on the USB.';
   }
-  if (/(ipad|iphone|ios|apple|phone|tablet|android)/.test(ql)) {
-    return 'iPad / iPhone (📱 tab):\n1. Plug it in with a USB cable (Bluetooth doesn\'t count), unlock it and tap "Trust This Computer".\n2. Click "Scan Connected Device". Basic mode confirms it is connected.\n3. For the full scan (iPadOS version, passcode, storage, battery, backup encryption, apps, and "Back up to this USB"), install the free Apple Devices app from the Microsoft Store and put the libimobiledevice tools in the Tools\\libimobiledevice folder on the USB.\nAndroid works out of the box with USB debugging on.';
+  if (/(hacked|hack check|break-?in|broke into|someone (is |was )?in my|unauthori[sz]ed|strange (log|sign)|unknown (log|sign))/.test(ql)) {
+    const r = lastHackReport;
+    if (!r) return 'Use the 🕵️ "Was I hacked?" card on this tab:\n1. Click "Quick check" (runs as you, about a minute).\n2. For sign-ins, wrong passwords, new accounts and wiped logs, click "Deep check (as admin)", type RUN in the window, then "Load deep check results".\n3. Also open "Also check your online accounts" under the buttons: most hacks happen in email and online accounts, not on the PC.\nEverything there is read-only.';
+    const top = (r.findings || []).filter(f => f.severity !== 'LOW');
+    const head = { act: 'Some findings need attention now.', check: 'Nothing clearly bad, but a few things are worth checking.', clean: 'No signs of a break-in were found.' }[r.verdict] || '';
+    return `"Was I hacked?" ${r.admin ? 'deep' : 'quick'} check (last ${r.days} days): ${head}\n` + (top.length ? top.map(f => `• [${f.severity}] ${f.title}\n  What to do: ${f.fix}`).join('\n') : '• Only informational items.') + (r.admin ? '' : '\n\nThe deep check (as admin) also looks at sign-ins and wrong passwords.') + '\n\nA clean result is good news, not proof. Also check your online accounts (links on the card).';
+  }
+  if (/(ipad|iphone|ios|apple|phone|tablet|android|chromebook)/.test(ql)) {
+    return 'Phones and tablets (📱 tab):\n• iPhone/iPad: plug in, unlock, tap "Trust This Computer", then "Scan Connected Device". Work through the 🍎 Apple Safety Checklist, and use the spyware check on a backup you made with Apple Devices.\n• Android: get Google\'s adb (link in the Android Spyware Check card), turn on USB debugging, plug in and scan. It flags an unlocked bootloader, old patches, Accessibility and Device admin apps, and apps not from an app store. Then use the Android checklist.\n• Chromebook: use the 💻 Chromebook tab of the checklist. A PC can\'t scan a Chromebook; it checks itself every time it starts.';
   }
   if (/(theme|color|colour|dark|hacker|look)/.test(ql)) return 'Click 🎨 Themes at the top. Pick Hacker Terminal, Cyberpunk Neon, Retro Amber, Deep Ocean, Daylight, High Contrast, or the Classic Midnight look. Your choice is saved on the USB.';
   if (!lastScan) return 'Click "Rescan PC" at the top first so I can look at this computer.';
@@ -1399,6 +1430,34 @@ async function appleUninstall(udid, bundle, name) {
   if (!confirm(`Remove "${name}" from the device? Its data on the device is deleted too.`)) return;
   const j = await runAction('/api/apple-action', { action: 'uninstall', udid, bundle });
   if (j && j.ok) setTimeout(scanMobile, 800);
+}
+// ---- Was I hacked? (read-only check of Windows' own logs and settings) ------
+var lastHackReport = null;
+async function runHackCheck(deep) {
+  if (!isLocalServer) return needServer();
+  const days = Number($('hackDays').value) || 30;
+  if (deep) {
+    if (!confirm('Run the deep check as administrator?\n\nIt also reads the Security log (sign-ins, wrong passwords, new accounts, wiped logs). It only reads and changes nothing. Windows asks for permission, then you see the whole check script and type RUN. When the window says it is done, click "Load deep check results".')) return;
+    return runAction('/api/hack-check', { deep: true, days });
+  }
+  $('hackResult').innerHTML = '<p class="muted small">Checking... this takes up to a minute.</p>';
+  const j = await api('/api/hack-check', { deep: false, days });
+  if (!j.ok) { $('hackResult').innerHTML = `<div class="finding MEDIUM">${esc(j.message || 'The check failed.')}</div>`; return; }
+  renderHackReport(j.report);
+}
+async function loadHackResult() {
+  if (!isLocalServer) return needServer();
+  const j = await api('/api/hack-check-result');
+  if (!j.ok) { showToast(j.message || 'No deep check results yet.', true); return; }
+  renderHackReport(j.report);
+}
+function renderHackReport(r) {
+  lastHackReport = r;
+  const V = { act: ['HIGH', '🚨 Some things need attention now'], check: ['MEDIUM', '⚠️ Nothing clearly bad, but check the yellow items'], clean: ['OK', '✅ No signs of a break-in found'] }[r.verdict] || ['LOW', 'Done'];
+  const when = (r.generatedAt || '').replace('T', ' ').slice(0, 16);
+  const fs = (r.findings || []).map(f => `<div class="finding ${esc(f.severity)}"><b>[${esc(f.severity)}] ${esc(f.title)}</b><br><span class="muted">${esc(f.detail)}</span><br><span class="small"><b>What to do:</b> ${esc(f.fix)}</span>${(f.evidence || []).length ? `<details><summary class="small">Show details (${f.evidence.length})</summary><pre class="small" style="white-space:pre-wrap; margin:4px 0">${esc(f.evidence.join('\n'))}</pre></details>` : ''}</div>`).join('');
+  $('hackResult').innerHTML = `<div class="finding ${V[0]}"><b>${V[1]}</b><br><span class="small muted">${r.admin ? 'Deep check' : 'Quick check'} · last ${esc(r.days)} days · ${esc(when)}</span></div>${fs}
+    <p class="small muted">Checked: ${esc((r.checked || []).join(', '))}.${(r.skipped || []).length ? `<br>Not checked: ${esc(r.skipped.join('; '))}.` : ''}</p>`;
 }
 function startAndroidSpywareCheck() {
   if (!confirm('Start the Android spyware check?\n\nA new window opens. Amnesty\'s AndroidQF reads data from your phone over USB debugging (you tap Allow on the phone), then MVT checks it inside Ubuntu (WSL). MVT is installed the first time, after asking.')) return;

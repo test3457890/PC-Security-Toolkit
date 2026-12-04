@@ -169,7 +169,12 @@ function Find-HitmanPro {
     if (-not $p -and (Test-Path 'C:\Program Files\HitmanPro\HitmanPro.exe')) { $p = 'C:\Program Files\HitmanPro\HitmanPro.exe' }
     return $p
 }
-function Find-Adb { return (Find-Tool @('Tools\adb\adb.exe') 'adb') }
+function Find-Adb {
+    # Google's platform-tools zip unzips to a "platform-tools" folder, so look there too.
+    $p = Find-Tool @('Tools\adb\adb.exe', 'Tools\adb\platform-tools\adb.exe', 'Tools\platform-tools\adb.exe') 'adb'
+    if (-not $p) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'; if (Test-Path -LiteralPath $sdk) { $p = $sdk } }
+    return $p
+}
 function Find-IDevice([string]$exe) { return (Find-Tool @("Tools\libimobiledevice\$exe.exe", "Tools\iPad Tools\$exe.exe") $exe) }
 
 # Runs a command-line tool with a time limit so a phone waiting on "Trust" can't freeze the server.
@@ -659,10 +664,66 @@ function Get-AppleInfo([string]$tool, [string]$udid, [string]$domain = '') {
     return @{ ok = $r.ok; map = $map; err = $r.err }
 }
 
+# Read-only Android security checks over adb (Google's official developer tool). Nothing is
+# changed on the phone: these only read settings and system properties.
+$script:knownStores = @('com.android.vending', 'com.sec.android.app.samsungapps', 'com.amazon.venezia', 'com.huawei.appmarket',
+    'com.xiaomi.market', 'com.heytap.market', 'com.oppo.market', 'com.bbk.appstore', 'com.google.android.feedback',
+    'com.google.android.apps.work.clouddpc', 'com.android.managedprovisioning', 'org.fdroid.fdroid')
+function Get-AndroidFindings([string]$adb, $android) {
+    $f = New-Object System.Collections.ArrayList
+    function Add-F($sev, $title, $fix) { [void]$f.Add(@{ severity = $sev; title = $title; fix = $fix }) }
+    $prop = { param($n) (Invoke-Tool $adb "shell getprop $n").out.Trim() }
+
+    $boot = & $prop 'ro.boot.verifiedbootstate'
+    if ($boot -eq 'orange') { Add-F 'HIGH' 'Bootloader is unlocked' 'Anyone with the phone can load modified software. If you did not unlock it yourself, back up and ask the maker or carrier to restore the original software.' }
+    elseif ($boot -eq 'yellow') { Add-F 'MEDIUM' 'Phone is running a custom-signed system' 'Fine if you installed a trusted custom OS on purpose (for example GrapheneOS). Otherwise get it checked.' }
+
+    $crypto = & $prop 'ro.crypto.state'
+    if ($crypto -and $crypto -ne 'encrypted') { Add-F 'HIGH' 'Phone storage is not encrypted' 'Set a screen lock PIN or password; modern Android encrypts storage once a lock is set.' }
+
+    $su = (Invoke-Tool $adb 'shell which su').out.Trim()
+    if ($su) { Add-F 'HIGH' "Phone appears to be rooted ($su)" 'Root lets apps bypass Android''s protections. If you did not root it on purpose, back up your data and do a factory reset.' }
+
+    if ($android.patch -match '^\d{4}-\d{2}-\d{2}$') {
+        $age = ((Get-Date) - [datetime]::ParseExact($android.patch, 'yyyy-MM-dd', $null)).Days
+        if ($age -gt 365) { Add-F 'HIGH' "Security patch is over a year old ($($android.patch))" 'Settings > System > Software update. If no update is offered, the phone no longer gets security fixes: plan to replace it, and avoid using it for banking.' }
+        elseif ($age -gt 90) { Add-F 'MEDIUM' "Security patch is $age days old ($($android.patch))" 'Settings > System > Software update, and Settings > Security & privacy > Updates > Google Play system update.' }
+    }
+
+    $acc = (Invoke-Tool $adb 'shell settings get secure enabled_accessibility_services').out.Trim()
+    if ($acc -and $acc -ne 'null') {
+        $names = @($acc -split ':' | ForEach-Object { ($_ -split '/')[0] } | Where-Object { $_ } | Select-Object -Unique)
+        Add-F 'MEDIUM' "Apps with Accessibility access: $($names -join ', ')" 'Accessibility access can read the screen and tap for you. It is what most stalkerware uses. Settings > Accessibility: turn off any app you do not recognise or did not set up yourself.'
+    }
+    $notif = (Invoke-Tool $adb 'shell settings get secure enabled_notification_listeners').out.Trim()
+    if ($notif -and $notif -ne 'null') {
+        $names = @($notif -split ':' | ForEach-Object { ($_ -split '/')[0] } | Where-Object { $_ } | Select-Object -Unique)
+        Add-F 'LOW' "Apps that can read your notifications: $($names -join ', ')" 'Settings > Apps > Special app access > Notification read, reply & control. Remove anything you do not recognise.'
+    }
+    $dp = (Invoke-Tool $adb 'shell dumpsys device_policy' 15000).out
+    $admins = @([regex]::Matches($dp, 'ComponentInfo\{([A-Za-z0-9_.]+)/') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { $_ -ne 'com.google.android.gms' })
+    if ($admins) { Add-F 'MEDIUM' "Device admin / management apps: $($admins -join ', ')" 'These can lock or wipe the phone or control its settings. Fine for work, school or a parental app you chose. Otherwise: Settings > Security & privacy > More security settings > Device admin apps, turn it off, then uninstall it.' }
+
+    $info = @()
+    foreach ($line in ((Invoke-Tool $adb 'shell pm list packages -3 -i' 15000).out -split "`r?`n")) {
+        if ($line -match '^package:(\S+)\s+installer=(\S*)') {
+            $pkg = $Matches[1]; $inst = $Matches[2]
+            $side = (-not $inst -or $inst -eq 'null' -or $script:knownStores -notcontains $inst)
+            $info += @{ pkg = $pkg; installer = $(if ($inst -and $inst -ne 'null') { $inst } else { 'unknown' }); sideloaded = $side }
+        }
+    }
+    $android.appInfo = @($info | Sort-Object { $_.pkg })
+    $side = @($info | Where-Object { $_.sideloaded })
+    if ($side) { Add-F 'MEDIUM' "$($side.Count) app(s) were not installed from an app store" "Marked in the app list below. Apps from outside the Play Store skip Google's checks. Keep only ones you installed on purpose." }
+
+    Add-F 'LOW' 'Turn USB debugging off when you are done' 'Settings > System > Developer options > USB debugging: off. Leaving it on lets any computer you trust read the phone.'
+    return $f
+}
+
 function Invoke-MobileScan {
     # ---------- Android ----------
     $adbPath = Find-Adb
-    $android = @{ available = [bool]$adbPath; connected = $false; status = "No Android device detected"; model = ''; version = ''; patch = ''; apps = @() }
+    $android = @{ available = [bool]$adbPath; connected = $false; status = "No Android device detected"; model = ''; version = ''; patch = ''; apps = @(); appInfo = @(); findings = @() }
     if ($adbPath) {
         $r = Invoke-Tool $adbPath 'devices' 8000
         $line = ($r.out -split "`r?`n" | Where-Object { $_ -match "`t(device|unauthorized)" } | Select-Object -First 1)
@@ -675,6 +736,7 @@ function Invoke-MobileScan {
             $android.version = (Invoke-Tool $adbPath 'shell getprop ro.build.version.release').out.Trim()
             $android.patch = (Invoke-Tool $adbPath 'shell getprop ro.build.version.security_patch').out.Trim()
             $android.apps = @(((Invoke-Tool $adbPath 'shell pm list packages -3' 15000).out -split "`r?`n") | Where-Object { $_ -match '^package:' } | ForEach-Object { $_ -replace '^package:', '' } | Sort-Object)
+            $android.findings = @(Get-AndroidFindings $adbPath $android)
         }
     }
 
@@ -1154,6 +1216,9 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         'family-web'    { Start-Process 'https://account.microsoft.com/family' }
                         'apple-devices' { Start-Process 'ms-windows-store://search/?query=Apple%20Devices' }
                         'accounts'      { Start-Process 'ms-settings:otherusers' }
+                        'platform-tools' { Start-Process 'https://developer.android.com/tools/releases/platform-tools' }
+                        'androidqf'     { Start-Process 'https://github.com/mvt-project/androidqf/releases/latest' }
+                        'android-tools' { foreach ($sub in 'adb', 'androidqf') { New-Item -ItemType Directory -Path (Join-Path $rootDir "Tools\$sub") -Force | Out-Null }; Start-Process explorer.exe "`"$(Join-Path $rootDir 'Tools')`"" }
                         'ipad-tools'    { $d = Join-Path $rootDir 'Tools\libimobiledevice'; New-Item -ItemType Directory -Path $d -Force | Out-Null; Start-Process explorer.exe "`"$d`"" }
                         default         { $known = $false }
                     }
@@ -1167,7 +1232,15 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     $adb = Find-Adb
                     if ($pkg -notmatch '^[A-Za-z0-9_.]+$') { Send-Json $res @{ ok = $false; message = 'Not a valid package name.' } }
                     elseif (-not $adb) { Send-Json $res @{ ok = $false; message = 'adb.exe not found.' } }
-                    else { $r = Invoke-Tool $adb "shell pm uninstall --user 0 $pkg" 20000; Send-Json $res @{ ok = $r.ok; message = "Android ($pkg): $($r.out.Trim()) $($r.err.Trim())" } }
+                    else {
+                        # Only apps the user installed (never system apps), with Google's normal uninstall.
+                        $userApps = @(((Invoke-Tool $adb 'shell pm list packages -3' 15000).out -split "`r?`n") | ForEach-Object { $_.Trim() -replace '^package:', '' })
+                        if ($userApps -notcontains $pkg) { Send-Json $res @{ ok = $false; message = "$pkg is not an app you installed (it may be part of Android), so the toolkit won't remove it." }; break }
+                        $r = Invoke-Tool $adb "uninstall $pkg" 30000
+                        $msg = "$($r.out.Trim()) $($r.err.Trim())".Trim()
+                        if (-not $r.ok -or $msg -match 'Failure') { $msg += ' If it is a device admin app, turn it off first: Settings > Security & privacy > More security settings > Device admin apps.' }
+                        Send-Json $res @{ ok = ($r.ok -and $msg -notmatch 'Failure'); message = "Android ($pkg): $msg" }
+                    }
                 }
 
                 '/api/apple-action' {
@@ -1206,6 +1279,15 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Apple Spyware Check.ps1 is missing from the Engine folder.' }; break }
                     Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
                     Send-Json $res @{ ok = $true; message = 'The spyware check opened in a new window. Follow the steps there.' }
+                }
+
+                '/api/android-spyware-check' {
+                    # Opens a normal (not admin) window: Amnesty's AndroidQF collects read-only data from your
+                    # own phone over USB debugging, then MVT checks it inside WSL.
+                    $checker = Join-Path $engineDir 'Android Spyware Check.ps1'
+                    if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Android Spyware Check.ps1 is missing from the Engine folder.' }; break }
+                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    Send-Json $res @{ ok = $true; message = 'The Android spyware check opened in a new window. Follow the steps there.' }
                 }
 
                 # ----- Family Plan -----

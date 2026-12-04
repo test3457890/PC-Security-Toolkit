@@ -419,8 +419,9 @@
           <div id="appleBox" class="muted small">No scan yet.</div>
         </div>
         <div class="card">
-          <h2>🤖 Android Apps over USB (no root needed)</h2>
-          <div class="table-wrap"><table id="androidTable"><thead><tr><th>App package</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
+          <h2>🤖 Android Security Check over USB (no root needed)</h2>
+          <div id="androidFindings"></div>
+          <div class="table-wrap"><table id="androidTable"><thead><tr><th>App you installed</th><th>Installed from</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
         </div>
       </div>
       <div>
@@ -438,10 +439,18 @@
           <div class="finding LOW"><b>3.</b> <button class="btn btn-primary btn-sm" onclick="startSpywareCheck()">🕵️ Start spyware check</button> <span class="small muted">Uses Ubuntu (WSL) on this PC; installs MVT the first time after asking you.</span></div>
         </div>
         <div class="card">
-          <h2>🤖 Android Quick Tips</h2>
-          <div class="finding LOW"><b>Private DNS:</b> <span class="muted">Settings > Network > Private DNS > <code>dns.quad9.net</code> blocks malware and phishing sites.</span></div>
-          <div class="finding LOW"><b>Turn USB debugging OFF</b> <span class="muted">in Developer Options when you are done scanning.</span></div>
-          <div class="finding LOW"><b>Play Protect:</b> <span class="muted">Play Store > your picture > Play Protect > Scan.</span></div>
+          <h2><span class="h-left">🤖 Android, Google & Chromebook Checklist <button class="info-btn" onclick="showInfo('googleChecklist')">i</button></span><span id="googleProgress" class="small muted"></span></h2>
+          <div class="row" id="googleDeviceTabs" style="margin-bottom:8px"></div>
+          <div id="googleChecklist"></div>
+          <p class="small muted">Everything here uses Google's own settings on the device, so it is fully within Google's rules. Chromebooks can't be scanned from a PC (ChromeOS checks itself every time it starts), so this checklist is the Chromebook check. Your ticks are saved in this browser.</p>
+        </div>
+        <div class="card">
+          <h2><span class="h-left">🕵️ Android Spyware Check <button class="info-btn" onclick="showInfo('mvtAndroid')">i</button></span></h2>
+          <p class="small">Looks for signs of known spyware with <b>Amnesty International's AndroidQF and MVT</b>. Uses USB debugging only: no root, nothing on the phone is changed.</p>
+          <div class="finding LOW"><b>1.</b> Get Google's <b>adb</b> for the scan above <button class="btn btn-sec btn-sm" onclick="openThing('platform-tools')">🌐 Google's download page</button> and Amnesty's <b>AndroidQF</b> (Windows file) <button class="btn btn-sec btn-sm" onclick="openThing('androidqf')">🌐 AndroidQF releases</button></div>
+          <div class="finding LOW"><b>2.</b> Unzip/put them in the toolkit's Tools folder (<code>Tools\adb</code>, <code>Tools\androidqf</code>) <button class="btn btn-sec btn-sm" onclick="openThing('android-tools')">📂 Open Tools folder</button></div>
+          <div class="finding LOW"><b>3.</b> On the phone turn on <b>USB debugging</b>, plug in, tap <b>Allow</b>. Then <button class="btn btn-primary btn-sm" onclick="startAndroidSpywareCheck()">🕵️ Start Android spyware check</button></div>
+          <p class="small muted">Turn USB debugging off again when you're done.</p>
         </div>
       </div>
     </div>
@@ -674,6 +683,8 @@ const INFO_DB = {
   ctrl_dosvc: { title: 'Windows Update P2P Sharing', what: 'Stops Windows uploading update pieces to strangers.', why: 'Saves bandwidth and closes port 7680.', safe: 'Updates keep working.' },
   mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Apple devices are read-only: the toolkit never installs, removes or changes anything on them (remove apps on the device itself). It uses the same "Trust This Computer" pairing as Apple\'s own apps. Android app removal works over USB debugging. Bluetooth-only connections are not counted as plugged in.' },
   appleChecklist: { title: 'Apple Safety Checklist', what: 'Step-by-step checks for iPhone, iPad, Mac, your Apple Account, Apple Watch, AirTags and Home, using only Apple\'s own settings.', why: 'Apple does not let any app or PC "virus scan" an iPhone, so the best protection is these settings: Safety Check, no unknown profiles, updates, a strong passcode, Stolen Device Protection and two-factor sign-in.', safe: 'You make every change yourself on the device, so it is fully within Apple\'s terms. Ticks are saved in this browser only.' },
+  googleChecklist: { title: 'Android, Google & Chromebook Checklist', what: 'Step-by-step checks for Android phones, your Google Account and Chromebooks, using only Google\'s own settings.', why: 'The most common Android "backdoors" are apps with Accessibility or Device admin access, apps installed from outside the Play Store, and old security patches. Chromebooks check themselves every time they start (Verified Boot), so the main risks are developer mode, unknown management, extensions and running out of updates.', safe: 'You make every change yourself on the device, so it is fully within Google\'s terms. Ticks are saved in this browser only.' },
+  mvtAndroid: { title: 'Android Spyware Check (AndroidQF + MVT)', what: 'Amnesty International\'s AndroidQF collects read-only data from your phone (app list, settings, system logs) over USB debugging. Their Mobile Verification Toolkit then checks it for signs of known spyware such as Pegasus and Predator.', why: 'It is the method security researchers use for Android. MVT no longer checks phones directly over adb, so AndroidQF is the supported way.', safe: 'No root and no unlocked bootloader. You turn on USB debugging and tap Allow yourself. AndroidQF runs a small temporary collector on the phone while it reads. Choose no SMS backup: messages are not needed. The collection stays on this PC in Reports. Android keeps less evidence than an iPhone, so a clean result is good news but not proof.' },
   mvt: { title: 'iPhone & iPad Spyware Check (MVT)', what: 'Amnesty International\'s free, open-source Mobile Verification Toolkit looks through a backup of your device for signs of known spyware such as Pegasus and Predator.', why: 'It is the tool security researchers use to confirm real spyware cases. An encrypted backup contains more data, so the check finds more.', safe: 'It only reads a backup you made yourself with Apple\'s app: nothing on the phone is changed, nothing is installed on it and there is no jailbreak. MVT runs inside Ubuntu (WSL) on this PC. If the backup is encrypted, MVT asks for the password in its own window; the decrypted copy stays inside Linux and is deleted at the end. A clean result is good news but cannot prove a device is 100% clean.' },
   snapshots: { title: 'Recovery Snapshots', what: 'A saved copy of every setting this toolkit can change: registry policies, services, firewall rules it added, DNS, NetBIOS, the hosts file, Defender settings, startup apps, account sign-in hours, admin rights and Family Plan tasks.', why: 'Restoring one puts all of those back exactly. Before a restore, the current state is saved too, so a restore can itself be undone. Snapshots are kept per PC, so you can carry the USB between computers safely.', safe: 'Use "Preview" to see exactly what would change before restoring.' },
   repair: { title: 'Windows Repair Tools', what: 'Built-in Microsoft repair commands.', why: 'They fix the most common problems: corrupted system files, broken networking and hijacked hosts files.', safe: 'Each one asks for Windows permission and shows its progress in a window.' },
@@ -1236,9 +1247,14 @@ async function scanMobile() {
     <span class="stat-pill">🍎 ${esc(a.kind || 'iPad / iPhone')}: <b>${esc(a.status || 'Not detected')}</b></span>
     <span class="stat-pill">🤖 Android: <b>${esc(an.status || 'Not detected')}</b> ${an.connected ? esc(`(${an.model}, Android ${an.version}, patch ${an.patch})`) : ''}</span>`;
   renderApple(a);
-  $('androidTable').querySelector('tbody').innerHTML = (an.apps || []).length
-    ? an.apps.map(pkg => `<tr><td class="mono">${esc(pkg)}</td><td><button class="btn btn-red btn-sm" data-pkg="${esc(pkg)}" onclick="uninstallAndroidApp(this.dataset.pkg)">🗑️ Remove</button></td></tr>`).join('')
-    : `<tr><td colspan="2" class="muted">${esc(an.status || 'No Android device.')}${an.available === false ? ' (adb.exe is missing from Tools\\adb)' : ''}</td></tr>`;
+  $('androidFindings').innerHTML = an.connected
+    ? (an.findings || []).map(f => `<div class="finding ${esc(f.severity)}"><b>[${esc(f.severity)}] ${esc(f.title)}</b><br><span class="muted">${esc(f.fix)}</span></div>`).join('')
+    : '';
+  const STORES = { 'com.android.vending': 'Google Play', 'com.sec.android.app.samsungapps': 'Galaxy Store', 'com.amazon.venezia': 'Amazon Appstore', 'com.huawei.appmarket': 'Huawei AppGallery', 'org.fdroid.fdroid': 'F-Droid' };
+  const appRows = (an.appInfo && an.appInfo.length) ? an.appInfo : (an.apps || []).map(pkg => ({ pkg, installer: '?', sideloaded: false }));
+  $('androidTable').querySelector('tbody').innerHTML = appRows.length
+    ? appRows.map(a => `<tr><td class="mono">${esc(a.pkg)}</td><td>${a.sideloaded ? `<span class="badge badge-off">⚠️ Not an app store</span> <span class="small muted">${esc(a.installer)}</span>` : esc(STORES[a.installer] || a.installer)}</td><td><button class="btn btn-red btn-sm" data-pkg="${esc(a.pkg)}" onclick="uninstallAndroidApp(this.dataset.pkg)">🗑️ Remove</button></td></tr>`).join('')
+    : `<tr><td colspan="3" class="muted">${esc(an.status || 'No Android device.')}${an.available === false ? ' (Google\'s adb is not installed: see step 1 in the Android Spyware Check card)' : ''}</td></tr>`;
   showToast('Device scan finished.');
 }
 
@@ -1317,19 +1333,63 @@ var APPLE_CHECKS = {
     ['old', 'Old devices erased before selling or giving away', 'Settings > General > Transfer or Reset > Erase All Content and Settings, and remove it from your Apple Account.'],
   ]},
 };
-var appleCat = 'iphone';
-function appleTicks() { try { return JSON.parse(localStorage.getItem('toolkit-apple-checks') || '{}'); } catch (e) { return {}; } }
-function renderAppleChecklist() {
-  if (!$('appleChecklist')) return;
-  const t = appleTicks();
-  $('appleDeviceTabs').innerHTML = Object.entries(APPLE_CHECKS).map(([k, c]) => `<button class="btn btn-sm ${k === appleCat ? 'btn-primary' : 'btn-sec'}" onclick="appleCat='${k}'; renderAppleChecklist()">${c.label}</button>`).join('');
-  const items = APPLE_CHECKS[appleCat].items;
-  $('appleChecklist').innerHTML = items.map(([id, title, how]) => `<label class="opt-item"><input type="checkbox" ${t[appleCat + '.' + id] ? 'checked' : ''} onchange="tickApple('${appleCat}.${id}', this.checked)"><span><span class="opt-label">${esc(title)}</span><span class="opt-sub">${esc(how)}</span></span></label>`).join('');
-  const all = Object.entries(APPLE_CHECKS).flatMap(([k, c]) => c.items.map(i => k + '.' + i[0]));
-  $('appleProgress').textContent = `${all.filter(k => t[k]).length} of ${all.length} done`;
+// ---- Android, Google Account & Chromebook Checklist (Google's own settings only) ----
+var GOOGLE_CHECKS = {
+  android: { label: '🤖 Android phone', items: [
+    ['update', 'Latest Android and security patch', 'Settings > System > Software update, and Settings > Security & privacy > Updates > Google Play system update. Patch older than 3 months? Update. No updates offered any more? The phone is out of support.'],
+    ['protect', 'Google Play Protect on, scan done', 'Play Store > your picture > Play Protect > Scan. Keep "Scan apps with Play Protect" on.'],
+    ['status', 'Security & privacy page shows all green', 'Settings > Security & privacy. Fix anything it flags.'],
+    ['unknown', 'No app is allowed to install unknown apps', 'Settings > Apps > Special app access > Install unknown apps: everything "Not allowed".'],
+    ['admin', 'No unknown device admin apps', 'Settings > Security & privacy > More security settings > Device admin apps. Only Find My Device, work/school or a parental app you chose. Others can lock or wipe the phone: turn them off, then uninstall.'],
+    ['access', 'No unknown apps in Accessibility', 'Settings > Accessibility > Downloaded / Installed apps. Accessibility can read the screen and tap for you: it is what most stalkerware uses. Turn off anything you did not set up.'],
+    ['notif', 'Notification access reviewed', 'Settings > Apps > Special app access > Notification read, reply & control. Remove anything you do not recognise.'],
+    ['lock', 'Strong screen lock (6+ digit PIN or password)', 'Settings > Security & privacy > Device unlock > Screen lock. The lock is also what encrypts the phone.'],
+    ['theft', 'Theft protection on', 'Settings > Google > All services > Theft protection: Theft Detection Lock, Offline Device Lock and Remote Lock (Android 10+). Identity Check too if offered.'],
+    ['findmy', 'Find My Device on', 'Settings > Google > All services > Find My Device.'],
+    ['trackers', 'Unknown tracker alerts on', 'Settings > Safety & emergency > Unknown tracker alerts. "Scan now" checks for AirTags or other trackers travelling with you.'],
+    ['perms', 'App permissions reviewed', 'Settings > Security & privacy > Privacy > Permission manager (or Privacy dashboard): Location, Camera, Microphone, SMS, Phone.'],
+    ['dns', 'Private DNS (optional)', 'Settings > Network & internet > Private DNS > dns.quad9.net blocks known malware and phishing sites.'],
+    ['advanced', 'Advanced Protection (only if you might be targeted)', 'Android 16+: Settings > Security & privacy > Advanced Protection. Samsung: Settings > Security and privacy > Auto Blocker (Maximum restrictions). Some features stop working.'],
+    ['usbdebug', 'USB debugging OFF after scanning', 'Settings > System > Developer options > USB debugging: off. You can turn Developer options off completely too.'],
+  ]},
+  google: { label: '🆔 Google Account', items: [
+    ['checkup', 'Security Checkup all green', 'myaccount.google.com/security-checkup (or Settings > Google > Manage your Google Account > Security).'],
+    ['2sv', 'Passkey or 2-Step Verification on', 'Google Account > Security > How you sign in to Google. Passkeys are the strongest and easiest option.'],
+    ['devices', 'Only your own devices are signed in', 'Google Account > Security > Your devices. Sign out of anything you do not recognise.'],
+    ['thirdparty', 'Third-party app access reviewed', 'Google Account > Security > Your connections to third-party apps & services. Remove anything you no longer use.'],
+    ['recovery', 'Recovery phone and email are current', 'Google Account > Security > How you sign in to Google.'],
+    ['passwords', 'Password Manager: fix weak or leaked passwords', 'passwords.google.com > Password Checkup.'],
+    ['app', 'Advanced Protection Program (only if you might be targeted)', 'landing.google.com/advancedprotection. Google\'s strongest account protection for journalists, activists and people at high risk.'],
+  ]},
+  chromebook: { label: '💻 Chromebook', items: [
+    ['cupdate', 'Latest ChromeOS and still supported', 'Settings > About ChromeOS > Check for updates. Then Additional details > Update schedule shows when it stops getting updates.'],
+    ['verified', 'Not in developer mode', 'If the Chromebook shows "OS verification is OFF" when it starts, it is in developer mode and its self-check is off. To fix it, back up your files and press Space at that screen to turn verification back on (this erases it).'],
+    ['managed', 'Not managed by someone else', 'Click the clock: a briefcase icon or "This device is managed by..." means an organisation controls it. Fine for school or work. On a personal Chromebook, check chrome://management and powerwash if it is unknown.'],
+    ['extensions', 'No unknown browser extensions', 'chrome://extensions. Remove anything you did not add yourself.'],
+    ['safebrowsing', 'Enhanced Safe Browsing on', 'Chrome > Settings > Privacy and security > Security > Enhanced protection.'],
+    ['clock', 'Screen locks when the lid closes or it sleeps', 'Settings > Security and privacy > Lock screen and sign-in > "Lock when sleeping or lid is closed" on.'],
+    ['people', 'Only people you trust can sign in', 'Settings > Security and privacy > Manage other people. Turn off guest browsing and restrict sign-in to the people listed.'],
+    ['apps', 'Linux and Android apps reviewed', 'Settings > Apps > Manage your apps. Remove unknown Android apps (Play Protect scans them too). Settings > About ChromeOS > Developers: remove Linux if you do not use it.'],
+    ['powerwash', 'Know how to powerwash', 'If anything seems wrong: Settings > System preferences > Reset settings > Powerwash. It erases the Chromebook and returns it to a clean, verified state.'],
+  ]},
+};
+var CHECKLISTS = {
+  apple: { data: APPLE_CHECKS, cat: 'iphone', store: 'toolkit-apple-checks' },
+  google: { data: GOOGLE_CHECKS, cat: 'android', store: 'toolkit-google-checks' },
+};
+function checkTicks(name) { try { return JSON.parse(localStorage.getItem(CHECKLISTS[name].store) || '{}'); } catch (e) { return {}; } }
+function renderChecklist(name) {
+  const L = CHECKLISTS[name];
+  if (!$(name + 'Checklist')) return;
+  const t = checkTicks(name);
+  $(name + 'DeviceTabs').innerHTML = Object.entries(L.data).map(([k, c]) => `<button class="btn btn-sm ${k === L.cat ? 'btn-primary' : 'btn-sec'}" onclick="CHECKLISTS['${name}'].cat='${k}'; renderChecklist('${name}')">${c.label}</button>`).join('');
+  $(name + 'Checklist').innerHTML = L.data[L.cat].items.map(([id, title, how]) => `<label class="opt-item"><input type="checkbox" ${t[L.cat + '.' + id] ? 'checked' : ''} onchange="tickCheck('${name}', '${L.cat}.${id}', this.checked)"><span><span class="opt-label">${esc(title)}</span><span class="opt-sub">${esc(how)}</span></span></label>`).join('');
+  const all = Object.entries(L.data).flatMap(([k, c]) => c.items.map(i => k + '.' + i[0]));
+  $(name + 'Progress').textContent = `${all.filter(k => t[k]).length} of ${all.length} done`;
 }
-function tickApple(key, on) { const t = appleTicks(); if (on) t[key] = 1; else delete t[key]; try { localStorage.setItem('toolkit-apple-checks', JSON.stringify(t)); } catch (e) {} renderAppleChecklist(); }
-renderAppleChecklist();
+function tickCheck(name, key, on) { const t = checkTicks(name); if (on) t[key] = 1; else delete t[key]; try { localStorage.setItem(CHECKLISTS[name].store, JSON.stringify(t)); } catch (e) {} renderChecklist(name); }
+function renderAppleChecklist() { renderChecklist('apple'); }
+renderChecklist('apple'); renderChecklist('google');
 function startSpywareCheck() {
   if (!confirm('Start the iPhone/iPad spyware check?\n\nA new window opens. It finds your backup, installs Amnesty\'s MVT inside Ubuntu (WSL) the first time (after asking), and asks for your backup password in that window if the backup is encrypted. The toolkit never sees the password.')) return;
   runAction('/api/apple-spyware-check', {});
@@ -1340,8 +1400,12 @@ async function appleUninstall(udid, bundle, name) {
   const j = await runAction('/api/apple-action', { action: 'uninstall', udid, bundle });
   if (j && j.ok) setTimeout(scanMobile, 800);
 }
+function startAndroidSpywareCheck() {
+  if (!confirm('Start the Android spyware check?\n\nA new window opens. Amnesty\'s AndroidQF reads data from your phone over USB debugging (you tap Allow on the phone), then MVT checks it inside Ubuntu (WSL). MVT is installed the first time, after asking.')) return;
+  runAction('/api/android-spyware-check', {});
+}
 async function uninstallAndroidApp(pkg) {
-  if (!confirm(`Remove "${pkg}" from this Android phone?`)) return;
+  if (!confirm(`Remove "${pkg}" from this Android phone?\n\nOnly apps you installed can be removed (never parts of Android). Its data on the phone is deleted too.`)) return;
   await runAction('/api/android-uninstall', { pkg });
   setTimeout(scanMobile, 500);
 }

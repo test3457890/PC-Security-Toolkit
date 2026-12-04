@@ -132,6 +132,11 @@
   .msg.user { background: var(--accent-soft); margin-left: auto; }
   .msg.bot { background: var(--card); border: var(--bw) solid var(--border); }
   .chat-input-row { display: flex; gap: 8px; }
+  .msg .ai-code { white-space: pre; overflow-x: auto; background: var(--code-bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0; font-size: .8rem; }
+  .ai-code-actions { margin: 4px 0 8px; }
+  .ai-set label { display: block; margin: 6px 0; }
+  .ai-set input[type=text], .ai-set input[type=password], .ai-set select { width: 100%; box-sizing: border-box; margin-top: 3px; }
+  .ai-mode { padding: 8px 10px; border: var(--bw) solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
   input[type=text], input[type=password], textarea, select { background: var(--code-bg); border: var(--bw) solid var(--border); color: var(--text); padding: 8px 11px; border-radius: var(--radius-sm); font-size: .88rem; font-family: inherit; }
   [data-theme="light"] input[type=text], [data-theme="light"] input[type=password], [data-theme="light"] textarea, [data-theme="light"] select { background: #fff; color: var(--text); }
   .chat-input-row input { flex: 1; min-width: 0; }
@@ -260,7 +265,7 @@
         </div>
       </div>
       <div class="card">
-        <h2><span class="h-left">💬 Ask the Offline Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span id="aiBadge" class="small muted" style="font-weight:500;">Rule engine ready</span></h2>
+        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
         <div class="quick-qs">
           <button class="q-chip" onclick="askPreset('Is this computer safe or infected?')">Is this PC infected?</button>
           <button class="q-chip" onclick="askPreset('Is this PC safe for public Wi-Fi?')">Safe for public Wi-Fi?</button>
@@ -276,7 +281,7 @@
         </div>
         <div class="chat-input-row">
           <input type="text" id="chatInput" placeholder="Ask about ports, Wi-Fi, storage, kids, iPad, undoing changes..." onkeydown="if(event.key==='Enter') sendChat()">
-          <button class="btn btn-primary" onclick="sendChat()">Ask</button>
+          <button class="btn btn-primary" id="chatSend" onclick="sendChat()">Ask</button>
         </div>
       </div>
     </div>
@@ -617,7 +622,7 @@ function rain(on) {
 const INFO_DB = {
   score: { title: 'System Health & Security Score (0 to 100)', what: 'A quick overall grade of how protected, clean and fast this computer is right now.', why: 'It checks disk space, Defender, the firewall, UAC, disk encryption, Windows updates, the Wi-Fi you are on, Wi-Fi spoofing protections, open ports, backdoors and privacy settings. Above 85 is strong; below 60 means important protections are missing.', safe: '100% read-only.' },
   findings: { title: 'Detected Issues & Recommendations', what: 'A prioritized list of anything slowing down or exposing this computer.', why: 'Critical/High items are real risks (for example the firewall being off or an open Wi-Fi network). Medium/Low items are privacy or performance improvements.', safe: 'Review each item before changing anything in the Script Builder.' },
-  advisor: { title: 'Offline Advisor', what: 'An instant Q&A helper that reads the live scan and answers in plain English.', why: 'Works 100% offline. If Ollama is running locally on port 11434, it automatically uses your local AI model too.', safe: 'Never sends your data to the cloud.' },
+  advisor: { title: 'Advisor', what: 'A Q&A helper that reads the live scan and answers in plain English. Pick how it thinks in 🤖 AI settings: built-in offline rules, a real AI running on this PC (Ollama or LM Studio), or a cloud AI from the lab you choose (Claude, ChatGPT, Gemini, Mistral, Groq, DeepSeek, OpenRouter or any OpenAI-compatible service).', why: 'Rules are instant and fully offline. A local AI understands any question and still keeps everything on this PC. A cloud AI is the smartest and fastest, using your own API key.', safe: 'The AI can only answer: if it suggests a PowerShell fix you see the exact script and must type RUN before anything changes. Cloud AI is off until you tick the privacy box, and your user name, PC name, Wi-Fi name and user folder are removed before anything is sent. API keys are stored encrypted for your Windows account only.' },
   caches: { title: 'Safe Caches & Upgrade Leftovers', what: 'Temporary files, developer package caches and old Windows upgrade folders.', why: 'Clearing them frees gigabytes. If a tool needs a cached package again it just downloads it again. Windows.old and C:\\ESD must be removed with Disk Cleanup (Clean up system files).', safe: 'Never deletes documents, photos or projects.' },
   downloads: { title: 'Largest Items in Downloads', what: 'Big installers, ISO images or archives in your Downloads folder.', why: 'People often forget 5 to 20 GB of installers in Downloads.', safe: 'Read-only list. Nothing is deleted.' },
   ports: { title: 'Listening Ports', what: 'Programs waiting for connections from your Wi-Fi or Ethernet network.', why: 'Normal Windows ports (135, 445, 49664+) are protected by the firewall. Unexpected ones like 3306 (MySQL), 8090, 623 (Intel AMT) or 3389 (Remote Desktop) are targets on public Wi-Fi.', safe: '"Block Public" adds a firewall rule only for public networks, and can be undone in Recovery Mode.' },
@@ -675,6 +680,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
       platform = s.platform || 'Windows';
       if (s.theme) setTheme(s.theme, true);
     } catch (e) {}
+    loadAiSettings();
     setTimeout(runLiveScan, 150);
   } else {
     $('serverStatus').textContent = 'Offline file mode. Double-click "START HERE Windows.bat" for live scanning.';
@@ -801,7 +807,7 @@ async function runLiveScan() {
     ${wifi}
     <span class="stat-pill">🛡️ HitmanPro: <b>${d.hitmanProAvailable ? 'Ready on USB' : 'Missing'}</b></span>`;
 
-  if (d.ollamaAvailable) { $('aiBadge').textContent = '🟢 Local Ollama AI + offline rules'; $('aiBadge').style.color = 'var(--ok-text)'; }
+  updateAiBadge();
 
   const sevOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
   const findings = (d.findings || []).slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
@@ -870,18 +876,202 @@ async function loadCacheSizes() {
 // Advisor
 // ============================================================================
 function askPreset(q) { $('chatInput').value = q; sendChat(); }
+
+// aiCfg comes from the Windows server. It stays null on servers without AI settings
+// (Mac/Linux), which keep the older automatic Ollama behaviour.
+let aiCfg = null;
+let aiHistory = [];
+const aiScripts = [];
+async function loadAiSettings() {
+  if (!isLocalServer) return;
+  try { const j = await api('/api/ai-settings'); if (j && j.ok) aiCfg = j; } catch (e) {}
+  updateAiBadge();
+}
+function aiProvider(id) { return aiCfg ? aiCfg.providers.find(p => p.id === (id || aiCfg.provider)) : null; }
+function aiIsLocal(p, customBase) { return !!p && (p.local || (p.id === 'custom' && /^http:\/\/(127\.0\.0\.1|localhost)\b/i.test(customBase || ''))); }
+function updateAiBadge() {
+  const b = $('aiBadge'); if (!b) return;
+  if (aiCfg && aiCfg.mode === 'ai') {
+    const p = aiProvider();
+    b.textContent = `${aiIsLocal(p, aiCfg.customBase) ? '🟢 Local AI' : '☁️ Cloud AI'}: ${p ? p.name : '?'}${aiCfg.model ? ' · ' + aiCfg.model : ''}`;
+    b.style.color = 'var(--ok-text)';
+  } else if (!aiCfg && lastScan && lastScan.ollamaAvailable) {
+    b.textContent = '🟢 Local Ollama AI + offline rules'; b.style.color = 'var(--ok-text)';
+  } else { b.textContent = 'Offline rules (AI off)'; b.style.color = ''; }
+}
+
 async function sendChat() {
   const input = $('chatInput'); const q = input.value.trim(); if (!q) return; input.value = '';
   const box = $('chatBox');
   box.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
+  box.scrollTop = box.scrollHeight;
+  if (aiCfg && aiCfg.mode === 'ai') {
+    const wait = document.createElement('div'); wait.className = 'msg bot muted'; wait.textContent = '🤔 Thinking...';
+    box.appendChild(wait); box.scrollTop = box.scrollHeight;
+    $('chatSend').disabled = true;
+    let j;
+    try { j = await api('/api/ai-chat', { question: q, history: aiHistory.slice(-8) }); } catch (e) { j = { ok: false, message: 'Could not reach the toolkit server.' }; }
+    $('chatSend').disabled = false; wait.remove();
+    if (j.ok && j.answer) {
+      aiHistory.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer });
+      aiHistory = aiHistory.slice(-12);
+      appendBotAnswer(j.answer, j.source, false);
+    } else {
+      appendBotAnswer(`⚠️ ${j.message || 'The AI did not answer.'}\n\nOffline answer instead:\n${offlineAdvisorReply(q)}`, null, true);
+    }
+    return;
+  }
   let answer = '';
-  if (lastScan && lastScan.ollamaAvailable && isLocalServer) {
+  if (!aiCfg && lastScan && lastScan.ollamaAvailable && isLocalServer) {
     const prompt = `You are a concise, friendly computer security advisor. Live scan of ${lastScan.hostname}: score ${lastScan.score}/100, free disk ${lastScan.freeGB} GB (${lastScan.freePct}%), free RAM ${lastScan.freeRAM} GB, findings ${JSON.stringify(lastScan.findings)}. The toolkit also has a Family Plan tab (parental controls), a Recovery Mode tab (undo snapshots and Windows repair) and an iPad/iPhone USB scanner. User question: ${q}`;
     try { const j = await api('/api/ollama', { prompt }); if (j.ok && j.answer) answer = `[Local AI: ${j.model}]\n` + j.answer; } catch (e) {}
   }
   if (!answer) answer = offlineAdvisorReply(q);
-  box.insertAdjacentHTML('beforeend', `<div class="msg bot">${esc(answer)}</div>`);
+  appendBotAnswer(answer, null, true);
+}
+
+// Shows an answer. AI answers can contain ```powershell blocks: those get a Copy button and a
+// "Review & run" button that goes through the same admin path as every other fix
+// (Windows permission prompt, then the exact script is shown and only runs if you type RUN).
+function appendBotAnswer(text, source, plain) {
+  text = String(text || '');
+  let html = source ? `<div class="small muted">🤖 ${esc(source)}</div>` : '';
+  if (plain) html += esc(text);
+  else {
+    const re = /```([A-Za-z0-9]*)[^\n]*\n([\s\S]*?)```/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      html += esc(text.slice(last, m.index));
+      const code = m[2].replace(/\s+$/, '');
+      html += `<pre class="ai-code">${esc(code)}</pre>`;
+      if (/^(powershell|pwsh|ps1|ps)?$/i.test(m[1]) && isLocalServer && code) {
+        const i = aiScripts.push(code) - 1;
+        html += `<div class="row ai-code-actions"><button class="btn btn-sec btn-sm" onclick="copyAiScript(${i})">📋 Copy</button><button class="btn btn-primary btn-sm" onclick="reviewAiScript(${i})">🔍 Review &amp; run as admin</button></div>`;
+      }
+      last = re.lastIndex;
+    }
+    html += esc(text.slice(last));
+  }
+  const box = $('chatBox');
+  box.insertAdjacentHTML('beforeend', `<div class="msg bot">${html}</div>`);
   box.scrollTop = box.scrollHeight;
+}
+function copyAiScript(i) { navigator.clipboard.writeText(aiScripts[i]).then(() => showToast('Script copied.'), () => showToast('Could not copy.', true)); }
+function reviewAiScript(i) {
+  if (!confirm('This script was written by an AI, and AIs can make mistakes.\n\nWindows will ask for permission. Then a blue window shows the exact script: read it, and type RUN only if you understand and agree with it. A recovery snapshot is saved first.\n\nContinue?')) return;
+  runAction('/api/execute', { script: aiScripts[i], label: 'AI suggestion' });
+}
+
+// ---- AI settings window ----------------------------------------------------
+function openAiSettings() {
+  if (!isLocalServer) return needServer();
+  if (!aiCfg) { showToast('AI settings need the Windows toolkit server. Restart it with START HERE Windows.bat.', true); return; }
+  const cur = aiProvider();
+  const startMode = aiCfg.mode !== 'ai' ? 'rules' : (aiIsLocal(cur, aiCfg.customBase) ? 'local' : 'cloud');
+  $('modalTitle').textContent = '🤖 AI Advisor settings';
+  $('modalBody').innerHTML = `<div class="ai-set">
+    <label class="ai-mode"><input type="radio" name="aiMode" value="rules"> <b>Offline rules</b> - instant built-in answers. Nothing leaves this PC.</label>
+    <label class="ai-mode"><input type="radio" name="aiMode" value="local"> <b>Local AI on this PC</b> - a real AI in Ollama or LM Studio. Works offline; nothing leaves this PC.</label>
+    <label class="ai-mode"><input type="radio" name="aiMode" value="cloud"> <b>Cloud AI</b> - the smartest answers, from the AI lab you pick. Needs internet and your own API key (usually a fraction of a cent per question).</label>
+    <div id="aiProvBox" class="modal-box">
+      <label>Provider <select id="aiProv" onchange="aiProvChanged()"></select></label>
+      <label id="aiCustomRow">Address (OpenAI-compatible, ends in /v1) <input type="text" id="aiCustom" placeholder="https://example.com/v1" autocomplete="off"></label>
+      <label>Model <input type="text" id="aiModel" list="aiModelList" autocomplete="off" placeholder="Click Load models"></label>
+      <datalist id="aiModelList"></datalist>
+      <div class="row"><button class="btn btn-sec btn-sm" onclick="loadAiModels()">📋 Load models</button><span id="aiModelsMsg" class="small muted"></span></div>
+      <div id="aiKeyRow">
+        <label>API key <input type="password" id="aiKey" autocomplete="off"></label>
+        <div class="row small"><a id="aiKeyLink" target="_blank" rel="noopener noreferrer">Get an API key ↗</a><button class="btn btn-sec btn-sm" id="aiClearKey" onclick="clearAiKey()">Remove saved key</button></div>
+        <div class="small muted">Stored encrypted for your Windows account on this PC only. It is never shown again and only ever sent to this provider.</div>
+      </div>
+      <div id="aiLocalHelp" class="small muted"></div>
+      <label id="aiConsentRow" class="small"><input type="checkbox" id="aiConsent"> I understand that my questions and a summary of this scan (security settings, findings, port numbers, program, startup and extension names) are sent to <b id="aiConsentProv"></b>. My user name, PC name, Wi-Fi name and user folder are removed first. Their privacy terms apply, and API use may cost money.</label>
+    </div>
+    <div class="modal-box small">🔒 The AI can only answer. If it suggests a PowerShell fix, you see the exact script and must type <b>RUN</b> before anything changes. It never runs anything by itself.</div>
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" onclick="saveAiSettings(false)">💾 Save</button><button class="btn btn-sec" onclick="saveAiSettings(true)">💬 Save &amp; test</button></div>
+    <div id="aiSetMsg" class="small" style="margin-top:8px; white-space:pre-wrap"></div>
+  </div>`;
+  document.querySelectorAll('input[name=aiMode]').forEach(r => { r.checked = r.value === startMode; r.onchange = aiModeChanged; });
+  $('aiCustom').value = aiCfg.customBase || '';
+  aiModeChanged(true);
+  $('infoModal').classList.add('open');
+}
+function aiModeSel() { return (document.querySelector('input[name=aiMode]:checked') || {}).value || 'rules'; }
+function aiModeChanged(first) {
+  const mode = aiModeSel();
+  $('aiProvBox').style.display = mode === 'rules' ? 'none' : '';
+  if (mode === 'rules') return;
+  const wantLocal = mode === 'local';
+  const list = aiCfg.providers.filter(p => p.id === 'custom' ? true : p.local === wantLocal);
+  $('aiProv').innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const cur = aiProvider();
+  $('aiProv').value = (cur && list.some(p => p.id === cur.id)) ? cur.id : list[0].id;
+  aiProvChanged(first === true);
+}
+function aiProvChanged(keepModel) {
+  const p = aiProvider($('aiProv').value); if (!p) return;
+  const mode = aiModeSel();
+  const isCustom = p.id === 'custom';
+  $('aiCustomRow').style.display = isCustom ? '' : 'none';
+  $('aiCustom').placeholder = mode === 'local' ? 'http://127.0.0.1:8080/v1' : 'https://example.com/v1';
+  const saved = keepModel !== false && p.id === aiCfg.provider && aiCfg.model;
+  $('aiModel').value = saved ? aiCfg.model : (p.defaultModel || '');
+  $('aiModelList').innerHTML = ''; $('aiModelsMsg').textContent = '';
+  const cloud = mode === 'cloud';
+  $('aiKeyRow').style.display = cloud ? '' : 'none';
+  $('aiConsentRow').style.display = cloud ? '' : 'none';
+  $('aiKey').value = '';
+  $('aiKey').placeholder = p.hasKey ? '•••••••• saved - leave blank to keep it' : 'Paste your API key';
+  $('aiClearKey').style.display = p.hasKey ? '' : 'none';
+  $('aiKeyLink').style.display = p.keyUrl ? '' : 'none';
+  if (p.keyUrl) $('aiKeyLink').href = p.keyUrl;
+  $('aiConsent').checked = !!p.consent;
+  $('aiConsentProv').textContent = p.name;
+  $('aiLocalHelp').innerHTML = mode !== 'local' ? '' : p.id === 'ollama'
+    ? 'Install Ollama from <b>ollama.com</b>, download a small model (3-8B runs best on this laptop) and leave Ollama running. Then click Load models.'
+    : p.id === 'lmstudio'
+      ? 'Open LM Studio, download a small model (3-8B runs best on this laptop), then go to the <b>Developer</b> tab and start the server (port 1234). Then click Load models.'
+      : 'Enter the address of an OpenAI-compatible AI server running on this PC (http://127.0.0.1:port/v1).';
+}
+function aiSetMsg(t, bad) { const m = $('aiSetMsg'); m.textContent = t; m.style.color = bad ? 'var(--bad-text)' : 'var(--ok-text)'; }
+async function loadAiModels() {
+  $('aiModelsMsg').textContent = 'Loading...';
+  const j = await api('/api/ai-models', { provider: $('aiProv').value, customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim() });
+  if (!j.ok) { $('aiModelsMsg').textContent = j.message || 'Could not load models.'; return; }
+  const ids = (j.models || []).slice().sort();
+  $('aiModelList').innerHTML = ids.map(id => `<option value="${esc(id)}">`).join('');
+  $('aiModelsMsg').textContent = ids.length ? `${ids.length} models found - click the Model box to pick one.` : 'No models found. For a local AI, download a model first.';
+  if (!$('aiModel').value && ids.length) $('aiModel').value = ids[0];
+}
+async function clearAiKey() {
+  if (!confirm('Remove the saved API key for this provider? Cloud AI stops working until you add a key again.')) return;
+  const j = await api('/api/ai-settings', { mode: aiCfg.mode, provider: $('aiProv').value, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), clearKey: true });
+  await loadAiSettings();
+  aiSetMsg(j.ok ? 'Key removed.' : j.message, !j.ok);
+  if (j.ok) aiProvChanged(true);
+}
+async function saveAiSettings(test) {
+  const mode = aiModeSel();
+  const p = aiProvider($('aiProv').value) || aiProvider();
+  const body = { mode: mode === 'rules' ? 'rules' : 'ai', provider: p.id, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim() };
+  if (mode !== 'rules' && !body.model) { aiSetMsg('Pick a model first (click Load models).', true); return; }
+  if (mode === 'cloud') {
+    if (!body.apiKey && !p.hasKey) { aiSetMsg(`Paste your ${p.name} API key first.`, true); return; }
+    if (!$('aiConsent').checked) { aiSetMsg('Tick the privacy box to use a cloud AI.', true); return; }
+    body.consent = true;
+  }
+  aiSetMsg('Saving...');
+  const j = await api('/api/ai-settings', body);
+  $('aiKey').value = '';
+  if (!j.ok) { aiSetMsg(j.message || 'Could not save.', true); return; }
+  await loadAiSettings();
+  aiHistory = [];
+  aiProvChanged(true);
+  if (mode === 'rules') { aiSetMsg('✅ Saved. The advisor uses offline rules.'); return; }
+  if (!test) { aiSetMsg('✅ Saved.'); return; }
+  aiSetMsg('✅ Saved. Testing the AI (local AIs can take a minute the first time)...');
+  const t = await api('/api/ai-chat', { question: 'Connection test: in one short sentence, confirm you can read the scan data and say the security score.', history: [] });
+  aiSetMsg(t.ok ? `✅ It works! ${t.source}:\n${t.answer.slice(0, 300)}` : `❌ ${t.message}`, !t.ok);
 }
 
 function offlineAdvisorReply(q) {

@@ -221,10 +221,28 @@ function Write-JsonFile([string]$path, $obj) {
     $obj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path -Encoding UTF8
 }
 
-function Get-PinHash([string]$pin, [string]$saltB64) {
+# Parent PIN hashing. Version 2 (current): PBKDF2-HMAC-SHA256, 600,000 rounds (OWASP 2023+ guidance).
+# Version 1 (PINs saved by older v3.1): PBKDF2-HMAC-SHA1, 100,000 rounds - still checked so old PINs
+# keep working, and upgraded to version 2 the next time the right PIN is entered.
+$script:pinFails = 0; $script:pinLockUntil = [datetime]::MinValue
+function Get-PinHash([string]$pin, [string]$saltB64, [int]$ver = 2) {
     $salt = [Convert]::FromBase64String($saltB64)
-    $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000)
-    return [Convert]::ToBase64String($kdf.GetBytes(32))
+    if ($ver -ge 2) { $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 600000, [System.Security.Cryptography.HashAlgorithmName]::SHA256) }
+    else { $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000) }
+    try { return [Convert]::ToBase64String($kdf.GetBytes(32)) } finally { $kdf.Dispose() }
+}
+function New-PinRecord([string]$pin) {
+    $salt = New-Object byte[] 16
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    try { $rng.GetBytes($salt) } finally { $rng.Dispose() }
+    $saltB64 = [Convert]::ToBase64String($salt)
+    return @{ pinSalt = $saltB64; pinHash = (Get-PinHash $pin $saltB64 2); pinVer = 2 }
+}
+function Test-SameText([string]$a, [string]$b) {
+    # Constant-time comparison, so response timing gives nothing away.
+    if ($a.Length -ne $b.Length) { return $false }
+    $diff = 0; for ($i = 0; $i -lt $a.Length; $i++) { $diff = $diff -bor ([int][char]$a[$i] -bxor [int][char]$b[$i]) }
+    return $diff -eq 0
 }
 
 # ------------------------------------------------------------------------------
@@ -253,8 +271,9 @@ $aiProviders = [ordered]@{
 
 function Get-AiSettings {
     $s = Read-JsonFile $aiFile
-    $out = @{ mode = 'rules'; provider = 'anthropic'; model = ''; customBase = ''; consent = @{}; keys = @{} }
+    $out = @{ mode = 'rules'; provider = 'anthropic'; model = ''; customBase = ''; instructions = ''; consent = @{}; keys = @{} }
     if ($s) {
+        if ($s.instructions) { $out.instructions = [string]$s.instructions }
         if ($s.mode -in @('rules', 'ai')) { $out.mode = $s.mode }
         if ($s.provider -and $aiProviders.Contains([string]$s.provider)) { $out.provider = [string]$s.provider }
         if ($s.model) { $out.model = [string]$s.model }
@@ -377,6 +396,11 @@ function Invoke-AiChat($s, [string]$question, $history) {
 
     $redact = -not $t.local
     $q = if ($redact) { Hide-PersonalInfo $question } else { $question }
+    $system = $aiSystemPrompt
+    if ($s.instructions) {
+        $mine = if ($redact) { Hide-PersonalInfo $s.instructions } else { $s.instructions }
+        $system += "`n`nThe user's own standing preferences (follow them, except where they conflict with the safety rules above, which always win):`n<user_preferences>`n$mine`n</user_preferences>"
+    }
     $msgs = @()
     foreach ($h in @($history | Select-Object -Last 8)) {
         $role = [string]$h.role; $content = [string]$h.content
@@ -391,7 +415,7 @@ function Invoke-AiChat($s, [string]$question, $history) {
 
     if ($t.kind -eq 'anthropic') {
         $headers = @{ 'x-api-key' = $t.key; 'anthropic-version' = '2026-10-21' }
-        $req = [ordered]@{ model = $t.model; max_tokens = 16000; system = $aiSystemPrompt; messages = $msgs }
+        $req = [ordered]@{ model = $t.model; max_tokens = 16000; system = $system; messages = $msgs }
         if ($t.model -match '^claude-(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|haiku-5|fable|mythos)') { $req.output_config = @{ effort = 'low' } }
         if ($t.model -match '^claude-(opus-5|sonnet-5-5|fable-5)') { $headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; $req.fallbacks = 'default' }
         $r = Invoke-AiHttp 'POST' "$($t.base)/messages" $headers $req
@@ -402,7 +426,7 @@ function Invoke-AiChat($s, [string]$question, $history) {
     } else {
         $headers = @{}
         if ($t.key) { $headers['Authorization'] = "Bearer $($t.key)" }
-        $req = [ordered]@{ model = $t.model; messages = @(@{ role = 'system'; content = $aiSystemPrompt }) + $msgs }
+        $req = [ordered]@{ model = $t.model; messages = @(@{ role = 'system'; content = $system }) + $msgs }
         $r = Invoke-AiHttp 'POST' "$($t.base)/chat/completions" $headers $req $(if ($t.local) { 300 } else { 120 })
         if (-not $r.ok) {
             $hint = if ($t.local) { " Is $($t.name) running with its local server on?" } else { '' }
@@ -805,7 +829,7 @@ function Get-FamilyStatus {
 
     $settings = $null
     if ($cfg -and -not $locked) {
-        $settings = $cfg | Select-Object -Property * -ExcludeProperty pinHash, pinSalt
+        $settings = $cfg | Select-Object -Property * -ExcludeProperty pinHash, pinSalt, pinVer
     }
 
     return @{
@@ -824,12 +848,12 @@ function Get-FamilyStatus {
 
 function Save-FamilySettings($incoming) {
     $cfg = Read-JsonFile $familyFile
-    $pinHash = $null; $pinSalt = $null
-    if ($cfg) { $pinHash = $cfg.pinHash; $pinSalt = $cfg.pinSalt }
+    $pinHash = $null; $pinSalt = $null; $pinVer = $null
+    if ($cfg) { $pinHash = $cfg.pinHash; $pinSalt = $cfg.pinSalt; $pinVer = $cfg.pinVer }
     $obj = [ordered]@{}
-    foreach ($p in $incoming.PSObject.Properties) { if ($p.Name -notin @('pinHash', 'pinSalt')) { $obj[$p.Name] = $p.Value } }
+    foreach ($p in $incoming.PSObject.Properties) { if ($p.Name -notin @('pinHash', 'pinSalt', 'pinVer')) { $obj[$p.Name] = $p.Value } }
     $obj['savedAt'] = (Get-Date).ToString('s')
-    if ($pinHash) { $obj['pinHash'] = $pinHash; $obj['pinSalt'] = $pinSalt }
+    if ($pinHash) { $obj['pinHash'] = $pinHash; $obj['pinSalt'] = $pinSalt; if ($pinVer) { $obj['pinVer'] = $pinVer } }
     Write-JsonFile $familyFile $obj
 }
 
@@ -1023,6 +1047,11 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         $custom = ([string]$body.customBase).Trim().TrimEnd('/')
                         if ($prov -eq 'custom' -and -not (Test-AiBaseUrl $custom $false) -and -not (Test-AiBaseUrl $custom $true)) { Send-Json $res @{ ok = $false; message = 'The URL must start with https:// (or http://127.0.0.1 for an AI on this PC).' }; break }
                         $s.mode = $mode; $s.provider = $prov; $s.model = $model
+                        if ($null -ne $body.instructions) {
+                            $ins = ([string]$body.instructions) -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
+                            if ($ins.Length -gt 2000) { Send-Json $res @{ ok = $false; message = 'My instructions can be at most 2000 characters.' }; break }
+                            $s.instructions = $ins.Trim()
+                        }
                         if ($prov -eq 'custom') { $s.customBase = $custom }
                         $key = ([string]$body.apiKey).Trim()
                         if ($body.clearKey) { $s.keys.Remove($prov); $s.consent.Remove($prov) }
@@ -1037,7 +1066,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         Send-Json $res @{ ok = $true; message = 'AI settings saved.' }
                     } else {
                         $list = @(foreach ($k in $aiProviders.Keys) { $p = $aiProviders[$k]; @{ id = $k; name = $p.name; local = $p.local; defaultModel = $p.model; keyUrl = $p.keyUrl; base = $p.base; hasKey = [bool]$s.keys[$k]; consent = [bool]$s.consent[$k] } })
-                        Send-Json $res @{ ok = $true; mode = $s.mode; provider = $s.provider; model = $s.model; customBase = $s.customBase; providers = $list }
+                        Send-Json $res @{ ok = $true; mode = $s.mode; provider = $s.provider; model = $s.model; customBase = $s.customBase; instructions = $s.instructions; providers = $list }
                     }
                 }
 
@@ -1071,6 +1100,38 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     Send-Json $res (Invoke-AiChat $s $q $body.history)
                 }
 
+                '/api/my-scripts' {
+                    # Your own Script Builder modules and presets, kept in Config\my scripts.json.
+                    # Saving only stores text: modules run only through the normal RUN window.
+                    $file = Join-Path $configDir 'my scripts.json'
+                    if ($method -ne 'POST') {
+                        $d = Read-JsonFile $file
+                        Send-Json $res @{ ok = $true; modules = @($(if ($d) { $d.modules } else { @() })); presets = @($(if ($d) { $d.presets } else { @() })) }
+                        break
+                    }
+                    $idOk = '^[a-z0-9]{6,24}$'
+                    $mods = @(); $bad = $null
+                    foreach ($m in @($body.modules | Select-Object -First 100)) {
+                        if (-not $m) { continue }
+                        $name = ([string]$m.name).Trim(); $script = [string]$m.script; $undo = [string]$m.undo
+                        if ([string]$m.id -notmatch $idOk -or -not $name -or $name.Length -gt 80 -or -not $script.Trim() -or $script.Length -gt 50000 -or $undo.Length -gt 50000 -or ([string]$m.desc).Length -gt 300) { $bad = $(if ([string]$m.id -notmatch $idOk) { "Module '$name' has an invalid id." } else { "Module '$name' is empty or too long." }); break }
+                        $mods += @{ id = [string]$m.id; name = $name; desc = ([string]$m.desc).Trim(); script = $script; undo = $undo }
+                    }
+                    $presetList = @()
+                    foreach ($p in @($body.presets | Select-Object -First 30)) {
+                        if (-not $p -or $bad) { continue }
+                        $pname = ([string]$p.name).Trim()
+                        if ([string]$p.id -notmatch $idOk -or -not $pname -or $pname.Length -gt 60) { $bad = 'A preset has an empty or too-long name.'; break }
+                        $checks = @{}; if ($p.checks) { foreach ($c in $p.checks.PSObject.Properties) { if ($c.Name -match '^[A-Za-z0-9]{1,40}$') { $checks[$c.Name] = [bool]$c.Value } } }
+                        $params = @{}; if ($p.params) { foreach ($c in $p.params.PSObject.Properties) { if ($c.Name -match '^[A-Za-z0-9:_-]{1,80}$' -and ([string]$c.Value).Length -le 200) { $params[$c.Name] = [string]$c.Value } } }
+                        $pm = @(@($p.mods) | Where-Object { [string]$_ -match $idOk } | ForEach-Object { [string]$_ })
+                        $presetList += @{ id = [string]$p.id; name = $pname; checks = $checks; mods = $pm; params = $params }
+                    }
+                    if ($bad) { Send-Json $res @{ ok = $false; message = $bad }; break }
+                    Write-JsonFile $file @{ modules = $mods; presets = $presetList }
+                    Send-Json $res @{ ok = $true; message = "Saved $($mods.Count) module(s) and $($presetList.Count) preset(s)." }
+                }
+
                 '/api/save-report' {
                     $html = [string]$body.html
                     if ($html.Length -gt 5MB) { Send-Json $res @{ ok = $false; message = 'Report too large.' }; break }
@@ -1091,8 +1152,8 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         'reports'       { New-Item -ItemType Directory -Path $reportsDir -Force | Out-Null; Start-Process explorer.exe "`"$reportsDir`"" }
                         'logs'          { New-Item -ItemType Directory -Path $logDir -Force | Out-Null; Start-Process explorer.exe "`"$logDir`"" }
                         'family-web'    { Start-Process 'https://account.microsoft.com/family' }
-                        'accounts'      { Start-Process 'ms-settings:otherusers' }
                         'apple-devices' { Start-Process 'ms-windows-store://search/?query=Apple%20Devices' }
+                        'accounts'      { Start-Process 'ms-settings:otherusers' }
                         'ipad-tools'    { $d = Join-Path $rootDir 'Tools\libimobiledevice'; New-Item -ItemType Directory -Path $d -Force | Out-Null; Start-Process explorer.exe "`"$d`"" }
                         default         { $known = $false }
                     }
@@ -1130,16 +1191,21 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                             Send-Json $res @{ ok = $true; message = "Backup started in a new window. Keep the device plugged in and unlocked. Saving to Backups\iPad and iPhone on the USB." }
                         }
                         'uninstall' {
-                            $t = Find-IDevice 'ideviceinstaller'
-                            $bundle = [string]$body.bundle
-                            if ($bundle -notmatch '^[A-Za-z0-9.\-]+$') { Send-Json $res @{ ok = $false; message = 'Bad app id.' }; break }
-                            if (-not $t) { Send-Json $res @{ ok = $false; message = 'ideviceinstaller.exe is not in Tools\libimobiledevice.' }; break }
-                            $r = Invoke-Tool $t "$u -U $bundle" 30000
-                            if (-not $r.ok) { $r = Invoke-Tool $t "$u uninstall $bundle" 30000 }
-                            Send-Json $res @{ ok = $r.ok; message = "$($r.out.Trim()) $($r.err.Trim())".Trim() }
+                            # Apple devices are read-only in this toolkit: changes are made on the device itself,
+                            # with Apple's own settings, so nothing here works around Apple's protections.
+                            Send-Json $res @{ ok = $false; message = 'To remove an app, press and hold it on the iPhone/iPad and choose Remove App. The toolkit only reads Apple devices.' }
                         }
                         default { Send-Json $res @{ ok = $false; message = 'Unknown action.' } }
                     }
+                }
+
+                '/api/apple-spyware-check' {
+                    # Opens a normal (not admin) window that checks your own iPhone/iPad backup with
+                    # Amnesty International's Mobile Verification Toolkit (MVT) inside WSL.
+                    $checker = Join-Path $engineDir 'Apple Spyware Check.ps1'
+                    if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Apple Spyware Check.ps1 is missing from the Engine folder.' }; break }
+                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    Send-Json $res @{ ok = $true; message = 'The spyware check opened in a new window. Follow the steps there.' }
                 }
 
                 # ----- Family Plan -----
@@ -1148,9 +1214,23 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 '/api/family-unlock' {
                     $cfg = Read-JsonFile $familyFile
                     if (-not ($cfg -and $cfg.pinHash)) { $script:familyUnlocked = $true; Send-Json $res @{ ok = $true }; break }
-                    Start-Sleep -Milliseconds 400
-                    if ((Get-PinHash ([string]$body.pin) $cfg.pinSalt) -eq $cfg.pinHash) { $script:familyUnlocked = $true; Send-Json $res @{ ok = $true } }
-                    else { Send-Json $res @{ ok = $false; message = 'Wrong PIN.' } }
+                    $wait = 0; if ($script:pinLockUntil -gt (Get-Date)) { $wait = [int][Math]::Ceiling(($script:pinLockUntil - (Get-Date)).TotalSeconds) }
+                    if ($wait -gt 0) { Send-Json $res @{ ok = $false; message = "Too many wrong PINs. Try again in $wait seconds." }; break }
+                    $ver = 1; if ($cfg.pinVer) { $ver = [int]$cfg.pinVer }
+                    if (Test-SameText (Get-PinHash ([string]$body.pin) $cfg.pinSalt $ver) ([string]$cfg.pinHash)) {
+                        $script:pinFails = 0; $script:familyUnlocked = $true
+                        if ($ver -lt 2) {
+                            # Quietly upgrade an old-style PIN hash to the stronger version 2.
+                            $obj = [ordered]@{}; foreach ($p in $cfg.PSObject.Properties) { $obj[$p.Name] = $p.Value }
+                            $rec = New-PinRecord ([string]$body.pin); foreach ($k in $rec.Keys) { $obj[$k] = $rec[$k] }
+                            Write-JsonFile $familyFile $obj
+                        }
+                        Send-Json $res @{ ok = $true }
+                    } else {
+                        $script:pinFails++
+                        if ($script:pinFails -ge 5) { $script:pinLockUntil = (Get-Date).AddSeconds([Math]::Min(300, 30 * [Math]::Pow(2, $script:pinFails - 5))) }
+                        Send-Json $res @{ ok = $false; message = 'Wrong PIN.' }
+                    }
                 }
 
                 '/api/family-lock' { $script:familyUnlocked = $false; Send-Json $res @{ ok = $true } }
@@ -1161,13 +1241,9 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($hasPin -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Unlock first.' }; break }
                     $pin = [string]$body.pin
                     if ($pin -notmatch '^\d{4,8}$') { Send-Json $res @{ ok = $false; message = 'Use 4 to 8 numbers.' }; break }
-                    $salt = New-Object byte[] 16
-                    (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($salt)
-                    $saltB64 = [Convert]::ToBase64String($salt)
                     $obj = [ordered]@{}
                     if ($cfg) { foreach ($p in $cfg.PSObject.Properties) { $obj[$p.Name] = $p.Value } }
-                    $obj['pinSalt'] = $saltB64
-                    $obj['pinHash'] = Get-PinHash $pin $saltB64
+                    $rec = New-PinRecord $pin; foreach ($k in $rec.Keys) { $obj[$k] = $rec[$k] }
                     Write-JsonFile $familyFile $obj
                     $script:familyUnlocked = $true
                     Send-Json $res @{ ok = $true; message = 'Parent PIN saved.' }

@@ -134,6 +134,12 @@
   .chat-input-row { display: flex; gap: 8px; }
   .msg .ai-code { white-space: pre; overflow-x: auto; background: var(--code-bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0; font-size: .8rem; }
   .ai-code-actions { margin: 4px 0 8px; }
+  .param-in { width: 60px; padding: 2px 6px; margin: 0 2px; }
+  #codePreview[contenteditable="plaintext-only"], #codePreview[contenteditable="true"] { outline: 2px dashed var(--accent); }
+  .mymod { border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; }
+  .mymod .row { margin-top: 6px; }
+  .mod-editor textarea { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: .8rem; }
+  .mod-editor input[type=text] { width: 100%; box-sizing: border-box; }
   .ai-set label { display: block; margin: 6px 0; }
   .ai-set input[type=text], .ai-set input[type=password], .ai-set select { width: 100%; box-sizing: border-box; margin-top: 3px; }
   .ai-mode { padding: 8px 10px; border: var(--bw) solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
@@ -344,6 +350,7 @@
       <button class="profile-btn" onclick="applyPreset('gaming', this)"><span class="profile-title">🎮 Gaming & GNS3 Lab</span><span class="profile-desc">Keeps games, anti-cheats and GNS3/VMs intact.</span></button>
       <button class="profile-btn" onclick="applyPreset('audit', this)"><span class="profile-title">🔍 Friend PC Audit</span><span class="profile-desc">Read-only check; changes zero settings.</span></button>
     </div>
+    <div class="profiles" id="myPresets"></div>
     <div class="grid-2">
       <div id="optionsContainer">
         <div class="card"><h2>Safety & Storage</h2>
@@ -366,14 +373,19 @@
           <label class="opt-item"><input type="checkbox" id="disableRemote" checked onchange="generate()"><span><span class="opt-label">Disable Remote Assistance, RDP, WinRM & LMS <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_remote')">i</button></span></span></label>
           <label class="opt-item"><input type="checkbox" id="disableGuest" checked onchange="generate()"><span><span class="opt-label">Disable the Guest Account</span></span></label>
           <label class="opt-item"><input type="checkbox" id="doSvcHttp" checked onchange="generate()"><span><span class="opt-label">Stop Windows Update P2P Sharing <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_dosvc')">i</button></span></span></label>
-          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock (10 min battery / 15 min plugged in)</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Database (3306) & CDP (5040) on Public Wi-Fi</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="dbManual" checked onchange="generate()"><span><span class="opt-label">Set MySQL, SQL Server & Maps services to Manual</span></span></label>
           <label class="opt-item"><input type="checkbox" id="browserPolicy" checked onchange="generate()"><span><span class="opt-label">Disable Edge/Chrome Password Manager & Background Mode</span></span></label>
           <label class="opt-item"><input type="checkbox" id="filmoraLockdown" onchange="generate()"><span><span class="opt-label">Wondershare Filmora Offline Isolation (If Installed)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="sasCookiesOnly" onchange="generate()"><span><span class="opt-label">SUPERAntiSpyware On-Demand Only</span></span></label>
           <label class="opt-item"><input type="checkbox" id="gns3Keep" onchange="generate()"><span><span class="opt-label">Keep GNS3 Labs Working on Private LAN</span></span></label>
           <label class="opt-item"><input type="checkbox" id="wingetUpdate" onchange="generate()"><span><span class="opt-label">Silently Update Apps with Winget</span></span></label>
+        </div>
+        <div class="card"><h2><span class="h-left">🧩 My Modules <button class="info-btn" onclick="showInfo('myModules')">i</button></span>
+          <span class="row"><button class="btn btn-sec btn-sm" onclick="editModule()">➕ New</button><button class="btn btn-sec btn-sm" onclick="$('myImportFile').click()">📥 Import</button><button class="btn btn-sec btn-sm" onclick="exportMyScripts()">📤 Export</button></span></h2>
+          <input type="file" id="myImportFile" accept=".ps1,.json" style="display:none" onchange="importMyScripts(this)">
+          <div id="myModulesList"><p class="muted small">No modules yet. Click ➕ New to write one, 📥 Import a .ps1 file, or save a script the AI suggests.</p></div>
         </div>
       </div>
       <div class="card">
@@ -383,9 +395,12 @@
           <button class="btn btn-primary" onclick="downloadScript()">⬇️ Download .ps1</button>
           <button class="btn btn-sec" onclick="goTab('tab8')">↩️ Undo (Recovery Mode)</button>
           <button class="btn btn-sec" onclick="copyCode()">📋 Copy</button>
+          <button class="btn btn-sec" id="editScriptBtn" onclick="toggleEditScript()">✏️ Edit script</button>
+          <button class="btn btn-sec" onclick="saveMyPreset()">💾 Save as my preset</button>
         </div>
-        <p class="small muted" style="margin-top:0;">Before anything runs, the toolkit saves a recovery snapshot on the USB, so you can undo it from the Recovery Mode tab.</p>
-        <pre id="codePreview"></pre>
+        <p class="small muted" style="margin-top:0;">Before anything runs, the toolkit saves a recovery snapshot on the USB, so you can undo it from the Recovery Mode tab. You always see the final script and type RUN before it runs.</p>
+        <div id="editNote" class="finding MEDIUM" style="display:none">✏️ <b>Edited by hand.</b> Ticking boxes won't change the script until you click <button class="btn btn-sec btn-sm" onclick="resetScript()">↺ Reset to the ticked modules</button></div>
+        <pre id="codePreview" oninput="scriptEdited = true; $('editNote').style.display = '';"></pre>
       </div>
     </div>
   </section>
@@ -408,17 +423,26 @@
           <div class="table-wrap"><table id="androidTable"><thead><tr><th>App package</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
         </div>
       </div>
-      <div class="card">
-        <h2>🛡️ iPad & iPhone Security Checklist</h2>
-        <div class="finding LOW"><b>Passcode + Face ID / Touch ID:</b> <span class="muted">Settings > Face ID & Passcode. Use 6 digits or more. This is also what encrypts the device.</span></div>
-        <div class="finding LOW"><b>Stolen Device Protection:</b> <span class="muted">Settings > Face ID & Passcode > turn ON. Stops a thief who saw your passcode from changing your Apple Account.</span></div>
-        <div class="finding LOW"><b>Find My iPad / iPhone:</b> <span class="muted">Settings > [your name] > Find My > ON, plus "Send Last Location".</span></div>
-        <div class="finding LOW"><b>Automatic updates:</b> <span class="muted">Settings > General > Software Update > Automatic Updates > turn on Security Responses and iPadOS/iOS updates.</span></div>
-        <div class="finding LOW"><b>App tracking & Safari privacy:</b> <span class="muted">Settings > Privacy & Security > Tracking > turn OFF "Allow Apps to Request to Track". In Safari turn on "Hide IP Address".</span></div>
-        <div class="finding LOW"><b>Lockdown Mode (optional):</b> <span class="muted">Settings > Privacy & Security > Lockdown Mode. Extreme protection for travel or if you think you're being targeted.</span></div>
-        <div class="finding LOW"><b>Android: Private DNS:</b> <span class="muted">Settings > Network > Private DNS > <code>dns.quad9.net</code> blocks malware and phishing sites.</span></div>
-        <div class="finding LOW"><b>Android: turn USB debugging OFF</b> <span class="muted">in Developer Options when you are done scanning.</span></div>
-        <p class="small muted">Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
+      <div>
+        <div class="card">
+          <h2><span class="h-left">🍎 Apple Safety Checklist <button class="info-btn" onclick="showInfo('appleChecklist')">i</button></span><span id="appleProgress" class="small muted"></span></h2>
+          <div class="row" id="appleDeviceTabs" style="margin-bottom:8px"></div>
+          <div id="appleChecklist"></div>
+          <p class="small muted">Everything here uses Apple's own settings on the device, so it is fully within Apple's rules. Your ticks are saved in this browser. Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
+        </div>
+        <div class="card">
+          <h2><span class="h-left">🕵️ iPhone & iPad Spyware Check <button class="info-btn" onclick="showInfo('mvt')">i</button></span></h2>
+          <p class="small">Checks a backup of your device for signs of known spyware (like Pegasus) with <b>Amnesty International's Mobile Verification Toolkit</b>. It only reads your own backup: nothing on the phone is changed.</p>
+          <div class="finding LOW"><b>1.</b> Install Apple's free <b>Apple Devices</b> app <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Open Microsoft Store</button></div>
+          <div class="finding LOW"><b>2.</b> Plug in the iPhone/iPad, tap <b>Trust</b>. In Apple Devices tick <b>Encrypt local backup</b> (pick a password you'll remember), then <b>Back Up Now</b>.</div>
+          <div class="finding LOW"><b>3.</b> <button class="btn btn-primary btn-sm" onclick="startSpywareCheck()">🕵️ Start spyware check</button> <span class="small muted">Uses Ubuntu (WSL) on this PC; installs MVT the first time after asking you.</span></div>
+        </div>
+        <div class="card">
+          <h2>🤖 Android Quick Tips</h2>
+          <div class="finding LOW"><b>Private DNS:</b> <span class="muted">Settings > Network > Private DNS > <code>dns.quad9.net</code> blocks malware and phishing sites.</span></div>
+          <div class="finding LOW"><b>Turn USB debugging OFF</b> <span class="muted">in Developer Options when you are done scanning.</span></div>
+          <div class="finding LOW"><b>Play Protect:</b> <span class="muted">Play Store > your picture > Play Protect > Scan.</span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -622,6 +646,7 @@ function rain(on) {
 const INFO_DB = {
   score: { title: 'System Health & Security Score (0 to 100)', what: 'A quick overall grade of how protected, clean and fast this computer is right now.', why: 'It checks disk space, Defender, the firewall, UAC, disk encryption, Windows updates, the Wi-Fi you are on, Wi-Fi spoofing protections, open ports, backdoors and privacy settings. Above 85 is strong; below 60 means important protections are missing.', safe: '100% read-only.' },
   findings: { title: 'Detected Issues & Recommendations', what: 'A prioritized list of anything slowing down or exposing this computer.', why: 'Critical/High items are real risks (for example the firewall being off or an open Wi-Fi network). Medium/Low items are privacy or performance improvements.', safe: 'Review each item before changing anything in the Script Builder.' },
+  myModules: { title: 'My Modules', what: 'Your own PowerShell steps, saved as extra checkboxes in the Script Builder. Each can have an undo script and settings boxes: write {{Name=default}} in the script and you get a box to fill in. Save the ticked boxes, modules and settings as your own ⭐ preset, and use Export / Import to copy them to another PC.', why: 'So the toolkit fits your PC: for example a "Business laptop" preset that keeps your VMs and MySQL working, or a module that blocks the exact ports you choose.', safe: 'Modules run as administrator, only when you click Run: you see the whole final script and must type RUN, and a recovery snapshot is saved first. Risky commands (downloads, hidden commands, turning off Defender or the firewall, deleting folders, creating admins) get a red warning. Only import files you trust.' },
   advisor: { title: 'Advisor', what: 'A Q&A helper that reads the live scan and answers in plain English. Pick how it thinks in 🤖 AI settings: built-in offline rules, a real AI running on this PC (Ollama or LM Studio), or a cloud AI from the lab you choose (Claude, ChatGPT, Gemini, Mistral, Groq, DeepSeek, OpenRouter or any OpenAI-compatible service).', why: 'Rules are instant and fully offline. A local AI understands any question and still keeps everything on this PC. A cloud AI is the smartest and fastest, using your own API key.', safe: 'The AI can only answer: if it suggests a PowerShell fix you see the exact script and must type RUN before anything changes. Cloud AI is off until you tick the privacy box, and your user name, PC name, Wi-Fi name and user folder are removed before anything is sent. API keys are stored encrypted for your Windows account only.' },
   caches: { title: 'Safe Caches & Upgrade Leftovers', what: 'Temporary files, developer package caches and old Windows upgrade folders.', why: 'Clearing them frees gigabytes. If a tool needs a cached package again it just downloads it again. Windows.old and C:\\ESD must be removed with Disk Cleanup (Clean up system files).', safe: 'Never deletes documents, photos or projects.' },
   downloads: { title: 'Largest Items in Downloads', what: 'Big installers, ISO images or archives in your Downloads folder.', why: 'People often forget 5 to 20 GB of installers in Downloads.', safe: 'Read-only list. Nothing is deleted.' },
@@ -647,7 +672,9 @@ const INFO_DB = {
   ctrl_bing: { title: 'Start Menu Bing Search', what: 'Stops the Start menu sending what you type to Bing.', why: 'Faster, private, local search.', safe: 'Safe.' },
   ctrl_clip: { title: 'Cloud Clipboard & Ad ID', what: 'Clipboard history/sync and your Windows advertising ID.', why: 'Copied passwords won\'t linger in clipboard history or sync to the cloud.', safe: 'Safe.' },
   ctrl_dosvc: { title: 'Windows Update P2P Sharing', what: 'Stops Windows uploading update pieces to strangers.', why: 'Saves bandwidth and closes port 7680.', safe: 'Updates keep working.' },
-  mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Read-only, except the buttons you click. Bluetooth-only connections are not counted as plugged in.' },
+  mobile: { title: 'USB Phone & Tablet Scanner', what: 'Inspects an iPad, iPhone or Android over a USB cable. No jailbreak or root.', why: 'Basic mode just sees that the iPad is plugged in. Full mode (with the free Apple Devices app plus the libimobiledevice tools in Tools\\libimobiledevice) reads the iPadOS version, passcode status, storage, battery, backup encryption and installed apps, and can back the device up to this USB.', safe: 'Apple devices are read-only: the toolkit never installs, removes or changes anything on them (remove apps on the device itself). It uses the same "Trust This Computer" pairing as Apple\'s own apps. Android app removal works over USB debugging. Bluetooth-only connections are not counted as plugged in.' },
+  appleChecklist: { title: 'Apple Safety Checklist', what: 'Step-by-step checks for iPhone, iPad, Mac, your Apple Account, Apple Watch, AirTags and Home, using only Apple\'s own settings.', why: 'Apple does not let any app or PC "virus scan" an iPhone, so the best protection is these settings: Safety Check, no unknown profiles, updates, a strong passcode, Stolen Device Protection and two-factor sign-in.', safe: 'You make every change yourself on the device, so it is fully within Apple\'s terms. Ticks are saved in this browser only.' },
+  mvt: { title: 'iPhone & iPad Spyware Check (MVT)', what: 'Amnesty International\'s free, open-source Mobile Verification Toolkit looks through a backup of your device for signs of known spyware such as Pegasus and Predator.', why: 'It is the tool security researchers use to confirm real spyware cases. An encrypted backup contains more data, so the check finds more.', safe: 'It only reads a backup you made yourself with Apple\'s app: nothing on the phone is changed, nothing is installed on it and there is no jailbreak. MVT runs inside Ubuntu (WSL) on this PC. If the backup is encrypted, MVT asks for the password in its own window; the decrypted copy stays inside Linux and is deleted at the end. A clean result is good news but cannot prove a device is 100% clean.' },
   snapshots: { title: 'Recovery Snapshots', what: 'A saved copy of every setting this toolkit can change: registry policies, services, firewall rules it added, DNS, NetBIOS, the hosts file, Defender settings, startup apps, account sign-in hours, admin rights and Family Plan tasks.', why: 'Restoring one puts all of those back exactly. Before a restore, the current state is saved too, so a restore can itself be undone. Snapshots are kept per PC, so you can carry the USB between computers safely.', safe: 'Use "Preview" to see exactly what would change before restoring.' },
   repair: { title: 'Windows Repair Tools', what: 'Built-in Microsoft repair commands.', why: 'They fix the most common problems: corrupted system files, broken networking and hijacked hosts files.', safe: 'Each one asks for Windows permission and shows its progress in a window.' },
   boot: { title: 'Boot Recovery', what: 'Ways to start Windows in a repair mode.', why: 'The Recovery Environment can undo bad updates, run Startup Repair or System Restore. Safe Mode starts Windows with almost nothing loaded so malware can\'t fight back.', safe: 'Remember to switch Safe Mode back off.' },
@@ -681,6 +708,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
       if (s.theme) setTheme(s.theme, true);
     } catch (e) {}
     loadAiSettings();
+    loadMyScripts();
     setTimeout(runLiveScan, 150);
   } else {
     $('serverStatus').textContent = 'Offline file mode. Double-click "START HERE Windows.bat" for live scanning.';
@@ -879,7 +907,7 @@ function askPreset(q) { $('chatInput').value = q; sendChat(); }
 
 // aiCfg comes from the Windows server. It stays null on servers without AI settings
 // (Mac/Linux), which keep the older automatic Ollama behaviour.
-let aiCfg = null;
+var aiCfg = null;
 let aiHistory = [];
 const aiScripts = [];
 async function loadAiSettings() {
@@ -946,7 +974,7 @@ function appendBotAnswer(text, source, plain) {
       html += `<pre class="ai-code">${esc(code)}</pre>`;
       if (/^(powershell|pwsh|ps1|ps)?$/i.test(m[1]) && isLocalServer && code) {
         const i = aiScripts.push(code) - 1;
-        html += `<div class="row ai-code-actions"><button class="btn btn-sec btn-sm" onclick="copyAiScript(${i})">📋 Copy</button><button class="btn btn-primary btn-sm" onclick="reviewAiScript(${i})">🔍 Review &amp; run as admin</button></div>`;
+        html += `<div class="row ai-code-actions"><button class="btn btn-sec btn-sm" onclick="copyAiScript(${i})">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="saveAiAsModule(${i})">➕ Save as my module</button><button class="btn btn-primary btn-sm" onclick="reviewAiScript(${i})">🔍 Review &amp; run as admin</button></div>`;
       }
       last = re.lastIndex;
     }
@@ -957,6 +985,11 @@ function appendBotAnswer(text, source, plain) {
   box.scrollTop = box.scrollHeight;
 }
 function copyAiScript(i) { navigator.clipboard.writeText(aiScripts[i]).then(() => showToast('Script copied.'), () => showToast('Could not copy.', true)); }
+function saveAiAsModule(i) {
+  const s = aiScripts[i];
+  const first = (s.split('\n').find(l => /^\s*#/.test(l)) || '').replace(/^\s*#\s*/, '').slice(0, 80);
+  editModule(null, { name: first || 'AI suggestion', desc: 'Suggested by the AI advisor - check it before running.', script: s });
+}
 function reviewAiScript(i) {
   if (!confirm('This script was written by an AI, and AIs can make mistakes.\n\nWindows will ask for permission. Then a blue window shows the exact script: read it, and type RUN only if you understand and agree with it. A recovery snapshot is saved first.\n\nContinue?')) return;
   runAction('/api/execute', { script: aiScripts[i], label: 'AI suggestion' });
@@ -985,7 +1018,9 @@ function openAiSettings() {
         <div class="small muted">Stored encrypted for your Windows account on this PC only. It is never shown again and only ever sent to this provider.</div>
       </div>
       <div id="aiLocalHelp" class="small muted"></div>
-      <label id="aiConsentRow" class="small"><input type="checkbox" id="aiConsent"> I understand that my questions and a summary of this scan (security settings, findings, port numbers, program, startup and extension names) are sent to <b id="aiConsentProv"></b>. My user name, PC name, Wi-Fi name and user folder are removed first. Their privacy terms apply, and API use may cost money.</label>
+      <label id="aiConsentRow" class="small"><input type="checkbox" id="aiConsent"> I understand that my questions, my instructions below and a summary of this scan (security settings, findings, port numbers, program, startup and extension names) are sent to <b id="aiConsentProv"></b>. My user name, PC name, Wi-Fi name and user folder are removed first. Their privacy terms apply, and API use may cost money.</label>
+      <label>My instructions (optional) <textarea id="aiInstructions" rows="4" maxlength="2000" style="width:100%; box-sizing:border-box; margin-top:3px;" placeholder="Example: I run VirtualBox VMs and MySQL for my business - never suggest disabling them. Explain things simply. Keep answers short."></textarea></label>
+      <div class="small muted">Added to the built-in rules for every question. The built-in safety rules always win.</div>
     </div>
     <div class="modal-box small">🔒 The AI can only answer. If it suggests a PowerShell fix, you see the exact script and must type <b>RUN</b> before anything changes. It never runs anything by itself.</div>
     <div class="row" style="margin-top:10px"><button class="btn btn-primary" onclick="saveAiSettings(false)">💾 Save</button><button class="btn btn-sec" onclick="saveAiSettings(true)">💬 Save &amp; test</button></div>
@@ -993,6 +1028,7 @@ function openAiSettings() {
   </div>`;
   document.querySelectorAll('input[name=aiMode]').forEach(r => { r.checked = r.value === startMode; r.onchange = aiModeChanged; });
   $('aiCustom').value = aiCfg.customBase || '';
+  $('aiInstructions').value = aiCfg.instructions || '';
   aiModeChanged(true);
   $('infoModal').classList.add('open');
 }
@@ -1053,7 +1089,7 @@ async function clearAiKey() {
 async function saveAiSettings(test) {
   const mode = aiModeSel();
   const p = aiProvider($('aiProv').value) || aiProvider();
-  const body = { mode: mode === 'rules' ? 'rules' : 'ai', provider: p.id, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim() };
+  const body = { mode: mode === 'rules' ? 'rules' : 'ai', provider: p.id, model: $('aiModel').value.trim(), customBase: $('aiCustom').value.trim(), apiKey: $('aiKey').value.trim(), instructions: $('aiInstructions').value };
   if (mode !== 'rules' && !body.model) { aiSetMsg('Pick a model first (click Load models).', true); return; }
   if (mode === 'cloud') {
     if (!body.apiKey && !p.hasKey) { aiSetMsg(`Paste your ${p.name} API key first.`, true); return; }
@@ -1239,10 +1275,64 @@ function renderApple(a) {
     <div class="row" style="margin:10px 0;"><button class="btn btn-green btn-sm" data-u="${esc(i.udid)}" onclick="appleAction('backup', this.dataset.u)">💾 Back up to this USB</button><button class="btn btn-sec btn-sm" data-u="${esc(i.udid)}" onclick="appleAction('pair', this.dataset.u)">🤝 Re-pair</button></div>`;
   if ((a.apps || []).length) {
     html += `<h3>Installed apps (${a.apps.length})</h3><div class="table-wrap" style="max-height:320px; overflow:auto;"><table><thead><tr><th>App</th><th>ID</th><th></th></tr></thead><tbody>
-      ${a.apps.map(p => `<tr><td><b>${esc(p.name || p.id)}</b> <span class="muted small">${esc(p.version)}</span></td><td class="mono">${esc(p.id)}</td><td><button class="btn btn-red btn-sm" data-u="${esc(i.udid)}" data-b="${esc(p.id)}" data-n="${esc(p.name || p.id)}" onclick="appleUninstall(this.dataset.u,this.dataset.b,this.dataset.n)">Remove</button></td></tr>`).join('')}
+      ${a.apps.map(p => `<tr><td><b>${esc(p.name || p.id)}</b> <span class="muted small">${esc(p.version)}</span></td><td class="mono">${esc(p.id)}</td><td class="small muted">Remove on the device if unknown</td></tr>`).join('')}
       </tbody></table></div>`;
   }
   box.innerHTML = html;
+}
+// ---- Apple Safety Checklist (Apple's own settings only) ---------------------
+var APPLE_CHECKS = {
+  iphone: { label: '📱 iPhone & iPad', items: [
+    ['safetycheck', 'Run Safety Check', 'Settings > Privacy & Security > Safety Check > Manage Sharing & Access. Reviews who you share with, which devices are signed in, and which apps can see your location, camera and more.'],
+    ['profiles', 'No unknown profiles or device management', 'Settings > General > VPN & Device Management. Anything you did not add yourself (or your school/work did not add) can control the device: remove it. This is the most common iPhone "backdoor".'],
+    ['update', 'Latest iOS / iPadOS, automatic updates on', 'Settings > General > Software Update > Automatic Updates: turn on everything, including Security Responses.'],
+    ['passcode', 'Strong passcode (6+ digits) with Face ID / Touch ID', 'Settings > Face ID & Passcode. The passcode is also what encrypts everything on the device.'],
+    ['stolen', 'Stolen Device Protection on', 'Settings > Face ID & Passcode > Stolen Device Protection. Stops a thief who saw your passcode from changing your Apple Account.'],
+    ['findmy', 'Find My on, with Send Last Location', 'Settings > [your name] > Find My > Find My iPhone.'],
+    ['apps', 'No apps you do not recognise', 'Look through your Home Screens and App Library. Remove anything unknown (press and hold > Remove App).'],
+    ['perms', 'App permissions reviewed', 'Settings > Privacy & Security: check Location, Camera, Microphone, Local Network and Bluetooth. Turn off anything that does not need it.'],
+    ['tracking', 'App tracking requests off, Safari privacy on', 'Settings > Privacy & Security > Tracking: off. Safari > Hide IP Address: on.'],
+    ['lockdown', 'Lockdown Mode (only if you might be targeted)', 'Settings > Privacy & Security > Lockdown Mode. Extreme protection for journalists, activists or risky travel. Some features stop working.'],
+  ]},
+  account: { label: '🆔 Apple Account', items: [
+    ['devices', 'Only your own devices are signed in', 'Settings > [your name] > scroll to the device list. Tap any you do not recognise > Remove from Account.'],
+    ['2fa', 'Two-factor authentication on', 'Settings > [your name] > Sign-In & Security. It is on for almost every account; make sure your trusted phone number is current.'],
+    ['recovery', 'Recovery contact or recovery key set up', 'Settings > [your name] > Sign-In & Security > Account Recovery. So you are never locked out.'],
+    ['adp', 'Advanced Data Protection (optional, strongest)', 'Settings > [your name] > iCloud > Advanced Data Protection. End-to-end encrypts almost all iCloud data so not even Apple can read it. Needs a recovery contact or key first. Not offered in every country.'],
+    ['passwords', 'Passwords app: fix weak or leaked passwords', 'Passwords app > Security. Change anything marked as compromised or reused.'],
+  ]},
+  mac: { label: '💻 Mac', items: [
+    ['mupdate', 'Latest macOS, automatic updates on', 'System Settings > General > Software Update > Automatic Updates: turn on everything, including Security Responses.'],
+    ['filevault', 'FileVault disk encryption on', 'System Settings > Privacy & Security > FileVault.'],
+    ['mfirewall', 'Firewall on', 'System Settings > Network > Firewall. Under Options you can also turn on Stealth Mode.'],
+    ['gatekeeper', 'Apps only from the App Store and identified developers', 'System Settings > Privacy & Security > Allow applications from: App Store & Known Developers.'],
+    ['login', 'No unknown startup items', 'System Settings > General > Login Items & Extensions. Turn off anything you do not recognise under "Allow in the Background".'],
+    ['mprofiles', 'No unknown profiles or device management', 'System Settings > General > Device Management (or Profiles). Remove anything you did not add.'],
+    ['sharing', 'Sharing services off unless needed', 'System Settings > General > Sharing: Remote Login, Remote Management, Screen Sharing and File Sharing off unless you use them.'],
+  ]},
+  other: { label: '⌚ Watch, AirTags & more', items: [
+    ['watch', 'Apple Watch: passcode and latest watchOS', 'Watch app on iPhone > Passcode, and General > Software Update.'],
+    ['airtag', 'Know what to do about unknown AirTags', 'If your iPhone says "AirTag Found Moving With You", tap the alert to play a sound and see how to disable it. Find My > Items > Identify Found Item works too. Android users can use the "Tracker Detect" app.'],
+    ['home', 'Home: only people you trust', 'Home app > Home Settings: remove people and accessories you do not recognise.'],
+    ['old', 'Old devices erased before selling or giving away', 'Settings > General > Transfer or Reset > Erase All Content and Settings, and remove it from your Apple Account.'],
+  ]},
+};
+var appleCat = 'iphone';
+function appleTicks() { try { return JSON.parse(localStorage.getItem('toolkit-apple-checks') || '{}'); } catch (e) { return {}; } }
+function renderAppleChecklist() {
+  if (!$('appleChecklist')) return;
+  const t = appleTicks();
+  $('appleDeviceTabs').innerHTML = Object.entries(APPLE_CHECKS).map(([k, c]) => `<button class="btn btn-sm ${k === appleCat ? 'btn-primary' : 'btn-sec'}" onclick="appleCat='${k}'; renderAppleChecklist()">${c.label}</button>`).join('');
+  const items = APPLE_CHECKS[appleCat].items;
+  $('appleChecklist').innerHTML = items.map(([id, title, how]) => `<label class="opt-item"><input type="checkbox" ${t[appleCat + '.' + id] ? 'checked' : ''} onchange="tickApple('${appleCat}.${id}', this.checked)"><span><span class="opt-label">${esc(title)}</span><span class="opt-sub">${esc(how)}</span></span></label>`).join('');
+  const all = Object.entries(APPLE_CHECKS).flatMap(([k, c]) => c.items.map(i => k + '.' + i[0]));
+  $('appleProgress').textContent = `${all.filter(k => t[k]).length} of ${all.length} done`;
+}
+function tickApple(key, on) { const t = appleTicks(); if (on) t[key] = 1; else delete t[key]; try { localStorage.setItem('toolkit-apple-checks', JSON.stringify(t)); } catch (e) {} renderAppleChecklist(); }
+renderAppleChecklist();
+function startSpywareCheck() {
+  if (!confirm('Start the iPhone/iPad spyware check?\n\nA new window opens. It finds your backup, installs Amnesty\'s MVT inside Ubuntu (WSL) the first time (after asking), and asks for your backup password in that window if the backup is encrypted. The toolkit never sees the password.')) return;
+  runAction('/api/apple-spyware-check', {});
 }
 async function appleAction(action, udid) { return runAction('/api/apple-action', { action, udid: udid || '' }); }
 async function appleUninstall(udid, bundle, name) {
@@ -1287,6 +1377,7 @@ const PS_HEADER = [
 ];
 
 function generate() {
+  if (scriptEdited) { $('editNote').style.display = ''; return; }
   const L = ['# PC Security Toolkit - custom security, privacy and speed script', ...PS_HEADER];
   const add = s => L.push(s + '\n');
   if (isChecked('restorePoint')) add(String.raw`Write-Host "Creating a System Restore point..." -ForegroundColor Cyan
@@ -1318,8 +1409,14 @@ Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Lsa" LmCompatibilityLev
 foreach ($s in @("TermService","WinRM","LMS","RemoteRegistry")) { if (Get-Service $s) { Stop-Service $s -Force; Set-Service $s -StartupType Disabled } }`);
   if (isChecked('disableGuest')) add(`net user Guest /active:no | Out-Null`);
   if (isChecked('doSvcHttp')) add(String.raw`$k = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"; Ensure-Key $k; Set-ItemProperty $k DODownloadMode 0 -Type DWord -Force`);
-  if (isChecked('screenLock')) add(`powercfg /change monitor-timeout-dc 10; powercfg /change monitor-timeout-ac 15; powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACTIVE SCHEME_CURRENT`);
-  if (isChecked('blockPublicPorts')) add(`foreach ($p in 3306, 5040) { if (-not (Get-NetFirewallRule -DisplayName "Block Public $p")) { New-NetFirewallRule -DisplayName "Block Public $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True | Out-Null } }`);
+  if (isChecked('screenLock')) {
+    const mins = id => Math.min(240, Math.max(1, parseInt($(id).value, 10) || 10));
+    add(`powercfg /change monitor-timeout-dc ${mins('lockBattery')}; powercfg /change monitor-timeout-ac ${mins('lockPlugged')}; powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1; powercfg /SETACTIVE SCHEME_CURRENT`);
+  }
+  if (isChecked('blockPublicPorts')) {
+    const ports = [...new Set(String($('publicPorts').value).split(/[\s,;]+/).map(Number).filter(p => Number.isInteger(p) && p > 0 && p < 65536))];
+    if (ports.length) add(`foreach ($p in ${ports.join(', ')}) { if (-not (Get-NetFirewallRule -DisplayName "Block Public $p")) { New-NetFirewallRule -DisplayName "Block Public $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True | Out-Null } }`);
+  }
   if (isChecked('dbManual')) add('foreach ($s in @("MySQL80","MSSQL`$SQLEXPRESS","SQLTELEMETRY","SQLWriter","MapsBroker","dptftcs")) { if (Get-Service $s) { Set-Service $s -StartupType Manual; Stop-Service $s -Force } }');
   if (isChecked('browserPolicy')) add(String.raw`foreach ($b in @("HKLM:\SOFTWARE\Policies\Microsoft\Edge", "HKLM:\SOFTWARE\Policies\Google\Chrome")) { Ensure-Key $b; Set-ItemProperty $b PasswordManagerEnabled 0 -Type DWord -Force; Set-ItemProperty $b BackgroundModeEnabled 0 -Type DWord -Force; Set-ItemProperty $b StartupBoostEnabled 0 -Type DWord -Force }`);
   if (isChecked('filmoraLockdown')) add(`if (Get-Service NativePushService) { Stop-Service NativePushService -Force; Set-Service NativePushService -StartupType Disabled }
@@ -1328,8 +1425,183 @@ winget pin add --id Wondershare.Filmora --blocking 2>$null`);
   if (isChecked('sasCookiesOnly')) add(String.raw`Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" SUPERAntiSpyware -Force; sc.exe config "!SASCORE" start= demand | Out-Null; sc.exe config SASKUTIL start= demand | Out-Null; sc.exe config SASDIFSV start= demand | Out-Null`);
   if (isChecked('gns3Keep')) add(`Get-NetFirewallRule | Where-Object { $_.DisplayName -match 'GNS3|Dynamips|VPCS|Qemu' -and $_.Profile -match 'Public' } | Set-NetFirewallRule -Profile Private`);
   if (isChecked('wingetUpdate')) add(`winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --disable-interactivity`);
+  for (const m of (myScripts ? myScripts.modules : [])) {
+    if (!myChecked.has(m.id)) continue;
+    add(`# ===== My module: ${m.name.replace(/[\r\n]+/g, ' ')} =====\nWrite-Host "Running my module: ${m.name.replace(/[\r\n"`$]+/g, ' ')}" -ForegroundColor Cyan\n${fillParams(m, m.script)}`);
+  }
   L.push('Write-Host "All selected modules finished. Undo any of it from Recovery Mode." -ForegroundColor Green');
   $('codePreview').textContent = L.join('\n');
+}
+
+// ---- Editing the generated script by hand -----------------------------------
+var scriptEdited = false;
+function toggleEditScript() {
+  const p = $('codePreview');
+  const on = p.getAttribute('contenteditable') !== 'plaintext-only' && p.getAttribute('contenteditable') !== 'true';
+  if (on) { try { p.contentEditable = 'plaintext-only'; } catch (e) { p.contentEditable = 'true'; } p.focus(); }
+  else p.removeAttribute('contenteditable');
+  $('editScriptBtn').textContent = on ? '✅ Done editing' : '✏️ Edit script';
+}
+function resetScript() { scriptEdited = false; $('editNote').style.display = 'none'; generate(); }
+
+// ---- My Modules and my presets (saved in Config\my scripts.json) -------------
+// A module is your own PowerShell. {{Name}} or {{Name=default}} in it becomes a setting box.
+var myScripts = { modules: [], presets: [] };
+var myChecked = new Set();
+var myParams = {};   // "moduleId:Name" -> value
+const PARAM_RE = /\{\{([A-Za-z][A-Za-z0-9_]{0,30})(?:=([^}\r\n]{0,200}))?\}\}/g;
+const PARAM_OK = /^[\w .,:\/\\@+\-]{0,200}$/;
+const RISKY = [
+  [/\b(iex|Invoke-Expression)\b/i, 'runs text as code (Invoke-Expression)'],
+  [/DownloadString|DownloadFile|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|Start-BitsTransfer|curl(\.exe)?\s/i, 'downloads something from the internet'],
+  [/-enc(odedcommand)?\b|FromBase64String/i, 'contains hidden (encoded) commands'],
+  [/Set-MpPreference[^\n]*-Disable\w*\s+\$?true|Add-MpPreference[^\n]*-Exclusion/i, 'weakens or adds exclusions to Microsoft Defender'],
+  [/Set-NetFirewallProfile[^\n]*-Enabled\s+\$?False|netsh\s+advfirewall\s+set\s+\w+\s+state\s+off/i, 'turns the firewall off'],
+  [/EnableLUA[^\n]*\b0\b/i, 'turns off User Account Control'],
+  [/Remove-Item[^\n]*-Recurse|\brd\s+\/s|\brmdir\s+\/s|Format-Volume|Clear-Disk|cipher\s+\/w/i, 'deletes files or folders in bulk'],
+  [/net\s+user\s+\S+\s+\S+\s+\/add|New-LocalUser|Add-LocalGroupMember[^\n]*Administrators/i, 'creates accounts or admins'],
+  [/Enable-PSRemoting|fDenyTSConnections[^\n]*\b0\b|Set-Service[^\n]*(TermService|WinRM|RemoteRegistry)[^\n]*Automatic/i, 'turns on remote access'],
+];
+function riskNotes(text) { return RISKY.filter(([re]) => re.test(text)).map(([, why]) => why); }
+function newId() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4); }
+function moduleParams(m) {
+  const found = new Map();
+  for (const src of [m.script, m.undo || '']) for (const x of src.matchAll(PARAM_RE)) if (!found.has(x[1])) found.set(x[1], x[2] ?? '');
+  return [...found].map(([name, def]) => ({ name, def }));
+}
+function fillParams(m, text) {
+  return text.replace(PARAM_RE, (all, name, def) => {
+    const v = myParams[`${m.id}:${name}`];
+    return (v !== undefined && PARAM_OK.test(v)) ? v : (def ?? '');
+  });
+}
+async function loadMyScripts() {
+  if (!isLocalServer) return;
+  try { const j = await api('/api/my-scripts'); if (j && j.ok) myScripts = { modules: j.modules || [], presets: j.presets || [] }; } catch (e) {}
+  renderMyScripts(); generate();
+}
+async function saveMyScripts(quiet) {
+  const j = await api('/api/my-scripts', myScripts);
+  if (!quiet || !j.ok) showToast(j.message || (j.ok ? 'Saved.' : 'Could not save.'), !j.ok);
+  return j.ok;
+}
+function renderMyScripts() {
+  const list = $('myModulesList');
+  list.innerHTML = myScripts.modules.length ? myScripts.modules.map(m => {
+    const risks = riskNotes(m.script + '\n' + (m.undo || ''));
+    const params = moduleParams(m).map(p => {
+      const key = `${m.id}:${p.name}`; const val = myParams[key] ?? p.def;
+      return `<label class="small">${esc(p.name)} <input type="text" class="param-in" style="width:140px" value="${esc(val)}" data-k="${esc(key)}" oninput="setMyParam(this)"></label>`;
+    }).join(' ');
+    return `<div class="mymod">
+      <label class="opt-label"><input type="checkbox" ${myChecked.has(m.id) ? 'checked' : ''} data-id="${esc(m.id)}" onchange="toggleMyModule(this.dataset.id, this.checked)"> ${esc(m.name)}</label>
+      ${m.desc ? `<div class="small muted">${esc(m.desc)}</div>` : ''}
+      ${risks.length ? `<div class="small" style="color:var(--bad-text)">⚠️ Careful: ${esc(risks.join('; '))}.</div>` : ''}
+      ${params ? `<div class="row">${params}</div>` : ''}
+      <div class="row"><button class="btn btn-sec btn-sm" data-id="${esc(m.id)}" onclick="editModule(this.dataset.id)">✏️ Edit</button>
+        ${m.undo ? `<button class="btn btn-sec btn-sm" data-id="${esc(m.id)}" onclick="runModuleUndo(this.dataset.id)">↩️ Run its undo</button>` : '<span class="small muted">No undo script</span>'}
+        <button class="btn btn-red btn-sm" data-id="${esc(m.id)}" onclick="deleteModule(this.dataset.id)">🗑️ Delete</button></div>
+    </div>`;
+  }).join('') : '<p class="muted small">No modules yet. Click ➕ New to write one, 📥 Import a .ps1 file, or save a script the AI suggests.</p>';
+  $('myPresets').innerHTML = myScripts.presets.map(p => `<span class="profile-btn" style="display:inline-flex; gap:6px; align-items:center">
+      <button class="btn btn-sec btn-sm" data-id="${esc(p.id)}" onclick="applyMyPreset(this.dataset.id)">⭐ ${esc(p.name)}</button>
+      <button class="btn btn-sec btn-sm" title="Delete preset" data-id="${esc(p.id)}" onclick="deleteMyPreset(this.dataset.id)">✕</button></span>`).join('');
+}
+function setMyParam(el) {
+  const ok = PARAM_OK.test(el.value);
+  el.style.borderColor = ok ? '' : 'var(--bad-text)';
+  el.title = ok ? '' : 'Only letters, numbers, spaces and . , : / \\ @ + - _ are allowed here. The default is used until you fix it.';
+  myParams[el.dataset.k] = el.value; generate();
+}
+function toggleMyModule(id, on) { if (on) myChecked.add(id); else myChecked.delete(id); generate(); }
+function editModule(id, prefill) {
+  const m = myScripts.modules.find(x => x.id === id) || Object.assign({ id: '', name: '', desc: '', script: '', undo: '' }, prefill || {});
+  $('modalTitle').textContent = m.id ? `✏️ Edit module: ${m.name}` : '➕ New module';
+  $('modalBody').innerHTML = `<div class="mod-editor">
+    <label>Name <input type="text" id="modName" maxlength="80" value="${esc(m.name)}"></label>
+    <label>What it does (optional) <input type="text" id="modDesc" maxlength="300" value="${esc(m.desc)}"></label>
+    <label>PowerShell to run <textarea id="modScript" rows="10" spellcheck="false">${esc(m.script)}</textarea></label>
+    <label>Undo script (optional, recommended) <textarea id="modUndo" rows="5" spellcheck="false" placeholder="PowerShell that puts things back the way they were">${esc(m.undo)}</textarea></label>
+    <div class="modal-box small"><b>Settings:</b> write <code>{{Name}}</code> or <code>{{Name=default}}</code> anywhere in the script and the module gets a box to fill in, e.g. <code>-LocalPort {{Port=3306}}</code>. Boxes accept letters, numbers, spaces and <code>. , : / \\ @ + - _</code> only.</div>
+    <div class="modal-box small">🔒 Saving only stores the text. A module runs only when you tick it and click Run: you see the whole final script and must type RUN. Runs as administrator, so only use scripts you understand.</div>
+    <div id="modRisk" class="small" style="color:var(--bad-text); margin-top:6px"></div>
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" onclick="saveModule('${esc(m.id)}')">💾 Save module</button></div></div>`;
+  const check = () => { const r = riskNotes($('modScript').value + '\n' + $('modUndo').value); $('modRisk').textContent = r.length ? '⚠️ This script ' + r.join('; ') + '. Make sure that is what you want.' : ''; };
+  $('modScript').oninput = check; $('modUndo').oninput = check; check();
+  $('infoModal').classList.add('open');
+}
+async function saveModule(id) {
+  const name = $('modName').value.trim(), script = $('modScript').value;
+  if (!name || !script.trim()) { $('modRisk').textContent = 'Give the module a name and some PowerShell.'; return; }
+  const m = { id: id || newId(), name, desc: $('modDesc').value.trim(), script, undo: $('modUndo').value };
+  const i = myScripts.modules.findIndex(x => x.id === m.id);
+  if (i >= 0) myScripts.modules[i] = m; else myScripts.modules.push(m);
+  if (await saveMyScripts()) { closeInfo(); renderMyScripts(); generate(); }
+}
+async function deleteModule(id) {
+  const m = myScripts.modules.find(x => x.id === id); if (!m) return;
+  if (!confirm(`Delete the module "${m.name}"? (This deletes the saved text only; it does not undo anything it already changed.)`)) return;
+  myScripts.modules = myScripts.modules.filter(x => x.id !== id); myChecked.delete(id);
+  myScripts.presets.forEach(p => { p.mods = (p.mods || []).filter(x => x !== id); });
+  await saveMyScripts(); renderMyScripts(); generate();
+}
+function runModuleUndo(id) {
+  const m = myScripts.modules.find(x => x.id === id); if (!m || !m.undo) return;
+  if (!confirm(`Run the undo script for "${m.name}" as administrator? You will see it and type RUN first.`)) return;
+  runAction('/api/execute', { script: PS_HEADER.join('\n') + '\n' + fillParams(m, m.undo), label: 'Undo ' + m.name });
+}
+function saveMyPreset() {
+  const name = (prompt('Name for this preset (it saves which boxes and modules are ticked, and their settings):') || '').trim();
+  if (!name) return;
+  const checks = {}; document.querySelectorAll('#optionsContainer input[type=checkbox][id]').forEach(c => { checks[c.id] = c.checked; });
+  const params = { lockBattery: $('lockBattery').value, lockPlugged: $('lockPlugged').value, publicPorts: $('publicPorts').value };
+  for (const [k, v] of Object.entries(myParams)) params[k] = v;
+  const existing = myScripts.presets.find(p => p.name.toLowerCase() === name.toLowerCase());
+  const p = { id: existing ? existing.id : newId(), name: name.slice(0, 60), checks, mods: [...myChecked], params };
+  if (existing) Object.assign(existing, p); else myScripts.presets.push(p);
+  saveMyScripts().then(renderMyScripts);
+}
+function applyMyPreset(id) {
+  const p = myScripts.presets.find(x => x.id === id); if (!p) return;
+  document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
+  for (const [k, v] of Object.entries(p.checks || {})) { const el = $(k); if (el && el.type === 'checkbox') el.checked = !!v; }
+  for (const k of ['lockBattery', 'lockPlugged', 'publicPorts']) if (p.params && p.params[k] != null) $(k).value = p.params[k];
+  for (const [k, v] of Object.entries(p.params || {})) if (k.includes(':')) myParams[k] = v;
+  myChecked.clear(); (p.mods || []).forEach(m => { if (myScripts.modules.some(x => x.id === m)) myChecked.add(m); });
+  scriptEdited = false; $('editNote').style.display = 'none';
+  renderMyScripts(); generate(); showToast(`Loaded preset "${p.name}".`);
+}
+async function deleteMyPreset(id) {
+  const p = myScripts.presets.find(x => x.id === id); if (!p || !confirm(`Delete the preset "${p.name}"?`)) return;
+  myScripts.presets = myScripts.presets.filter(x => x.id !== id);
+  await saveMyScripts(); renderMyScripts();
+}
+function exportMyScripts() {
+  const blob = new Blob([JSON.stringify({ format: 'pc-security-toolkit-scripts', version: 1, ...myScripts }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PC Toolkit my scripts.json'; a.click(); URL.revokeObjectURL(a.href);
+  showToast('Exported your modules and presets.');
+}
+async function importMyScripts(input) {
+  const f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  if (f.size > 2 * 1024 * 1024) { showToast('That file is too big.', true); return; }
+  const text = await f.text();
+  if (/\.ps1$/i.test(f.name)) { editModule(null, { name: f.name.replace(/\.ps1$/i, '').slice(0, 80), script: text }); return; }
+  let d; try { d = JSON.parse(text); } catch (e) { showToast('That is not a toolkit export file.', true); return; }
+  const mods = Array.isArray(d.modules) ? d.modules : [], pres = Array.isArray(d.presets) ? d.presets : [];
+  if (!mods.length && !pres.length) { showToast('No modules or presets found in that file.', true); return; }
+  if (!confirm(`Import ${mods.length} module(s) and ${pres.length} preset(s) from "${f.name}"?\n\nOnly import files you trust. Nothing runs until you tick a module and type RUN.`)) return;
+  const idMap = {};
+  for (const m of mods) {
+    if (!m || !m.name || !m.script) continue;
+    const id = newId(); idMap[m.id] = id;
+    myScripts.modules.push({ id, name: String(m.name).slice(0, 80), desc: String(m.desc || '').slice(0, 300), script: String(m.script), undo: String(m.undo || '') });
+  }
+  for (const p of pres) {
+    if (!p || !p.name) continue;
+    const params = {}; for (const [k, v] of Object.entries(p.params || {})) { const [mid, n] = k.split(':'); params[n !== undefined && idMap[mid] ? `${idMap[mid]}:${n}` : k] = v; }
+    myScripts.presets.push({ id: newId(), name: String(p.name).slice(0, 60), checks: p.checks || {}, mods: (p.mods || []).map(x => idMap[x]).filter(Boolean), params });
+  }
+  if (await saveMyScripts()) { renderMyScripts(); generate(); }
 }
 function downloadScript() {
   const blob = new Blob([$('codePreview').textContent], { type: 'text/plain;charset=utf-8' });

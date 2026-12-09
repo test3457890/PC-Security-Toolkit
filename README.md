@@ -67,6 +67,23 @@ Owner Mode is the restored v3.1 toolkit, not the planned Secure Session USB belo
 the rollback limits in "What changed from v3.1" still apply. Never use it on a borrowed,
 school or work computer.
 
+## Network Rescue (Windows, no internet needed)
+
+`NETWORK RESCUE Windows.bat` is for a PC that lost Wi-Fi or internet access:
+
+- **Diagnose** (read-only) walks the real Windows service dependency chain and names the service that broke it. For example: `WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc` is Disabled, giving error 1068.
+- **Fix** (type `FIX`) puts Disabled network-critical services back to their Windows defaults, after timestamped backups.
+- **Tweak audit** finds traces of Win11Debloat, WinUtil and O&O ShutUp10. It does not bundle them. `-Mode Launch` takes a snapshot and restore point, then opens the official page.
+- **Rescue Link** lets a second PC fix the broken one over one Ethernet cable:
+  - scoped to the cable and the helper's single address
+  - recorded before any change
+  - closes itself automatically
+  - prints PASS or FAIL for each undo step
+- **Collect** saves reports to the USB stick for a helper or an AI assistant ([AI Rescue Guide](Docs/AI%20Rescue%20Guide.md)).
+- **Verified Run** now refuses any script that would disable a service networking depends on.
+
+[Read Network Rescue and Rescue Link](Docs/Network%20Rescue%20and%20Rescue%20Link.md). It covers the incident, the lessons learned and 20 scenarios where a second PC is the way out. Rescue Link has been checked for syntax and its read-only parts have been run. The cable link itself still needs testing on two real PCs.
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |

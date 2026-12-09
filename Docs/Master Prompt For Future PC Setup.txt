@@ -48,6 +48,7 @@ Follow these exact rules and preferences—do not make me go back and forth thro
    - Disable **LLMNR** (`EnableMulticast = 0` in `HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient`).
    - Disable **NetBIOS over TCP/IP** on the Wi-Fi adapter (`TcpipNetbiosOptions = 2`) and verify TCP port `139` is closed on the Wi-Fi IP.
    - Disable **WPAD Proxy Spoofing** (`AutoDetect = 0` and `WpadOverride = 1`).
+   - NEVER disable these Windows services: WinHttpAutoProxySvc, Wcmsvc, WlanSvc, Dhcp, Dnscache, NSI, RpcSs, BFE, mpssvc, nativewifip, Ndisuio. On Windows 11, Wi-Fi depends on WinHttpAutoProxySvc (WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc); disabling it removes Wi-Fi at the next restart. WPAD is turned off with the registry values above, not by disabling the service.
    - Enforce **NTLMv2-Only Authentication** (`LmCompatibilityLevel = 5`) and `restrictanonymous = 1` in `HKLM:\SYSTEM\CurrentControlSet\Control\Lsa`.
 3. Disable **Windows Remote Assistance** (`fAllowToGetHelp = 0`) and **USB AutoRun/AutoPlay** (`NoDriveTypeAutoRun = 255`, `NoAutorun = 1`, `DisableAutoplay = 1`).
 4. Set screen lock timeout to **10 minutes on battery / 15 minutes on AC power** with password/PIN required on wake (`CONSOLELOCK = 1`).

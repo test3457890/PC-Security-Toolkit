@@ -96,6 +96,13 @@ $Tracked = @(
 $TrackedServices = @('TermService','WinRM','LMS','RemoteRegistry','MySQL80','MSSQL$SQLEXPRESS','SQLTELEMETRY','SQLWriter',
                      'MapsBroker','dptftcs','NativePushService','!SASCORE','SASKUTIL','SASDIFSV')
 
+# Network-critical services (Wi-Fi, DHCP, DNS...) are tracked too, so a snapshot can put them back.
+$NetworkGuardFile = Join-Path $PSScriptRoot 'Network Guard.ps1'
+if (Test-Path -LiteralPath $NetworkGuardFile) {
+    . $NetworkGuardFile
+    $TrackedServices += @($NetworkCriticalServices.Keys)
+}
+
 # ------------------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------------------
@@ -107,6 +114,22 @@ function Step([string]$Description, [scriptblock]$Action) {
     if ($DryRun) { Say "  would: $Description" 'Yellow'; return }
     try { & $Action; Say "  done:  $Description" 'Green' }
     catch { Say "  FAILED: $Description ($($_.Exception.Message))" 'Red' }
+}
+
+# Sets a service start type. sc.exe is tried first. Some services (WinHttpAutoProxySvc) refuse
+# configuration changes even from administrators by design; then the Start value is written in the
+# service's own registry key, which Windows applies at the next restart.
+$script:RestartForServices = $false
+function Set-ServiceStart([string]$Name, [string]$Start) {
+    sc.exe config "$Name" start= $Start | Out-Null
+    if ($LASTEXITCODE -eq 0) { return }
+    $value = switch ($Start) { 'boot' { 0 } 'system' { 1 } 'auto' { 2 } 'delayed-auto' { 2 } 'demand' { 3 } 'disabled' { 4 } default { throw "Unknown start type $Start" } }
+    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    if (-not (Test-Path -LiteralPath $key)) { throw "sc.exe config failed ($LASTEXITCODE) and the service key is missing" }
+    Set-ItemProperty -LiteralPath $key -Name Start -Value $value -Type DWord -ErrorAction Stop
+    if ($Start -eq 'delayed-auto') { Set-ItemProperty -LiteralPath $key -Name DelayedAutostart -Value 1 -Type DWord -ErrorAction SilentlyContinue }
+    $script:RestartForServices = $true
+    Say "         ($Name refused sc.exe; wrote the registry Start value instead - takes effect after a restart)" 'Yellow'
 }
 
 function Assert-Admin {
@@ -377,7 +400,8 @@ function Restore-Snapshot([string]$Path) {
         if (-not $svc) { continue }
         if ($svc.StartMode -ne $s.StartMode -or [bool]$svc.Delayed -ne [bool]$s.Delayed) {
             $start = switch ($s.StartMode) { 'Auto' { if ($s.Delayed) { 'delayed-auto' } else { 'auto' } } 'Manual' { 'demand' } 'Disabled' { 'disabled' } default { $null } }
-            if ($start) { Step "Service $($s.Name) start type -> $($s.StartMode)" { sc.exe config "$($s.Name)" start= $start | Out-Null } }
+            $sn = $s.Name
+            if ($start) { Step "Service $sn start type -> $($s.StartMode)" { Set-ServiceStart $sn $start } }
         }
         if ($s.Running -and -not $svc.Running) { Step "Start service $($s.Name)" { Start-Service -Name $s.Name -ErrorAction Stop } }
     }
@@ -543,8 +567,20 @@ function Set-WindowsDefaults {
     }
     $svcDefaults = @{ TermService = 'demand'; WinRM = 'demand'; MapsBroker = 'delayed-auto'; LMS = 'auto' }
     foreach ($name in $svcDefaults.Keys) {
-        if (Get-Service -Name $name -ErrorAction SilentlyContinue) { $sd = $svcDefaults[$name]; Step "Service $name start type -> Windows default" { sc.exe config $name start= $sd | Out-Null } }
+        if (Get-Service -Name $name -ErrorAction SilentlyContinue) { $sd = $svcDefaults[$name]; $sname = $name; Step "Service $name start type -> Windows default" { Set-ServiceStart $sname $sd } }
     }
+    # Network-critical services: only repair ones that are Disabled (never touch a working setup).
+    if (Get-Variable NetworkCriticalServices -ErrorAction SilentlyContinue) {
+        $words = @{ 0 = 'boot'; 1 = 'system'; 2 = 'auto'; 3 = 'demand' }
+        foreach ($name in $NetworkCriticalServices.Keys) {
+            $st = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -Name Start -ErrorAction SilentlyContinue
+            if ($st -and $st.Start -eq 4) {
+                $nn = $name; $word = $words[[int]$NetworkCriticalServices[$name].Default]
+                Step "Network service $name Disabled -> Windows default ($word)" { Set-ServiceStart $nn $word }
+            }
+        }
+    }
+    if ($script:RestartForServices) { Say '  Restart the PC once so Windows applies the service start types written above.' 'Yellow' }
     foreach ($a in @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | Where-Object { $_.TcpipNetbiosOptions -eq 2 })) {
         $ad = $a; Step "NetBIOS on '$($a.Description)' -> default" { Invoke-CimMethod -InputObject $ad -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]0 } | Out-Null }
     }

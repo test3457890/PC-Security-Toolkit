@@ -54,6 +54,7 @@ Follow these exact rules:
    - Stop & Disable Intel AMT (`LMS` on ports `623`/`16992`) and Windows Remote Assistance (`fAllowToGetHelp = 0`).
    - Disable USB AutoRun/AutoPlay (`NoDriveTypeAutoRun = 255`, `NoAutorun = 1`, `DisableAutoplay = 1`).
    - Disable LLMNR (`EnableMulticast = 0`) and WPAD (`AutoDetect = 0`, `WpadOverride = 1`), and enforce `LmCompatibilityLevel = 5` (NTLMv2) and `restrictanonymous = 1`.
+   - NEVER disable these Windows services: WinHttpAutoProxySvc, Wcmsvc, WlanSvc, Dhcp, Dnscache, NSI, RpcSs, BFE, mpssvc, nativewifip, Ndisuio. On Windows 11, Wi-Fi depends on WinHttpAutoProxySvc (WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc); disabling it removes Wi-Fi at the next restart. WPAD is turned off with the registry values above, not by disabling the service. After any hardening, restart once and confirm Wi-Fi comes back before calling it done.
    - Enable Defender Network Protection (`1`) and PUA Protection (`1`), but do NOT enable Controlled Folder Access or Block-mode ASR rules if they could block Steam/game saves in `%USERPROFILE%\Documents\My Games` (use Audit Mode `2` only!).
 8. **Browser Hardening (Edge & Chrome):**
    - Set `PasswordManagerEnabled = 0`, `BackgroundModeEnabled = 0`, and `StartupBoostEnabled = 0` (so browsers don't eat RAM in the background while gaming, and passwords stay in **Proton Pass**).

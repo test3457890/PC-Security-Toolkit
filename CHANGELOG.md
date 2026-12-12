@@ -4,6 +4,21 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-11 (unreleased)
+
+- Added Watch Mode (`WATCH MODE Windows.bat`, `Engine/Watch Mode.ps1`), a visible, read-only guard with a tray icon:
+  - Camera: reads Windows' camera service log, which is how newer Windows 11 records camera starts, plus the consent-store usage record. It names the likely app, groups repeats, and alerts for apps not on the approved list (`Config/watch-approved.json`).
+  - Microphone: reads Windows audio recording sessions, which give the exact program in real time. High for unsigned programs; signed Windows components are log-only.
+  - Connections: reports which program talks to which network owner and country (offline). High alerts for incoming connections from the internet, remote-control software, unsigned programs, and programs in Temp or Downloads. It also reports programs that open ports to the network.
+  - Changes: startup items, services, scheduled tasks, accounts, Defender, firewall, hosts file, proxy, Remote Desktop, network-critical services, USB drives.
+  - Alerts are rate-limited (once an hour), and each one says what it means and what to do.
+  - Logs go to `Reports/Watch Mode/` as JSONL, plus a compact daily digest for AI assistants.
+  - Other modes: `-Once` for a one-time "who is my PC talking to" view, `-Json`, and `-Install` for a Startup-folder shortcut (no admin needed).
+- Added `Engine/Watch Library.ps1`, pure, testable functions for consent parsing, verdicts, GeoIP range lookup, snapshot diffing and rate limiting.
+- Added `Tools/Get GeoIP Data.ps1`, which downloads DB-IP Lite country and ASN data (CC BY 4.0) into git-ignored `Tools/GeoIP/`. Lookups are offline after that.
+- Added `Tests/Watch Mode Tests.ps1` (55 checks, fake data, no OS changes) and ran it in CI.
+- Docs: added `Docs/Watch Mode.md`, including "a country is not proof" guidance.
+
 ## 2026-12-09 (unreleased)
 
 - Added Network Rescue (`NETWORK RESCUE Windows.bat`, `Engine/Network Rescue.ps1`):

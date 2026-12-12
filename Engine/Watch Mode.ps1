@@ -22,6 +22,7 @@ param(
     [switch]$Json,
     [switch]$Install,
     [switch]$Uninstall,
+    [ValidateSet('', 'Home', 'School', 'Work', 'Public')][string]$Label = '',
     [int]$IntervalSeconds = 5
 )
 
@@ -33,6 +34,7 @@ if ($PSVersionTable.PSEdition -ne 'Core') {
 $EngineDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $RootDir   = Split-Path -Parent $EngineDir
 . (Join-Path $EngineDir 'Watch Library.ps1')
+. (Join-Path $EngineDir 'Spy Check Library.ps1')
 
 $LogDir      = Join-Path $RootDir "Reports\Watch Mode\$env:COMPUTERNAME"
 $ConfigDir   = Join-Path $RootDir 'Config'
@@ -53,6 +55,13 @@ if ($Install) {
     $lnk.Save()
     Write-Host "Watch Mode will start when you sign in. Shortcut: $ShortcutPath" -ForegroundColor Green
     Write-Host 'Remove it any time with WATCH MODE Windows.bat > Stop starting at sign-in.'
+    return
+}
+if ($Label) {
+    $id = Get-CurrentNetworkIdentity
+    if (-not $id -or -not $id.Key) { Write-Host 'This network cannot be identified (no router found), so it stays Public.' -ForegroundColor Yellow; return }
+    Set-NetworkLabel $id.Key $Label
+    Write-Host "'$($id.ProfileName)' is now labelled $Label." -ForegroundColor Green
     return
 }
 if ($Uninstall) {
@@ -76,7 +85,11 @@ $script:AlertState = @{}
 $script:FlagSeen = @{}
 $script:ErrorState = @{}
 $script:CamSince = $null; $script:CamLastOpen = $null; $script:CamGroup = $null; $script:MicUsers = $null
-$script:Summary = @{ Started = (Get-Date).ToString('s'); Camera = @(); Talkers = @{}; Flags = @(); Changes = @() }
+$script:Summary = @{ Started = (Get-Date).ToString('s'); Camera = @(); Talkers = @{}; Flags = @(); Changes = @(); Spy = @() }
+$script:SpyBaseline = $null
+$script:SpyTick = 0
+$script:SpySeen = @{}
+$script:SpyLast = $null
 $script:LastAlertAction = $null
 $script:Paused = $false
 $script:FirstPass = $true
@@ -232,6 +245,28 @@ function Watch-Changes {
     $script:Persist = $now
 }
 
+# "Is someone watching my traffic?" about once a minute; saved Wi-Fi networks every ~10 minutes.
+function Watch-SpyCheck {
+    $script:SpyTick++
+    if (-not $script:FirstPass -and ($script:SpyTick % 12) -ne 1) { return }
+    if (-not $script:SpyBaseline) { $script:SpyBaseline = Import-SpyBaseline }
+    $r = Invoke-SpyCheck $script:SpyBaseline -SkipProfiles:(($script:SpyTick % 120) -ne 1)
+    $script:SpyLast = $r
+    if ($r.WifiStatus -eq 'NeedsLocation' -and -not $script:SpySeen.ContainsKey('needs-location')) {
+        $script:SpySeen['needs-location'] = $true
+        Write-WatchEvent 'Spy' 'Info' 'Fake Wi-Fi (evil twin) check is off: Windows needs location permission' 'Windows only shows nearby Wi-Fi networks to apps allowed to use location.' 'Settings > Privacy & security > Location > turn on "Let desktop apps access your location". Nothing is sent anywhere.' $null 'spy|needs-location' 'ms-settings:privacy-location'
+    }
+    foreach ($f in $r.Findings) {
+        $sig = "$($f.Kind)|$(($f.Data | ConvertTo-Json -Compress -Depth 3))"
+        $strongAgain = ($f.Severity -eq 'High') -and $script:SpySeen.ContainsKey($sig) -and ((Get-Date) - $script:SpySeen[$sig]).TotalMinutes -ge 60
+        if ($script:SpySeen.ContainsKey($sig) -and -not $strongAgain) { continue }
+        $script:SpySeen[$sig] = Get-Date
+        $script:Summary.Spy += "$((Get-Date).ToString('HH:mm')) [$($f.Severity)] $($f.Title)"
+        $action = if ($f.Kind -eq 'RiskySavedOpen') { 'ms-settings:network-wifisettings' } else { $null }
+        Write-WatchEvent 'Spy' $f.Severity $f.Title $f.Why $f.Fix ([ordered]@{ Kind = $f.Kind; Network = $r.Network; Label = $r.Label; Data = $f.Data }) "spy|$sig" $action
+    }
+}
+
 function Write-WatchError([string]$Part, $Err) {
     $msg = "$($Part): $($Err.Exception.Message)"
     if (Test-AlertAllowed $script:ErrorState $msg (Get-Date) 60) { Write-WatchEvent 'Error' 'Info' $msg '' '' $null }
@@ -242,6 +277,7 @@ function Invoke-WatchPass {
     try { Watch-CameraMic } catch { Write-WatchError 'Camera watcher' $_ }
     try { Watch-Connections } catch { Write-WatchError 'Connection watcher' $_ }
     try { Watch-Changes } catch { Write-WatchError 'Change watcher' $_ }
+    try { Watch-SpyCheck } catch { Write-WatchError 'Spy check' $_ }
     $script:FirstPass = $false
 }
 
@@ -258,7 +294,12 @@ function Get-WatchDigest {
         GeoData = [bool]$script:Geo
         Flags = @($script:Summary.Flags | Select-Object -Last 30); CameraMic = @($script:Summary.Camera | Select-Object -Last 30)
         Changes = @($script:Summary.Changes | Select-Object -Last 30); Programs = @($talk | Sort-Object { $_.Program })
-        Note = 'Countries are context, not proof. Red flags: incoming internet connections, remote-control software, unsigned programs, unexpected camera/microphone use.'
+        SpyCheck = [ordered]@{
+            Network = $(if ($script:SpyLast) { $script:SpyLast.Network } else { $null }); Label = $(if ($script:SpyLast) { $script:SpyLast.Label } else { $null })
+            LearningWeek = $(if ($script:SpyLast) { $script:SpyLast.Learning } else { $null }); WifiScan = $(if ($script:SpyLast) { $script:SpyLast.WifiStatus } else { $null })
+            Findings = @($script:Summary.Spy | Select-Object -Last 30)
+        }
+        Note = 'Countries are context, not proof. Red flags: incoming internet connections, remote-control software, unsigned programs, unexpected camera/microphone use, someone in the middle of your network (evil twin, ARP spoofing, unknown root certificates).'
     }
 }
 
@@ -277,6 +318,9 @@ if ($Once) {
     $d = Get-WatchDigest; $d.CameraMic = $cams
     $listen = @(Get-ConnectionSnapshot | Where-Object { $_.State -eq 'Listen' -and $_.LocalAddress -notmatch '^(127\.|::1$)' } | Group-Object Process | ForEach-Object { "$($_.Name): " + ((@($_.Group | ForEach-Object LocalPort | Sort-Object -Unique)) -join ',') })
     $d.OpenPorts = $listen
+    $spy = Invoke-SpyCheck (Import-SpyBaseline)
+    $d.SpyCheck = [ordered]@{ Network = $spy.Network; Label = $spy.Label; LearningWeek = $spy.Learning; WifiScan = $spy.WifiStatus
+                              Findings = @($spy.Findings | ForEach-Object { "[$($_.Severity)] $($_.Title)" }) }
     if ($Json) { $d | ConvertTo-Json -Depth 5; return }
     Write-Host "== Who is this PC talking to right now? ($env:COMPUTERNAME) ==" -ForegroundColor Cyan
     if (-not $script:Geo) { Write-Host '  (No offline country data yet: run Tools\Get GeoIP Data.ps1 to add country and network owner.)' -ForegroundColor DarkGray }
@@ -284,6 +328,15 @@ if ($Once) {
     Write-Host ''; Write-Host '  Ports open to the network:' -ForegroundColor Cyan; $listen | ForEach-Object { Write-Host "    $_" }
     Write-Host ''; Write-Host '  Camera / microphone in use now:' -ForegroundColor Cyan; if ($cams) { $cams | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow } } else { Write-Host '    none' -ForegroundColor Green }
     Write-Host ''; Write-Host '  Red flags:' -ForegroundColor Cyan; if ($d.Flags) { $d.Flags | ForEach-Object { Write-Host "    $_" -ForegroundColor Red } } else { Write-Host '    none' -ForegroundColor Green }
+    Write-Host ''; Write-Host "  Is someone watching my traffic? (network: $($spy.Network), labelled $($spy.Label)$(if ($spy.Learning) { ', learning week' }))" -ForegroundColor Cyan
+    if ($spy.WifiStatus -eq 'NeedsLocation') { Write-Host '    Fake Wi-Fi check is off: turn on Settings > Privacy & security > Location > "Let desktop apps access your location".' -ForegroundColor DarkGray }
+    if ($spy.Findings) {
+        foreach ($f in $spy.Findings) {
+            $c = switch ($f.Severity) { 'High' { 'Red' } 'Medium' { 'Yellow' } default { 'Gray' } }
+            Write-Host "    [$($f.Severity)] $($f.Title)" -ForegroundColor $c
+            if ($f.Severity -ne 'Info' -or $f.Kind -eq 'RiskySavedOpen') { Write-Host "        $($f.Fix)" -ForegroundColor DarkGray }
+        }
+    } else { Write-Host '    nothing found' -ForegroundColor Green }
     return
 }
 
@@ -314,6 +367,20 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $miSummary = $menu.Items.Add("Today's summary")
 $miLog = $menu.Items.Add('Open log folder')
 $miCam = $menu.Items.Add('Camera privacy settings')
+$miLabel = New-Object System.Windows.Forms.ToolStripMenuItem 'This network is...'
+foreach ($l in 'Home', 'School', 'Work', 'Public') {
+    $it = $miLabel.DropDownItems.Add($l)
+    $it.Tag = $l
+    $it.add_Click({
+        param($s, $e)
+        $id = Get-CurrentNetworkIdentity
+        if (-not $id -or -not $id.Key) { [void][System.Windows.Forms.MessageBox]::Show('This network cannot be identified (no router found), so it stays Public.', 'Watch Mode'); return }
+        Set-NetworkLabel $id.Key $s.Tag
+        $script:Notify.ShowBalloonTip(5000, 'Network labelled', "'$($id.ProfileName)' is now $($s.Tag).", [System.Windows.Forms.ToolTipIcon]::Info)
+    })
+}
+[void]$menu.Items.Add($miLabel)
+$miTest = $menu.Items.Add('Test the alarm')
 $miPause = $menu.Items.Add('Pause')
 [void]$menu.Items.Add('-')
 $miStop = $menu.Items.Add('Stop Watch Mode')
@@ -323,12 +390,15 @@ $miSummary.add_Click({
     Save-Digest
     $d = Get-WatchDigest
     $prog = @($d.Programs | Select-Object -First 15 | ForEach-Object { "$($_.Program): $($_.Talks -join ', ')" })
-    $txt = "Red flags:`n  " + $(if ($d.Flags) { $d.Flags -join "`n  " } else { 'none' }) + "`n`nCamera / microphone:`n  " + $(if ($d.CameraMic) { $d.CameraMic -join "`n  " } else { 'not used' }) +
+    $txt = "Red flags:`n  " + $(if ($d.Flags) { $d.Flags -join "`n  " } else { 'none' }) +
+           "`n`nIs someone watching my traffic? ($($d.SpyCheck.Network), $($d.SpyCheck.Label)$(if ($d.SpyCheck.LearningWeek) { ', learning week' }))`n  " + $(if ($d.SpyCheck.Findings) { ($d.SpyCheck.Findings | Select-Object -Last 10) -join "`n  " } else { 'nothing found' }) +
+           "`n`nCamera / microphone:`n  " + $(if ($d.CameraMic) { $d.CameraMic -join "`n  " } else { 'not used' }) +
            "`n`nChanges:`n  " + $(if ($d.Changes) { ($d.Changes | Select-Object -Last 10) -join "`n  " } else { 'none' }) + "`n`nPrograms online (network owner, country):`n  " + ($prog -join "`n  ") +
            $(if (-not $d.GeoData) { "`n`n(Run Tools\Get GeoIP Data.ps1 to see countries and network owners.)" } else { '' })
     [void][System.Windows.Forms.MessageBox]::Show($txt, "Watch Mode - since $($d.Since)", 'OK', 'Information')
 })
 $miLog.add_Click({ Start-Process explorer.exe $LogDir })
+$miTest.add_Click({ $script:LastAlertAction = $null; $script:Notify.ShowBalloonTip(10000, 'Watch Mode: TEST alarm (not real)', 'This is what a High alert looks like. Nothing is wrong.', [System.Windows.Forms.ToolTipIcon]::Warning) })
 $miCam.add_Click({ Start-Process 'ms-settings:privacy-webcam' })
 $miPause.add_Click({
     $script:Paused = -not $script:Paused

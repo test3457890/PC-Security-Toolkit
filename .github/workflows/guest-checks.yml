@@ -59,6 +59,12 @@ jobs:
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'
+      - name: Network label tests (fake data, temp file only)
+        shell: powershell
+        run: '& "./Tests/Network Label Tests.ps1"'
+      - name: Spy check tests (fake data, temp file only)
+        shell: powershell
+        run: '& "./Tests/Spy Check Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

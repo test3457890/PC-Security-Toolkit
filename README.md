@@ -103,10 +103,11 @@ school or work computer.
 - the **camera or microphone** is turned on by an app you did not approve, or by an unsigned program
 - a computer on the internet connects **in** to your PC, remote-control software is connected, or an unsigned program (or one in Temp/Downloads) talks to the internet
 - Defender or the firewall is turned off, a new admin account or startup program appears, Remote Desktop is turned on, or a Wi-Fi/network service is disabled
+- someone may be **watching your traffic**: a fake copy of your Wi-Fi (evil twin / WiFi Pineapple), another device pretending to be your router (ARP spoofing), a new or dangerous root certificate, or DNS changes ([Spy Check](Docs/Spy%20Check.md))
 
 Every program's connections are shown with the **country and network owner**, looked up offline from free DB-IP Lite data, never online. Country is shown as context, not as proof. Watch Mode never blocks, deletes or uploads anything.
 
-[Read Watch Mode](Docs/Watch%20Mode.md). Option 2, "Who is my PC talking to right now?", is a one-time look.
+[Read Watch Mode](Docs/Watch%20Mode.md). Option 2 is a one-time look at who your PC talks to and whether anyone is watching your traffic. Option 7 labels the current network as Home, School, Work or Public.
 
 ## Browser privacy and security tools (unreleased prototype)
 

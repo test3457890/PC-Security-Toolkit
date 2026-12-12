@@ -16,7 +16,7 @@ This record summarizes verified repository development milestones, not necessari
   - Other modes: `-Once` for a one-time "who is my PC talking to" view, `-Json`, and `-Install` for a Startup-folder shortcut (no admin needed).
 - Added `Engine/Watch Library.ps1`, pure, testable functions for consent parsing, verdicts, GeoIP range lookup, snapshot diffing and rate limiting.
 - Added `Tools/Get GeoIP Data.ps1`, which downloads DB-IP Lite country and ASN data (CC BY 4.0) into git-ignored `Tools/GeoIP/`. Lookups are offline after that.
-- Added `Tests/Watch Mode Tests.ps1` (55 checks, fake data, no OS changes) and ran it in CI.
+- Added `Tests/Watch Mode Tests.ps1` (54 checks, fake data, no OS changes) and ran it in CI.
 - Docs: added `Docs/Watch Mode.md`, including "a country is not proof" guidance.
 
 ## 2026-12-09 (unreleased)

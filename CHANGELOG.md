@@ -58,7 +58,7 @@ Builds on the merged integration (#16); nothing was reverted. Test evidence and 
   - Task Scheduler must return 0x0 and write a report.
   - Tamper tests: run level, extra action, modified toolkit file, broad folder permissions, foreign task.
   - Scheduled Defender QuickScan run through Task Scheduler.
-  - Vendor lock, look-alike signer, tampered and unsigned tests, plus a real Malwarebytes download (verified, never run).
+  - Vendor lock, look-alike signer, tampered and unsigned tests. Real HitmanPro (Sophos Ltd) and Malwarebytes (Malwarebytes Inc) downloads had their signatures verified; they were never run.
   - Real Firefox with first-party isolation, and Firefox's native site-access prompt (decline, then accept).
   - Google Chrome, Microsoft Edge and Brave.
   - Disposal alias and cloud-root tests, the disposal lab, Watch Mode camera/microphone detection, Owner settings shortcuts, and mode-isolation tests.

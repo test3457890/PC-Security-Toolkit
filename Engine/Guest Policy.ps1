@@ -22,6 +22,19 @@ function Get-ObservedFirewall($Profiles) {
     return (@($Profiles | Where-Object { "$($_.Enabled)" -eq 'False' }).Count -eq 0)
 }
 
+# Pure check of an Authenticode result for a known security vendor. The caller reads the
+# signature; this only decides whether the signer organisation is the expected one.
+function Test-VendorSigner {
+    param([string]$Vendor, [string]$Status, [string]$Subject)
+    $orgs = @{
+        'Malwarebytes' = '(?:^|,\s*)O=Malwarebytes(?: Inc\.?| Corporation)?(?:,|$)'
+        'HitmanPro' = '(?:^|,\s*)O=(?:Sophos Ltd|SurfRight B\.V\.)(?:,|$)'
+        'Microsoft' = '(?:^|,\s*)O=Microsoft Corporation(?:,|$)'
+    }
+    if (-not $orgs.ContainsKey($Vendor) -or $Status -ne 'Valid' -or -not $Subject) { return $false }
+    return ($Subject -match $orgs[$Vendor])
+}
+
 function Get-GuestRequestDecision {
     param([string]$Path, [string]$Method, [bool]$Consented)
     $routes = @{

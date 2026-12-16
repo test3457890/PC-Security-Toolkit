@@ -4,6 +4,71 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
+
+- Merged Network Rescue (#10), Watch Mode (#11) and Browser Privacy / Guest inventory / Owner Security Review (#12). Conflicts were only in the CI workflow, README and changelog; both sides were kept.
+- Security: Owner Mode now starts HitmanPro only when its Authenticode signature is valid and the signer is Sophos Ltd or SurfRight B.V. Before this, any file with the expected name in `Tools\` was launched. Signer matching for Malwarebytes and HitmanPro is a shared, tested pure function (`Test-VendorSigner`).
+- Owner Security Review:
+  - The Defender cache scan reports `no_detections_reported`, `detections_reported`, `failed` or `timed_out`. Unknown exit codes are never reported as clean.
+  - The secure-disposal preflight refuses protected files (toolkit, profile files, `.git`, cloud-sync folders, containers and backups) and explains, per storage type, what HDD, SSD and unknown media allow. Erase remains disabled.
+  - The VM isolation review grades each Hyper-V VM for lab use and lists checkpoints. It also lists Defender's quarantine read-only, lists saved hash-only cases, and offers an optional hash-only VirusTotal lookup.
+- Browser companion 0.2.0: Firefox 128+ manifest support, a site-level "keep signed in" list, and interval validation.
+- Tests:
+  - new `Engine/Owner Review Policy.ps1` fixtures
+  - hostile synthetic disposal fixtures on Windows (hard link, alternate stream, hidden, read-only, open handle, junction, outside scope, protected names)
+  - Task Scheduler register/inspect/run/duplicate/remove tests and Defender cache scans (harmless file and the EICAR test string), only on disposable GitHub Windows runners (`PCST_DISPOSABLE_WINDOWS=1`)
+  - a read-only Windows integration probe and Firefox `web-ext lint`
+- Known limitations: see `Docs/Integration Test Report.md`. Edge, Brave and a real Firefox run, Hyper-V, Windows Sandbox, the Rescue Link two-PC cable mode and native permission prompts have not been tested on a real or disposable desktop Windows VM.
+
+## 2026-12-15 (unreleased prototype)
+- Owner Mode Browser Privacy & Tools tab: optional local browser companion, Windows privacy/security settings links, Malwarebytes launcher with vendor fallback, empty isolated Sandbox profile, and official security-tool and secure-disposal guidance.
+- Guest Mode browser presence inventory on Windows/macOS/Linux; no cookie database content or new Guest permissions. Missing registry observations remain unknown.
+- Windows Owner Security Review: selected Defender cache scan, visible opt-in limited Task Scheduler review/optional Defender QuickScan, Defender history, Hyper-V audit, persistent local hash-only cases and secure file disposal preflight (erase disabled).
+- Companion: limited tracker matching, exact-cookie allowlist, explicit selective deletion, optional periodic review. No automatic deletion or whole-PC antivirus. See [scope, limitations and next steps](Docs/Browser%20Privacy%20and%20Security%20Expansion.md). Windows and installed-browser validation pending.
+
+## 2026-12-11 (unreleased)
+
+- Added Watch Mode (`WATCH MODE Windows.bat`, `Engine/Watch Mode.ps1`), a visible, read-only guard with a tray icon:
+  - Camera: reads Windows' camera service log, which is how newer Windows 11 records camera starts, plus the consent-store usage record. It names the likely app, groups repeats, and alerts for apps not on the approved list (`Config/watch-approved.json`).
+  - Microphone: reads Windows audio recording sessions, which give the exact program in real time. High for unsigned programs; signed Windows components are log-only.
+  - Connections: reports which program talks to which network owner and country (offline). High alerts for incoming connections from the internet, remote-control software, unsigned programs, and programs in Temp or Downloads. It also reports programs that open ports to the network.
+  - Changes: startup items, services, scheduled tasks, accounts, Defender, firewall, hosts file, proxy, Remote Desktop, network-critical services, USB drives.
+  - Alerts are rate-limited (once an hour), and each one says what it means and what to do.
+  - Logs go to `Reports/Watch Mode/` as JSONL, plus a compact daily digest for AI assistants.
+  - Other modes: `-Once` for a one-time "who is my PC talking to" view, `-Json`, and `-Install` for a Startup-folder shortcut (no admin needed).
+- Added `Engine/Watch Library.ps1`, pure, testable functions for consent parsing, verdicts, GeoIP range lookup, snapshot diffing and rate limiting.
+- Added `Tools/Get GeoIP Data.ps1`, which downloads DB-IP Lite country and ASN data (CC BY 4.0) into git-ignored `Tools/GeoIP/`. Lookups are offline after that.
+- Added `Tests/Watch Mode Tests.ps1` (54 checks, fake data, no OS changes) and ran it in CI.
+- Docs: added `Docs/Watch Mode.md`, including "a country is not proof" guidance.
+
+## 2026-12-09 (unreleased)
+
+- Added Network Rescue (`NETWORK RESCUE Windows.bat`, `Engine/Network Rescue.ps1`):
+  - offline Diagnose, Check and Fix for a PC that lost Wi-Fi or internet
+  - Diagnose walks the real service dependency chain (WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc ...), flags disabled network-critical services, adapter, radio, proxy and firewall problems, and Service Control Manager errors since boot
+  - Fix restores only Disabled services, after timestamped registry backups. It falls back to the registry Start value when a service refuses `sc config` by design, and reports when a restart is needed. It never restarts the PC.
+- Added `Engine/Network Guard.ps1`: the shared list of network-critical services, script scanning, the dependency walk, the subnet picker and tweak-tool trace detection.
+- Verified Run now refuses scripts that would disable a network-critical service (Set-Service, sc.exe, or a registry Start value of 4). It fails closed if the guard file is missing.
+- Recovery Mode:
+  - snapshots now include network-critical services
+  - restoring a start type falls back to the registry when `sc.exe config` is denied (previously it reported success without checking)
+  - Defaults repairs Disabled network-critical services
+- Added Tweak Tool Audit (`Engine/Tweak Tool Audit.ps1`):
+  - detects traces of Win11Debloat, WinUtil and O&O ShutUp10, plus start-type changes from event 7040
+  - `-Mode Launch` takes a snapshot and a restore point, then opens the official page only (nothing is bundled or downloaded)
+- Added Rescue Link (`Engine/Rescue Link.ps1`), a two-PC repair over a direct Ethernet cable:
+  - WinRM bound to the cable address, with the firewall scoped to the helper's IP and TrustedHosts limited to one IP
+  - state recorded before every change, auto-close after 4 hours, and verified undo on both PCs
+  - helper menu: Diagnose, Check, Fix, Collect, send file, install driver, run command
+  - JSON actions for AI assistants (read-only unattended; changes need a typed confirmation)
+  - USB-only Collect mode
+- Docs:
+  - `Docs/Network Rescue and Rescue Link.md` (incident, lessons learned, 20 scenarios)
+  - `Docs/AI Rescue Guide.md`
+  - both Master Prompts now say never to disable WinHttpAutoProxySvc and other network-critical services (WPAD is turned off with WpadOverride/AutoDetect only)
+- Added `Tests/Network Rescue Tests.ps1`: guard detection, the dependency walk and the subnet picker, using fake data and no system changes.
+- Known limitation: the Rescue Link cable mode has not yet been tested end to end on two PCs.
+
 ## 2026-12-04 (unreleased)
 
 - Added Owner Mode for Windows: `START HERE Owner Mode Windows.bat` starts the full v3.1 toolkit (`-Mode Owner`) after the user confirms the PC is theirs. Guest Mode remains the default and the curated preview stays Guest-only.

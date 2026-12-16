@@ -67,6 +67,42 @@ Owner Mode is the restored v3.1 toolkit, not the planned Secure Session USB belo
 the rollback limits in "What changed from v3.1" still apply. Never use it on a borrowed,
 school or work computer.
 
+## Network Rescue (Windows, no internet needed)
+
+`NETWORK RESCUE Windows.bat` is for a PC that lost Wi-Fi or internet access:
+
+- **Diagnose** (read-only) walks the real Windows service dependency chain and names the service that broke it. For example: `WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc` is Disabled, giving error 1068.
+- **Fix** (type `FIX`) puts Disabled network-critical services back to their Windows defaults, after timestamped backups.
+- **Tweak audit** finds traces of Win11Debloat, WinUtil and O&O ShutUp10. It does not bundle them. `-Mode Launch` takes a snapshot and restore point, then opens the official page.
+- **Rescue Link** lets a second PC fix the broken one over one Ethernet cable:
+  - scoped to the cable and the helper's single address
+  - recorded before any change
+  - closes itself automatically
+  - prints PASS or FAIL for each undo step
+- **Collect** saves reports to the USB stick for a helper or an AI assistant ([AI Rescue Guide](Docs/AI%20Rescue%20Guide.md)).
+- **Verified Run** now refuses any script that would disable a service networking depends on.
+
+[Read Network Rescue and Rescue Link](Docs/Network%20Rescue%20and%20Rescue%20Link.md). It covers the incident, the lessons learned and 20 scenarios where a second PC is the way out. Rescue Link has been checked for syntax and its read-only parts have been run. The cable link itself still needs testing on two real PCs.
+
+## Watch Mode (Windows, your own PC)
+
+`WATCH MODE Windows.bat` starts a visible, read-only guard with a shield icon near the clock. It alerts when:
+- the **camera or microphone** is turned on by an app you did not approve, or by an unsigned program
+- a computer on the internet connects **in** to your PC, remote-control software is connected, or an unsigned program (or one in Temp/Downloads) talks to the internet
+- Defender or the firewall is turned off, a new admin account or startup program appears, Remote Desktop is turned on, or a Wi-Fi/network service is disabled
+
+Every program's connections are shown with the **country and network owner**, looked up offline from free DB-IP Lite data, never online. Country is shown as context, not as proof. Watch Mode never blocks, deletes or uploads anything.
+
+[Read Watch Mode](Docs/Watch%20Mode.md). Option 2, "Who is my PC talking to right now?", is a one-time look.
+
+## Browser privacy and security tools (unreleased prototype)
+
+The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab. The optional
+Chromium companion reviews cookie metadata, offers individual tracker removal and
+an exact-cookie allowlist, and supports opt-in periodic count-only review. It is
+not a malware scanner. Windows settings, Malwarebytes and an empty isolated Sandbox
+are optional launch targets. The Windows Owner Security Review console adds a selected-cache Defender scan, optional limited periodic review or Defender QuickScan, detection history and Hyper-V audit, hash-only persistent case records, and read-only secure-disposal preflight. Actual file erasure, custom quarantine and VM provisioning remain gated. The companion also loads in Firefox 128+ and can keep chosen sites signed in. Defender, firewall and Task Scheduler behaviour was verified on a disposable Windows runner; branded browsers, Hyper-V VMs and Windows Sandbox still need a desktop Windows VM. See [the expansion scope](Docs/Browser%20Privacy%20and%20Security%20Expansion.md) and the [integration test report](Docs/Integration%20Test%20Report.md).
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |
@@ -131,7 +167,7 @@ extracted ZIP, with spaces/non-English paths, without invoking host security sca
 ## Privacy and dependencies
 
 Scans read system settings, identifiers, processes, ports, startup entries, extension
-metadata and file names/sizes. They do not request document contents or BitLocker
+metadata, conventional browser profile/cache/cookie-store presence counts, and file names/sizes. No browser database or cache contents are read in Guest Mode. They do not request document contents or BitLocker
 recovery keys. Results stay in the running page unless explicitly exported. OS and
 browser caches/logs are outside that promise. Do not clear logs to conceal activity.
 This preview does not invoke optional Ollama/mobile/proprietary utilities through

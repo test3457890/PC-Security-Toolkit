@@ -51,3 +51,19 @@ $dispatch = $source.IndexOf('switch ($path)')
 if ($gate -lt 0 -or $gate -gt $dispatch) { throw 'Guest policy must run before dispatch.' }
 if ($source -notmatch 'if \(-not \$decision.Allowed\).*continue') { throw 'Denied requests must exit before dispatch.' }
 Write-Output 'PASS: PowerShell parsing, all legacy route denials, consent and method policy. No OS actions executed.'
+
+# Synthetic current-user browser metadata. No real browser files read.
+. (Join-Path $root 'Engine/Browser Inventory.ps1')
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ("PCST-fixture-" + [guid]::NewGuid().ToString('N'))
+try {
+    $profile = Join-Path $fixture 'Google\Chrome\User Data\Default'
+    New-Item -ItemType Directory -Path (Join-Path $profile 'Network'),(Join-Path $profile 'Cache'),(Join-Path $profile 'Extensions') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $profile 'Network\Cookies'),'PRIVATE-FIXTURE')
+    $rows = @(Get-ToolkitBrowserInventory -LocalRoot $fixture -RoamingRoot $fixture)
+    $browser = @($rows | Where-Object { $_.browser -eq 'Chrome' })[0]
+    if ($browser.profiles -ne 1 -or $browser.cookieStores -ne 1 -or $browser.cacheFolders -ne 1) { throw 'Browser fixture counts mismatch.' }
+    if (($rows | ConvertTo-Json -Depth 5) -match 'PRIVATE-FIXTURE|targets') { throw 'Guest browser metadata leaked fixture content or targets.' }
+    $ownerRows = @(Get-ToolkitBrowserInventory -LocalRoot $fixture -RoamingRoot $fixture -IncludeScanTargets)
+    if (@(($ownerRows | Where-Object { $_.browser -eq 'Chrome' }).targets).Count -ne 1) { throw 'Owner cache target missing.' }
+} finally { if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force } }
+Write-Output 'PASS: guest browser inventory fixtures.'

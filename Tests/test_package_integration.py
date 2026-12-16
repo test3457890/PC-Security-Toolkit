@@ -36,6 +36,12 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(archive.testzip())
                 names = archive.namelist()
                 self.assertFalse(any(name.endswith((".exe", ".dll")) or "/Profiles/" in name or "RECOVERY MODE" in name for name in names))
+                owner_only = ("Owner Security Review", "Owner Disposal Policy", "Owner Review Policy", "/Browser Privacy/",
+                              "START HERE Security Review", "Watch Mode", "Watch Library", "Network Rescue", "Network Guard",
+                              "Rescue Link", "Tweak Tool Audit", "Recovery.ps1", "Verified Run", "Live Toolkit",
+                              "Isolated Workspace", "Integration Probe", "test_windows_disposable")
+                self.assertFalse([name for name in names if any(marker in name for marker in owner_only)])
+                self.assertIn("PC Security Toolkit/Engine/Browser Inventory.ps1", names)
                 self.assertTrue(all(name.startswith("PC Security Toolkit/") and ".." not in Path(name).parts for name in names))
                 manifest = json.loads(archive.read("PC Security Toolkit/PACKAGE CONTENTS.json"))
                 self.assertEqual(len(manifest["files"]) + 1, len(names))

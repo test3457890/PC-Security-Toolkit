@@ -12,13 +12,13 @@ PACKAGE_ROOT = "PC Security Toolkit"
 PACKAGE_FILES = (
     "README.md", "READ ME FIRST.txt", "SECURITY.md", "CONTRIBUTING.md",
     "START HERE Windows.bat", "START HERE Mac.command", "START HERE Linux.sh",
-    "Engine/Toolkit Server.ps1", "Engine/Guest Policy.ps1",
+    "Engine/Toolkit Server.ps1", "Engine/Guest Policy.ps1", "Engine/Browser Inventory.ps1",
     "Engine/Mac and Linux Server.py", "Engine/Guest Dashboard.html",
     "Docs/Safety Review.md", "Docs/Implementation Plan.md", "Docs/Safety Test Plan.md",
     "Docs/Preview Validation.md", "Docs/Three USB Modes.md", "Docs/Download and Run.md",
     "Docs/Bundled Binary Inventory.json",
     "Build Preview.py", "Tests/test_guest_boundary.py", "Tests/test_package_integration.py",
-    "Tests/test_scan_observations.py", "Docs/Windows Testing Checklist.md",
+    "Tests/test_scan_observations.py", "Tests/test_guest_browser_inventory.py", "Docs/Windows Testing Checklist.md",
     "Tests/Guest Policy Tests.ps1",
 )
 

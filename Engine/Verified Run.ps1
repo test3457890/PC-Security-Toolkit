@@ -25,6 +25,26 @@ if ($actual -ne $Sha256.ToLowerInvariant()) {
 }
 $text = [Text.Encoding]::UTF8.GetString($bytes)
 
+# Network guard: refuse scripts that would disable a service Wi-Fi or networking needs.
+# (Real incident: disabling WinHttpAutoProxySvc took Wi-Fi down at the next restart.)
+# Fails closed: if the guard file is missing, nothing runs.
+$guardFile = Join-Path $PSScriptRoot 'Network Guard.ps1'
+if (-not (Test-Path -LiteralPath $guardFile)) {
+    Write-Host '  STOPPED: Engine\Network Guard.ps1 is missing, so the script cannot be safety-checked. Nothing was run.' -ForegroundColor Red
+    Read-Host '  Press Enter to close' | Out-Null; exit 1
+}
+. $guardFile
+$blocked = @(Find-ProtectedServiceDisable -Text $text)
+if ($blocked.Count) {
+    Write-Host ''
+    Write-Host '  STOPPED: this script would DISABLE Windows services that networking depends on.' -ForegroundColor Red
+    foreach ($b in $blocked) { Write-Host "    line $($b.LineNumber): $($b.Service) - $($b.Why)" -ForegroundColor Red; Write-Host "      $($b.Line)" -ForegroundColor DarkGray }
+    Write-Host '  Disabling these can remove Wi-Fi or all networking after the next restart.' -ForegroundColor Red
+    Write-Host '  To turn off WPAD safely, set WpadOverride instead of disabling WinHttpAutoProxySvc.' -ForegroundColor Yellow
+    Write-Host '  Nothing was run.' -ForegroundColor Red
+    Read-Host '  Press Enter to close' | Out-Null; exit 1
+}
+
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "  $Label - this is exactly what will run as administrator:" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan

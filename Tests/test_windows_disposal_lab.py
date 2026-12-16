@@ -146,6 +146,59 @@ class DisposalLabTests(unittest.TestCase):
         self.assertTrue((ENGINE / "Guest Policy.ps1").exists())
 
 
+    def test_file_identity_is_bound_to_the_fixture_the_lab_created(self):
+        folder = self.lab()
+        # Same name pattern, same exact synthetic bytes, same folder, but not created by the
+        # lab: no identity record, so it is refused.
+        source = self.fixture(folder)
+        unregistered = folder / "pcst-synthetic-0000aaaa1111.bin"
+        unregistered.write_bytes(source.read_bytes())
+        self.assertIn("not_a_registered_fixture", self.refusals(unregistered))
+        # A registered fixture replaced by a byte-identical copy under the same name gets a new
+        # NTFS file ID, so it is refused as a different file.
+        swapped = self.fixture(folder)
+        data = swapped.read_bytes()
+        swapped.unlink()
+        swapped.write_bytes(data)
+        self.assertIn("fixture_identity_mismatch", self.refusals(swapped))
+        # Only the header is synthetic: the rest is "real" data.
+        header_only = self.fixture(folder)
+        with open(header_only, "r+b") as f:
+            f.seek(100)
+            f.write(b"real personal data after a copied header")
+        self.assertIn("not_synthetic_content", self.refusals(header_only))
+        # One byte changed at the very end.
+        tail = self.fixture(folder, 65536 * 2 + 5)
+        with open(tail, "r+b") as f:
+            f.seek(-1, os.SEEK_END)
+            f.write(b"\x00")
+        self.assertIn("not_synthetic_content", self.refusals(tail))
+        # Grown after creation: size no longer matches the record.
+        grown = self.fixture(folder)
+        with open(grown, "ab") as f:
+            f.write(b"S")
+        self.assertIn("fixture_identity_mismatch", self.refusals(grown))
+        for path in (unregistered, swapped, header_only, tail, grown):
+            before = path.read_bytes()
+            result = self.overwrite(path)
+            self.assertFalse(result["ok"], f"{path.name}: {result}")
+            self.assertIs(result["physicalRemovalVerified"], False)
+            self.assertEqual(path.read_bytes(), before, f"{path.name} must be untouched")
+        # The untouched original still qualifies, proving the checks are not simply failing.
+        self.assertEqual(self.refusals(source), [])
+
+    def test_identity_record_cannot_be_reused_after_an_overwrite(self):
+        folder = self.lab()
+        path = self.fixture(folder)
+        self.assertTrue(self.overwrite(path)["ok"])
+        # Recreate a file with the old name and bytes: the record names a file ID that no
+        # longer exists.
+        fake = path
+        fake.write_bytes(b"PCST-SYNTHETIC-FIXTURE v1|" + b"x" * 100)
+        got = self.refusals(fake)
+        self.assertTrue({"fixture_identity_mismatch", "not_synthetic_content"} <= set(got), got)
+
+
 class DisposalLabUnreachableTests(unittest.TestCase):
     def test_lab_is_not_loaded_by_any_toolkit_entry_point(self):
         for path in list(ENGINE.glob("*.ps1")) + list(ROOT.glob("*.bat")) + list(ROOT.glob("*.command")) + list(ROOT.glob("*.sh")):
@@ -154,6 +207,17 @@ class DisposalLabUnreachableTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8", errors="replace")
             self.assertNotIn("Disposal Lab", text, f"{path.name} must not load the disposal lab")
             self.assertNotIn("Invoke-SyntheticFileOverwrite", text, path.name)
+
+    def test_lab_checks_identity_through_the_handle_that_writes(self):
+        lab = (ENGINE / "Disposal Lab.ps1").read_text(encoding="utf-8")
+        body = lab[lab.index("function Invoke-SyntheticFileOverwrite"):]
+        # The write handle re-runs the identity checks before writing, and rename and delete go
+        # through the same handle, not by path.
+        self.assertLess(body.index("Test-DisposalLabHandle -Stream $stream"), body.index("$stream.Write("))
+        self.assertIn("[PcstLabFile]::Rename($stream.SafeFileHandle", body)
+        self.assertIn("[PcstLabFile]::MarkDelete($stream.SafeFileHandle", body)
+        self.assertNotIn("[IO.File]::Delete(", body)
+        self.assertNotIn("[IO.File]::Move(", body)
 
     def test_preflight_keeps_erase_disabled(self):
         policy = (ENGINE / "Owner Disposal Policy.ps1").read_text(encoding="utf-8")

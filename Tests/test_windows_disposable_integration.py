@@ -40,6 +40,35 @@ def ps_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+class ScheduledBootstrapOrderTests(unittest.TestCase):
+    """Static checks that run everywhere: verification happens before any module is loaded."""
+
+    def test_modules_load_only_after_the_task_hash_comparison(self):
+        text = (ROOT / "Engine/Owner Security Review.ps1").read_text(encoding="utf-8")
+        compare = text.index("$recorded -cne $bootstrap.hash")
+        load = text.index("foreach ($module in $script:SupportingModules) { . (Join-Path $PSScriptRoot $module) }")
+        self.assertLess(compare, load)
+        # No other dot-source of a supporting module before the comparison.
+        self.assertNotRegex(text[:compare], r"(?m)^\. \(Join-Path \$PSScriptRoot")
+        # Locks are released only after loading.
+        self.assertLess(load, text.index("foreach ($l in $script:BootstrapLocks) { $l.Dispose() }"))
+
+    def test_every_loaded_module_is_covered_by_the_integrity_hash(self):
+        text = (ROOT / "Engine/Owner Security Review.ps1").read_text(encoding="utf-8")
+        import re as _re
+        names = _re.search(r"\$script:IntegrityFileNames = @\(([^)]*)\)", text).group(1)
+        modules = _re.search(r"\$script:SupportingModules = @\(([^)]*)\)", text).group(1)
+        integrity = set(_re.findall(r"'([^']+)'", names))
+        for m in _re.findall(r"'([^']+)'", modules):
+            self.assertIn(m, integrity)
+        self.assertIn("Owner Security Review.ps1", integrity)
+
+    def test_scheduled_run_rechecks_permissions(self):
+        text = (ROOT / "Engine/Owner Security Review.ps1").read_text(encoding="utf-8")
+        body = text[text.index("function Invoke-ScheduledReview"):]
+        self.assertLess(body.index("Get-InstallAclProblems"), body.index("Get-OwnerHealth"))
+
+
 @unittest.skipUnless(DISPOSABLE, "Only on a disposable Windows runner (PCST_DISPOSABLE_WINDOWS=1)")
 class DisposableWindowsIntegrationTests(unittest.TestCase):
     def setUp(self):
@@ -189,6 +218,72 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
         with open(policy, "a", encoding="utf-8") as f:
             f.write("\r\n# changed after the schedule was registered\r\n")
         self.assert_refuses_tampered("modified script")
+
+    def test_tampered_module_code_never_runs_before_the_integrity_check(self):
+        # A supporting module gains top-level code after registration. The scheduled run must
+        # refuse before loading it, so the payload's marker file is never created.
+        self.register()
+        marker = self.root / "payload-ran.txt"
+        module = self.toolkit / "Engine/Owner Review Policy.ps1"
+        with open(module, "a", encoding="utf-8") as f:
+            f.write(f"\r\nSet-Content -LiteralPath {ps_quote(marker)} -Value 'loaded before verification'\r\n")
+        run = self.scheduled()
+        self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("no supporting module was loaded", run.stderr, run.stdout + run.stderr)
+        self.assertFalse(marker.exists(), "tampered module code ran before the integrity check")
+        self.assertEqual(self.reports(), [])
+        # Through Task Scheduler as well.
+        info = self.start_and_wait(120)
+        self.assertNotEqual(info["result"], 0, "Task Scheduler must report a failure for a tampered install")
+        self.assertFalse(marker.exists(), "tampered module code ran under Task Scheduler")
+
+    def test_integrity_files_are_locked_while_they_load(self):
+        # The same lock the bootstrap holds: read sharing only, so writes, renames and deletes
+        # of a verified file fail until loading has finished.
+        module = self.toolkit / "Engine/Guest Policy.ps1"
+        out = ps(f"""$s = [IO.File]::Open({ps_quote(module)}, 'Open', 'Read', 'Read')
+            $r = @{{}}
+            try {{ [IO.File]::AppendAllText({ps_quote(module)}, '#x'); $r.write = 'allowed' }} catch {{ $r.write = 'denied' }}
+            try {{ Rename-Item -LiteralPath {ps_quote(module)} -NewName 'moved.ps1' -ErrorAction Stop; $r.rename = 'allowed' }} catch {{ $r.rename = 'denied' }}
+            try {{ Rename-Item -LiteralPath {ps_quote(self.toolkit / "Engine")} -NewName 'Engine2' -ErrorAction Stop; $r.folder = 'allowed' }} catch {{ $r.folder = 'denied' }}
+            try {{ $null = Get-Content -LiteralPath {ps_quote(module)} -Raw -ErrorAction Stop; $r.read = 'allowed' }} catch {{ $r.read = 'denied' }}
+            $s.Dispose(); $r | ConvertTo-Json -Compress""")
+        result = json.loads(out.stdout.strip().splitlines()[-1])
+        print("Lock while loading:", result)
+        self.assertEqual(result, {"write": "denied", "rename": "denied", "folder": "denied", "read": "allowed"})
+
+    def test_permissions_widened_after_registration_are_refused_at_run_time(self):
+        self.register()
+        out = ps(f"""$acl = Get-Acl -LiteralPath {ps_quote(self.toolkit)}
+            $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+            $rule = New-Object Security.AccessControl.FileSystemAccessRule($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+            $acl.AddAccessRule($rule); Set-Acl -LiteralPath {ps_quote(self.toolkit)} -AclObject $acl -ErrorAction Stop""")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        run = self.scheduled()
+        self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("will not run", run.stdout + run.stderr)
+        self.assertIn("writable by", run.stderr)
+        self.assertEqual(self.reports(), [], "no report may be written")
+
+    def test_specific_other_account_with_write_access_is_refused(self):
+        # Not a broad group: one other local account. The allowlist must still refuse it.
+        name = "pcst" + os.urandom(3).hex()
+        created = ps(f"""$pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'Aa1!') -AsPlainText -Force
+            New-LocalUser -Name '{name}' -Password $pw -NoPasswordNeverExpires -ErrorAction Stop | Out-Null
+            (Get-LocalUser -Name '{name}').SID.Value""")
+        if created.returncode != 0 or not created.stdout.strip().startswith("S-1-5-21-"):
+            self.skipTest("cannot create a local test account on this runner: " + created.stderr[-300:])
+        self.addCleanup(lambda: ps(f"Remove-LocalUser -Name '{name}' -ErrorAction SilentlyContinue"))
+        sid = created.stdout.strip()
+        engine_file = self.toolkit / "Engine/Guest Policy.ps1"
+        out = ps(f"""$acl = Get-Acl -LiteralPath {ps_quote(engine_file)}
+            $rule = New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier('{sid}')), 'Write', 'Allow')
+            $acl.AddAccessRule($rule); Set-Acl -LiteralPath {ps_quote(engine_file)} -AclObject $acl -ErrorAction Stop""")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        result = self.menu("3", "7", "", "ENABLE")
+        self.assertIn("Other users could change this copy", result.stdout + result.stderr)
+        self.assertIn(sid, result.stdout + result.stderr)
+        self.assertFalse(self.task_exists())
 
     def test_broadly_writable_install_folder_is_refused(self):
         out = ps(f"""$acl = Get-Acl -LiteralPath {ps_quote(self.toolkit)}

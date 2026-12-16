@@ -9,11 +9,72 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     if ($userModules) { $userModules = Join-Path $userModules 'WindowsPowerShell\Modules' }
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
-. (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
-. (Join-Path $PSScriptRoot 'Guest Policy.ps1')
-. (Join-Path $PSScriptRoot 'Owner Review Policy.ps1')
-. (Join-Path $PSScriptRoot 'Vendor Verification.ps1')
-. (Join-Path $PSScriptRoot 'Owner Disposal Policy.ps1')
+# Files the scheduled review runs. The order and format must match Get-ToolkitInstallIntegrity.
+$script:IntegrityFileNames = @('Owner Security Review.ps1', 'Browser Inventory.ps1', 'Guest Policy.ps1', 'Owner Review Policy.ps1', 'Owner Disposal Policy.ps1', 'Vendor Verification.ps1')
+$script:SupportingModules = @('Browser Inventory.ps1', 'Guest Policy.ps1', 'Owner Review Policy.ps1', 'Vendor Verification.ps1', 'Owner Disposal Policy.ps1')
+# Opens every integrity file read-only and keeps it open with read-only sharing, so nobody
+# can write, rename or delete it (or rename its folders) until the caller closes the handles.
+# Uses only built-in .NET; no supporting module is loaded yet. Returns the combined hash.
+function Open-ToolkitIntegrityLocks {
+    $locks = New-Object 'System.Collections.Generic.List[System.IO.FileStream]'
+    try {
+        $lines = foreach ($n in $script:IntegrityFileNames) {
+            $full = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $n))
+            if ($full -notmatch '^[A-Za-z]:\\' -or $full.Substring(2).Contains(':')) { throw "Unsupported path for $n." }
+            $current = [IO.Path]::GetPathRoot($full)
+            foreach ($part in ($full.Substring($current.Length) -split '\\' | Where-Object { $_ })) {
+                $current = Join-Path $current $part
+                $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$n is reached through a link or junction." }
+            }
+            if ($item.PSIsContainer) { throw "$n is not a file." }
+            $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            $locks.Add($stream)
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $digest = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            $stream.Position = 0
+            "{0}:{1}" -f $n, $digest
+        }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $combined = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        return @{ hash = $combined; locks = $locks }
+    } catch {
+        foreach ($l in $locks) { $l.Dispose() }
+        throw
+    }
+}
+# Scheduled runs: the hash of the files on disk must equal the hash recorded in the registered
+# task BEFORE any supporting module is loaded. The files stay locked from hashing until
+# loading has finished, so the bytes that were verified are the bytes that are loaded.
+$script:BootstrapLocks = $null
+try {
+    $bootstrap = $null
+    try { $bootstrap = Open-ToolkitIntegrityLocks } catch {
+        if ($Action -ne 'Menu') {
+            [Console]::Error.WriteLine('The toolkit files could not be verified (' + $_.Exception.Message + '). The scheduled review will not run; no supporting module was loaded.')
+            exit 3
+        }
+        # Interactive menu: keep working from unusual locations; scheduling itself re-checks
+        # the installation and refuses links, junctions and broad permissions.
+    }
+    if ($bootstrap) { $script:BootstrapLocks = $bootstrap.locks }
+    if ($Action -ne 'Menu') {
+        $recorded = $null
+        try {
+            $bootTask = Get-ScheduledTask -TaskName ('PCSecurityToolkit-Review-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -TaskPath '\' -ErrorAction Stop
+            $tag = [regex]::Match("$($bootTask.Description)", '\[pcst-integrity sha256=([0-9a-f]{64})\]')
+            if ($tag.Success) { $recorded = $tag.Groups[1].Value }
+        } catch {}
+        if (-not $recorded -or $recorded -cne $bootstrap.hash) {
+            [Console]::Error.WriteLine('The toolkit files do not match the integrity hash recorded in the registered task, or no task is registered. The scheduled review will not run; no supporting module was loaded.')
+            exit 3
+        }
+    }
+    foreach ($module in $script:SupportingModules) { . (Join-Path $PSScriptRoot $module) }
+} finally {
+    if ($script:BootstrapLocks) { foreach ($l in $script:BootstrapLocks) { $l.Dispose() } }
+    $script:BootstrapLocks = $null
+}
 
 function Get-OwnerHealth {
     $mp = $null
@@ -89,8 +150,9 @@ function Invoke-CacheReview {
         $output = ''
         if (-not $timedOut) { $process.WaitForExit(); $output = $stdout.Result + "`n" + $stderr.Result }
         $outcome = Get-DefenderScanOutcome -TimedOut $timedOut -ExitCode $(if ($timedOut) { $null } else { $process.ExitCode }) -Output $output
-        if ($outcome.clean -eq $false) { Write-Warning $outcome.message } else { Write-Host $outcome.message }
+        if ($outcome.clean -eq $true) { Write-Host $outcome.message } else { Write-Warning $outcome.message }
         foreach ($t in $outcome.threats) { Write-Host ('  Threat name: ' + $t) }
+        foreach ($t in $outcome.possibleThreats) { Write-Host ('  Possible threat name (unconfirmed, output was contradictory): ' + $t) }
         Write-Host ("Result state: {0}" -f $outcome.state)
     } finally { $process.Dispose() }
 }
@@ -103,8 +165,7 @@ function Get-ReviewActionArgs([string]$Mode) {
 }
 # Hash of the files the scheduled review runs, recorded in the task when it is registered.
 function Get-ToolkitInstallIntegrity {
-    $names = @('Owner Security Review.ps1', 'Browser Inventory.ps1', 'Guest Policy.ps1', 'Owner Review Policy.ps1', 'Owner Disposal Policy.ps1', 'Vendor Verification.ps1')
-    $lines = foreach ($n in $names) {
+    $lines = foreach ($n in $script:IntegrityFileNames) {
         $f = Get-ToolkitLocalItem (Join-Path $PSScriptRoot $n)
         if (-not $f -or $f.PSIsContainer) { return $null }
         "{0}:{1}" -f $n, (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -117,33 +178,47 @@ function Get-ReviewTaskIntegrityTag([string]$Description) {
     if ($m.Success) { return $m.Groups[1].Value }
     return $null
 }
-# Broad groups that could modify the installation make a scheduled task unsafe to register.
+# Anyone but the current user, SYSTEM, Administrators or TrustedInstaller who could modify the
+# installation (or any folder above it) makes a scheduled task unsafe. Checked when the task is
+# registered and again before every scheduled run. Anything that cannot be read fails closed.
+function Get-AclRuleSummary($Acl, [switch]$SkipInheritOnly) {
+    return @($Acl.Access | Where-Object { -not ($SkipInheritOnly -and ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)) } | ForEach-Object {
+        $sid = try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { "$($_.IdentityReference)" }
+        @{ Sid = $sid; Rights = [int64]$_.FileSystemRights; Type = "$($_.AccessControlType)" } })
+}
+function Get-AclOwnerSid($Acl) {
+    try { return ([Security.Principal.NTAccount]$Acl.Owner).Translate([Security.Principal.SecurityIdentifier]).Value } catch {}
+    try { return $Acl.GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { return $null }
+}
 function Get-InstallAclProblems {
     $problems = @()
+    $trusted = Get-InstallTrustedSids @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
     $engine = Get-Item -LiteralPath $PSScriptRoot -Force
     $root = $engine.Parent
-    $targets = @(Get-ChildItem -LiteralPath $engine.FullName -Filter '*.ps1' -File -Force) + @($engine, $root)
+    $targets = @(Get-ChildItem -LiteralPath $engine.FullName -File -Force) + @($engine, $root)
+    foreach ($name in $script:IntegrityFileNames) {
+        if (-not (Test-Path -LiteralPath (Join-Path $engine.FullName $name) -PathType Leaf)) { $problems += "$name is missing" }
+    }
     foreach ($t in $targets) {
         try {
-            $rules = @((Get-Acl -LiteralPath $t.FullName -ErrorAction Stop).Access | ForEach-Object {
-                $sid = try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { "$($_.IdentityReference)" }
-                @{ Sid = $sid; Rights = [int64]$_.FileSystemRights; Type = "$($_.AccessControlType)" } })
-            $bad = @(Test-InstallAclRules -Rules $rules)
+            $acl = Get-Acl -LiteralPath $t.FullName -ErrorAction Stop
+            $bad = @(Test-InstallAclRules -Rules (Get-AclRuleSummary $acl) -TrustedSids $trusted)
             if ($bad.Count) { $problems += ("{0} is writable by {1}" -f $t.Name, ($bad -join ', ')) }
+            $owner = Get-AclOwnerSid $acl
+            if (-not (Test-InstallOwner $owner $trusted)) { $problems += ("{0} is owned by {1}, who could change its permissions" -f $t.Name, $(if ($owner) { $owner } else { 'an unknown account' })) }
         } catch { $problems += ("{0}: permissions could not be read" -f $t.Name) }
     }
     $parent = $root.Parent
     while ($parent) {
         try {
-            $rules = @((Get-Acl -LiteralPath $parent.FullName -ErrorAction Stop).Access |
-                # An inherit-only entry grants nothing on this folder itself; the folders and
-                # files it reaches are checked on their own.
-                Where-Object { -not ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) } | ForEach-Object {
-                $sid = try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { "$($_.IdentityReference)" }
-                @{ Sid = $sid; Rights = [int64]$_.FileSystemRights; Type = "$($_.AccessControlType)" } })
-            $bad = @(Test-InstallAclRules -Rules $rules -Ancestor)
+            $acl = Get-Acl -LiteralPath $parent.FullName -ErrorAction Stop
+            # An inherit-only entry grants nothing on this folder itself; the folders and
+            # files it reaches are checked on their own.
+            $bad = @(Test-InstallAclRules -Rules (Get-AclRuleSummary $acl -SkipInheritOnly) -Ancestor -TrustedSids $trusted)
             if ($bad.Count) { $problems += ("parent folder {0} lets {1} replace its contents" -f $parent.FullName, ($bad -join ', ')) }
-        } catch {}
+            $owner = Get-AclOwnerSid $acl
+            if (-not (Test-InstallOwner $owner $trusted)) { $problems += ("parent folder {0} is owned by {1}, who could change its permissions" -f $parent.FullName, $(if ($owner) { $owner } else { 'an unknown account' })) }
+        } catch { $problems += ("parent folder {0}: permissions could not be read" -f $parent.FullName) }
         $parent = $parent.Parent
     }
     return $problems
@@ -263,6 +338,13 @@ function Invoke-ScheduledReview([bool]$WithDefender) {
     if (-not $task) { throw 'No registered owner schedule. No scan was started.' }
     $expected = if ($WithDefender) { 'ScheduledDefenderReview' } else { 'ScheduledReview' }
     if ($task.Actions[0].Arguments -cne (Get-ReviewActionArgs $expected)) { throw 'Registered schedule mode mismatch.' }
+    # Permissions can be widened after registration without changing any file, so they are
+    # checked again before every run.
+    $aclProblems = @(Get-InstallAclProblems)
+    if ($aclProblems.Count) {
+        foreach ($p in $aclProblems) { [Console]::Error.WriteLine($p) }
+        throw 'Other accounts could now change this copy of the toolkit. The scheduled review will not run. Fix the folder permissions, then remove and register the schedule again.'
+    }
     $report = Get-OwnerHealth
     $report.defenderQuickScan = 'not_requested'
     if ($WithDefender) {
@@ -333,11 +415,11 @@ function Show-PersistentLabReview {
                 CheckpointCount = $(if ($null -ne $checkpoints) { $checkpoints.Count } else { $null })
             }
             Write-Host ''
-            Write-Host ("VM: {0}  State: {1}  Meets the toolkit's minimum lab checks: {2}" -f $vm.Name, $vm.State, $(if ($assessment.meetsMinimum) { 'yes (not a safety guarantee)' } else { 'no' }))
+            Write-Host ("VM: {0}  State: {1}  Preliminary minimum configuration checks passed: {2}" -f $vm.Name, $vm.State, $(if ($assessment.meetsMinimum) { 'yes (preliminary; isolation is NOT verified)' } else { 'no' }))
             foreach ($issue in $assessment.issues) { Write-Host ('  - ' + $issue) }
             foreach ($note in $assessment.notes) { Write-Host ('  note: ' + $note) }
             if ($checkpoints) {
-                Write-Host '  Checkpoints (restore them in Hyper-V Manager > Checkpoints > Apply):'
+                Write-Host '  Checkpoints (listed only; contents NOT verified clean. Restore in Hyper-V Manager > Checkpoints > Apply):'
                 $checkpoints | Sort-Object CreationTime | ForEach-Object { Write-Host ("    {0}  {1}" -f $_.CreationTime, $_.Name) }
             }
         }

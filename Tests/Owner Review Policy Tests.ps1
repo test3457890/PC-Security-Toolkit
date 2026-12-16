@@ -24,17 +24,36 @@ $found = "Scan starting...`nScan finished.`nScanning C:\x\Cache found 1 threats.
 Assert-True ((Get-DefenderScanOutcome -TimedOut $false -ExitCode 0 -Output $clean).state -eq 'no_detections_reported') 'Exit 0 + no threats is clean.'
 $d = Get-DefenderScanOutcome -TimedOut $false -ExitCode 2 -Output $found
 Assert-True ($d.state -eq 'detections_reported' -and $d.clean -eq $false -and $d.threats[0] -eq 'Virus:DOS/EICAR_Test_File') 'Exit 2 + threat list is a detection with its name.'
+# No usable evidence either way: incomplete, never clean, never a detection.
 foreach ($case in @(
-    @(2, ''),                                                   # ambiguous exit 2, no evidence
+    @(2, ''),                                                   # exit 2, no evidence
     @(2, 'CmdTool: Failed with hr = 0x80508023. Check C:\x'),     # exit 2 used for an error
-    @(2, $clean),                                               # contradictory
     @(0, ''),                                                   # exit 0 without confirmation
-    @(0, $found),                                               # contradictory
-    @(0, "Scanning C:\x found no threats.`nCmdTool: Failed with hr = 0x80070005"),
-    @(1, $clean), @(3, $found), @(-2147024891, ''), @($null, $clean))) {
+    @(1, ''), @(-2147024891, ''), @($null, ''), @('0', ''), @($null, $clean), @('0', $clean))) {
     $o = Get-DefenderScanOutcome -TimedOut $false -ExitCode $case[0] -Output $case[1]
-    Assert-True ($o.state -eq 'failed' -and $null -eq $o.clean -and $o.threats.Count -eq 0) "Exit $($case[0]) with output '$($case[1])' must be failed."
+    Assert-True ($o.state -eq 'incomplete' -and $null -eq $o.clean -and $o.threats.Count -eq 0) "Exit $($case[0]) with output '$($case[1])' must be incomplete."
 }
+# Contradictory error / no-threat / detection signals: ambiguous, never clean, never confirmed.
+$err = "`nCmdTool: Failed with hr = 0x80070005"
+foreach ($case in @(
+    @(2, $clean),                                               # exit 2 but "found no threats"
+    @(0, $found),                                               # exit 0 but a detection list
+    @(0, ($clean + $err)),                                      # "no threats" plus an error
+    @(2, ($found + $err)),                                      # detection plus an error
+    @(2, ($found + "`nScanning C:\y found no threats.")),        # detection plus "no threats"
+    @(2, ($found + "`nScan was interrupted.")),                 # detection plus interruption
+    @(2, "Scanning C:\x found 2 threats."),                     # count but no threat list
+    @(2, "Scanning C:\x found 1 threats.`n<===LIST OF DETECTED THREATS===>`nThreat : A`nThreat : B"), # list longer than count
+    @(1, $clean), @(3, $found), @($null, $found), @('2', $found))) {
+    $o = Get-DefenderScanOutcome -TimedOut $false -ExitCode $case[0] -Output $case[1]
+    Assert-True ($o.state -eq 'ambiguous' -and $null -eq $o.clean -and $o.threats.Count -eq 0) "Exit $($case[0]) with output '$($case[1])' must be ambiguous, got $($o.state)."
+    Assert-True ($o.message -match 'NOT clean' -and $o.message -match 'NOT a confirmed detection') 'Ambiguous message must say neither clean nor confirmed.'
+}
+$pathFound = $found + "`nfile                    : C:\x\Cache\error\cancelled\eicar.com"
+Assert-True ((Get-DefenderScanOutcome -TimedOut $false -ExitCode 2 -Output $pathFound).state -eq 'detections_reported') 'Words like error in a path are not error markers.'
+Assert-True ((Get-DefenderScanOutcome -TimedOut $false -ExitCode 0 -Output "Scanning C:\error\x found no threats.").state -eq 'no_detections_reported') 'A path named error stays clean when Defender agrees.'
+$amb = Get-DefenderScanOutcome -TimedOut $false -ExitCode 2 -Output ($found + $err)
+Assert-True ($amb.possibleThreats -contains 'Virus:DOS/EICAR_Test_File') 'Ambiguous result keeps threat names only as possible threats.'
 $t = Get-DefenderScanOutcome -TimedOut $true -ExitCode 0 -Output $clean
 Assert-True ($t.state -eq 'timed_out' -and $null -eq $t.clean) 'Timeout must never be clean.'
 
@@ -93,10 +112,18 @@ Assert-True (@(Test-DisposalPathSyntax 'C:\Users\Owner\Documents\v1.2 notes.txt'
 
 # Lab isolation grading: fail closed, checkpoint necessary but never sufficient.
 $ready = @{ Name = 'Lab'; ConnectedAdapters = 0; GuestServiceInterface = $false; AutomaticStart = 'Nothing'; EnhancedSession = $false; SharedDevices = @(); CheckpointCount = 1 }
-Assert-True (Get-LabIsolationAssessment $ready).meetsMinimum 'Isolated VM with checkpoint should meet minimum.'
+$r = Get-LabIsolationAssessment $ready
+Assert-True $r.meetsMinimum 'Isolated VM with checkpoint should meet the preliminary minimum.'
+# Always preliminary: never verified isolated, checkpoint contents never assumed clean.
+Assert-True ($r.assessment -ceq 'preliminary' -and $r.verifiedIsolated -eq $false -and $r.checkpointVerified -eq $false) 'Lab assessment must stay preliminary.'
+Assert-True (-not $r.ContainsKey('ready')) 'No "ready" verdict is returned.'
+Assert-True (@($r.notes | Where-Object { $_ -match 'not verified' -and $_ -match 'checkpoint' }).Count -ge 1) 'Checkpoint contents are reported as unverified.'
+Assert-True (@($r.notes | Where-Object { $_ -match 'Preliminary' -and $_ -match 'does not prove' }).Count -eq 1) 'Preliminary limitation note is always present.'
 $private = $ready.Clone(); $private.ConnectedAdapters = 1; $private.SwitchTypes = @('Private')
 $p = Get-LabIsolationAssessment $private
-Assert-True ($p.meetsMinimum -and $p.notes.Count -eq 1) 'Private lab switch is allowed with a note.'
+Assert-True (-not $p.meetsMinimum -and @($p.issues | Where-Object { $_ -match 'Private switch is not proof of isolation' }).Count -eq 1) 'A Private switch is not treated as isolation.'
+$failed = Get-LabIsolationAssessment @{ Name = 'Lab' }
+Assert-True ($failed.assessment -ceq 'preliminary' -and $failed.verifiedIsolated -eq $false) 'Failed assessments are also preliminary.'
 $onlyCheckpoint = @{ Name = 'Lab'; CheckpointCount = 3 }
 Assert-True (-not (Get-LabIsolationAssessment $onlyCheckpoint).meetsMinimum) 'A checkpoint alone must never qualify.'
 Assert-True ((Get-LabIsolationAssessment $onlyCheckpoint).issues.Count -ge 4) 'Every unknown setting is reported.'
@@ -152,6 +179,19 @@ Assert-True ((Test-InstallAclRules -Rules @(@{ Sid = 'S-1-5-32-545'; Rights = 0x
 Assert-True ((Test-InstallAclRules -Rules @(@{ Sid = 'S-1-1-0'; Rights = 2; Type = 'Deny' })).Count -eq 0) 'Deny rules are not grants.'
 Assert-True ((Test-InstallAclRules -Ancestor -Rules @(@{ Sid = 'S-1-5-11'; Rights = 4; Type = 'Allow' })).Count -eq 0) 'C:\ style create-folder on an ancestor is fine.'
 Assert-True ((Test-InstallAclRules -Ancestor -Rules @(@{ Sid = 'S-1-5-11'; Rights = 64; Type = 'Allow' })) -contains 'S-1-5-11') 'DeleteChild on an ancestor is flagged.'
+# Allowlist mode: only SYSTEM, Administrators, TrustedInstaller and the current user may modify.
+$trusted = Get-InstallTrustedSids @('S-1-5-21-9')
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'S-1-5-21-9'; Rights = 2032127; Type = 'Allow' }, @{ Sid = 'S-1-5-18'; Rights = 2032127; Type = 'Allow' }, @{ Sid = 'S-1-5-32-544'; Rights = 2032127; Type = 'Allow' })).Count -eq 0) 'Trusted accounts may hold full control.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'S-1-5-21-77'; Rights = 1245631; Type = 'Allow' })) -contains 'S-1-5-21-77') 'Another specific user with Modify is flagged.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'S-1-5-21-77'; Rights = 1179817; Type = 'Allow' })).Count -eq 0) 'Another user with read/execute only is fine.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'BADNAME\unresolved'; Rights = 2; Type = 'Allow' })) -contains 'BADNAME\unresolved') 'An unresolvable identity with write is flagged.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'S-1-15-2-1'; Rights = 2; Type = 'Allow' })) -contains 'S-1-15-2-1') 'ALL APPLICATION PACKAGES write is flagged.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Ancestor -Rules @(@{ Sid = 'S-1-5-21-77'; Rights = 524288; Type = 'Allow' })) -contains 'S-1-5-21-77') 'TakeOwnership on an ancestor by another user is flagged.'
+Assert-True (Test-InstallOwner 'S-1-5-21-9' $trusted) 'Current user may own the installation.'
+Assert-True (Test-InstallOwner 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' $trusted) 'TrustedInstaller may own an ancestor.'
+Assert-True (-not (Test-InstallOwner 'S-1-5-21-77' $trusted)) 'Another user may not own the installation.'
+Assert-True (-not (Test-InstallOwner 'S-1-3-0' $trusted)) 'CREATOR OWNER is never an owner.'
+Assert-True (-not (Test-InstallOwner '' $trusted)) 'Unknown owner is refused.'
 # Task result meanings: only 0x0 is success.
 Assert-True ((Get-TaskResultMeaning 0).ok -eq $true) '0x0 is success.'
 Assert-True ($null -eq (Get-TaskResultMeaning 0x41303).ok) 'Not yet run is not success.'

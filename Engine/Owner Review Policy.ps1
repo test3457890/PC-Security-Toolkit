@@ -3,26 +3,43 @@
 # with synthetic data on any platform.
 
 # MpCmdRun.exe -Scan returns 0 when no threats are found and 2 when threats are found, but
-# 2 is also returned for some errors. A result is therefore accepted only when the exit code
-# and MpCmdRun's own output agree. Anything else is "failed": never clean, never a detection.
+# 2 is also returned for some errors. A result is accepted only when the exit code and
+# MpCmdRun's own output agree and nothing contradicts them. Otherwise it is:
+#   "ambiguous"  - the output contains contradictory signals (for example a detection list
+#                  together with an error, "found no threats" or exit code 0). Neither clean
+#                  nor a confirmed detection; any threat names are only "possible".
+#   "incomplete" - no usable evidence either way (errors, empty output, unknown exit code).
+# Neither state is ever clean and neither is ever reported as a confirmed detection.
 function Get-DefenderScanOutcome {
     param([bool]$TimedOut, $ExitCode, [string]$Output = '')
     if ($TimedOut) {
-        return @{ state = 'timed_out'; clean = $null; threats = @(); message = 'Timed out waiting for Defender. It may still be scanning; check Windows Security > Protection history. No result is claimed.' }
+        return @{ state = 'timed_out'; clean = $null; threats = @(); possibleThreats = @(); message = 'Timed out waiting for Defender. It may still be scanning; check Windows Security > Protection history. No result is claimed.' }
     }
     $threats = @([regex]::Matches($Output, '(?im)^\s*Threat\s*:\s*(\S[^\r\n]*?)\s*$') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     $foundCount = 0
     $m = [regex]::Match($Output, '(?i)\bfound\s+(\d+)\s+threats?\b')
     if ($m.Success) { $foundCount = [int]$m.Groups[1].Value }
     $noThreats = $Output -match '(?i)\bfound\s+no\s+threats\b'
-    $errorText = $Output -match '(?i)(CmdTool:\s*Failed|failed with hr\s*=|0x8[0-9a-f]{7})'
-    if ($ExitCode -eq 0 -and $noThreats -and -not $errorText -and $foundCount -eq 0 -and -not $threats.Count) {
-        return @{ state = 'no_detections_reported'; clean = $true; threats = @(); message = 'Defender reported no detections in the selected folder. This covers known signatures only, at this moment.' }
+    # Error markers are matched as MpCmdRun prints them, not anywhere in a path, so a folder
+    # named "error" does not turn a result ambiguous.
+    $errorText = $Output -match '(?im)(CmdTool:\s*Failed|failed with hr\s*=|\b0x8[0-9a-f]{7}\b|^\s*error\b|^\s*scan(\s+was)?\s+(aborted|cancell?ed|interrupted)\b|access is denied)'
+    $listed = $Output -match 'LIST OF DETECTED THREATS'
+    $detectionSignal = ($foundCount -gt 0 -or $threats.Count -gt 0 -or $listed)
+    # The count line and the list must agree when both are present.
+    $countMismatch = ($foundCount -gt 0 -and $threats.Count -gt 0 -and $threats.Count -gt $foundCount)
+    $exitKnown = ($ExitCode -is [int] -or $ExitCode -is [long])
+    if ($exitKnown -and $ExitCode -eq 0 -and $noThreats -and -not $errorText -and -not $detectionSignal) {
+        return @{ state = 'no_detections_reported'; clean = $true; threats = @(); possibleThreats = @(); message = 'Defender reported no detections in the selected folder. This covers known signatures only, at this moment.' }
     }
-    if ($ExitCode -eq 2 -and -not $noThreats -and ($foundCount -gt 0 -or $threats.Count -gt 0 -or $Output -match 'LIST OF DETECTED THREATS')) {
-        return @{ state = 'detections_reported'; clean = $false; threats = $threats; message = 'Defender reported one or more detections. Open Windows Security > Protection history to review them. The toolkit did not delete or move anything.' }
+    if ($exitKnown -and $ExitCode -eq 2 -and $detectionSignal -and $threats.Count -gt 0 -and -not $noThreats -and -not $errorText -and -not $countMismatch) {
+        return @{ state = 'detections_reported'; clean = $false; threats = $threats; possibleThreats = @(); message = 'Defender reported one or more detections. Open Windows Security > Protection history to review them. The toolkit did not delete or move anything.' }
     }
-    return @{ state = 'failed'; clean = $null; threats = @(); message = ("Defender did not give a consistent result (exit code {0}). The scan is treated as failed, not clean. Check Windows Security > Protection history." -f $ExitCode) }
+    $contradictory = ($detectionSignal -and ($noThreats -or $errorText -or -not $exitKnown -or $ExitCode -ne 2 -or $threats.Count -eq 0 -or $countMismatch)) -or
+        ($noThreats -and ($errorText -or ($exitKnown -and $ExitCode -ne 0)))
+    if ($contradictory) {
+        return @{ state = 'ambiguous'; clean = $null; threats = @(); possibleThreats = $threats; message = ("Defender's output was contradictory (exit code {0}). The result is ambiguous: it is NOT clean and NOT a confirmed detection. Check Windows Security > Protection history and scan again." -f $ExitCode) }
+    }
+    return @{ state = 'incomplete'; clean = $null; threats = @(); possibleThreats = @(); message = ("Defender did not finish with a usable result (exit code {0}). The scan is incomplete, not clean. Check Windows Security > Protection history." -f $ExitCode) }
 }
 
 # What a file-level method can and cannot do on the observed media. "Erase" is never
@@ -101,8 +118,21 @@ function Test-DisposalProtectedPath {
 
 # Grades a Hyper-V VM for use as a persistent analysis lab from read-only observations.
 # Fail closed: every setting must be positively observed in its isolated state. Unknown
-# is unsafe, and a checkpoint is required but never enough on its own. "meetsMinimum"
-# means only that these checks passed; it is not a guarantee that the VM is safe.
+# is unsafe. The result is always PRELIMINARY: "meetsMinimum" means only that these
+# configuration checks passed. It never means the VM is isolated or safe, because:
+#  - a checkpoint's existence says nothing about what state it captured (it may already
+#    contain a sample, credentials or a backdoor), and the toolkit cannot inspect it;
+#  - a Private virtual switch is not proof of isolation: other VMs on the same switch,
+#    host routing, nested virtualization or a later reconfiguration can connect it, so any
+#    connected adapter is reported as an issue;
+#  - the guest, the hypervisor and the host can have vulnerabilities this check cannot see.
+function Get-LabIsolationLimitations {
+    return @(
+        'Preliminary configuration check only. It does not prove the VM is isolated or safe.',
+        'A checkpoint is listed, not verified: the toolkit cannot tell whether it was taken while the VM was clean. Only use a checkpoint you created yourself right after a fresh install from official media.',
+        'Hypervisor or guest vulnerabilities, host-side network routing and changes made after this check are not detected.'
+    )
+}
 function Get-LabIsolationAssessment {
     param($Vm)
     $issues = New-Object 'System.Collections.Generic.List[string]'
@@ -114,15 +144,18 @@ function Get-LabIsolationAssessment {
         if ($types.Count -ne $adapters -or @($types | Where-Object { $_ -cne 'Private' }).Count -gt 0) {
             $issues.Add('A network adapter is connected to an External, Internal or unknown switch. Disconnect it before handling samples.')
         } else {
-            $notes.Add('Connected only to a Private switch (lab network). Confirm no other VM on that switch bridges to your network.')
+            $issues.Add('A network adapter is connected to a Private switch. A Private switch is not proof of isolation (other VMs on it, host routing or later changes can connect it). Disconnect the adapter before handling samples.')
         }
     }
     if ($Vm.GuestServiceInterface -isnot [bool] -or $Vm.GuestServiceInterface) { $issues.Add('Guest Service Interface (host file copy) is enabled or unknown. Disable it.') }
     if ("$($Vm.AutomaticStart)" -cne 'Nothing') { $issues.Add('Automatic start is on or unknown. Set Automatic Start Action to Nothing.') }
     if ($Vm.EnhancedSession -isnot [bool] -or $Vm.EnhancedSession) { $issues.Add('Enhanced session (clipboard and drive redirection) is allowed or unknown. Disable it on the host and use a basic session.') }
     if ($Vm.ContainsKey('SharedDevices') -and @($Vm.SharedDevices).Count -gt 0) { $issues.Add('Host devices or folders are passed through (' + (@($Vm.SharedDevices) -join ', ') + '). Remove them.') }
-    if ($Vm.CheckpointCount -isnot [int] -or $Vm.CheckpointCount -lt 1) { $issues.Add('No clean checkpoint found (or unknown). Create one in Hyper-V Manager before handling samples so you can restore.') }
-    return @{ name = $Vm.Name; meetsMinimum = ($issues.Count -eq 0); ready = ($issues.Count -eq 0); issues = @($issues.ToArray()); notes = @($notes.ToArray()) }
+    if ($Vm.CheckpointCount -isnot [int] -or $Vm.CheckpointCount -lt 1) { $issues.Add('No checkpoint found (or unknown). Create one in Hyper-V Manager right after a fresh install, before handling samples, so you can restore.') }
+    else { $notes.Add(("{0} checkpoint(s) exist. Their contents were not verified; do not assume any of them is clean." -f $Vm.CheckpointCount)) }
+    foreach ($l in (Get-LabIsolationLimitations)) { $notes.Add($l) }
+    return @{ name = $Vm.Name; assessment = 'preliminary'; meetsMinimum = ($issues.Count -eq 0); verifiedIsolated = $false; checkpointVerified = $false
+        issues = @($issues.ToArray()); notes = @($notes.ToArray()) }
 }
 
 # Compares an observed scheduled task with exactly what the toolkit registers. Any
@@ -144,20 +177,34 @@ function Test-ReviewTaskDefinition {
     return @($issues.ToArray())
 }
 
-# Allow rules that let broad groups modify the installation. Data only: the caller reads ACLs.
+# Allow rules that let someone other than a trusted account modify the installation. Data
+# only: the caller reads ACLs. Broad groups are always flagged. With -TrustedSids the check
+# is an allowlist: any other account (a specific other user, a service, an unresolvable SID)
+# that holds a modify right is flagged too.
+function Get-InstallTrustedSids([string[]]$CurrentUser) {
+    # SYSTEM, Administrators, TrustedInstaller, CREATOR OWNER, plus the current user.
+    return @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0') + @($CurrentUser | Where-Object { $_ })
+}
 function Test-InstallAclRules {
-    param([object[]]$Rules, [switch]$Ancestor)
-    $broad = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4', 'S-1-5-7', 'S-1-5-2', 'S-1-5-32-546')
+    param([object[]]$Rules, [switch]$Ancestor, [string[]]$TrustedSids)
+    $broad = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4', 'S-1-5-7', 'S-1-5-2', 'S-1-5-32-546', 'S-1-5-32-547', 'S-1-15-2-1', 'S-1-15-2-2')
     # WriteData 2, AppendData 4, WriteEA 16, DeleteChild 64, WriteAttributes 256, Delete 65536,
     # ChangePermissions 262144, TakeOwnership 524288, GenericAll 0x10000000, GenericWrite 0x40000000.
     $mask = if ($Ancestor) { 64 -bor 262144 -bor 524288 -bor 0x10000000 } else { 2 -bor 4 -bor 16 -bor 64 -bor 256 -bor 65536 -bor 262144 -bor 524288 -bor 0x10000000 -bor 0x40000000 }
     $bad = @()
     foreach ($r in $Rules) {
         if ("$($r.Type)" -ne 'Allow') { continue }
-        if ("$($r.Sid)" -notin $broad) { continue }
-        if (([int64]$r.Rights -band $mask) -ne 0) { $bad += $r.Sid }
+        if (([int64]$r.Rights -band $mask) -eq 0) { continue }
+        $sid = "$($r.Sid)"
+        if ($sid -in $broad) { $bad += $sid; continue }
+        if ($PSBoundParameters.ContainsKey('TrustedSids') -and $sid -notin $TrustedSids) { $bad += $sid }
     }
     return @($bad | Select-Object -Unique)
+}
+# The owner of a file or folder can always rewrite its permissions, so it must be trusted.
+function Test-InstallOwner {
+    param([string]$OwnerSid, [string[]]$TrustedSids)
+    return ([bool]$OwnerSid -and $OwnerSid -in $TrustedSids -and $OwnerSid -ne 'S-1-3-0')
 }
 
 # Meaning of Task Scheduler's LastTaskResult. Only 0 is success.

@@ -4,7 +4,10 @@
   consent entry (the same registry data Windows writes when an app uses the camera). No
   camera or microphone hardware is used; real devices are not tested here.
 * Owner-mode settings shortcuts (camera, microphone, location, firewall, Windows Security)
-  through the real local server and Windows' own URI handlers.
+  through the real local server and Windows' own URI handlers. This proves only that the
+  server accepted the request and Windows' launch call returned without an error. It does
+  NOT prove that a settings window appeared: the runner is a non-interactive Windows Server
+  session and no window is observed.
 """
 import http.client
 import json
@@ -125,14 +128,19 @@ class OwnerSettingsShortcutTests(unittest.TestCase):
         connection.close()
         return status, data
 
-    def test_privacy_and_security_shortcuts_open(self):
+    def test_privacy_and_security_shortcut_requests_are_accepted(self):
         results = {}
         for target in ("camera", "microphone", "location", "firewall", "security"):
             status, data = self.request("/api/privacy-open", json.dumps({"what": target}))
-            results[target] = (status, json.loads(data).get("ok"))
-        print("Owner shortcut results:", json.dumps(results))
-        for target, (status, ok) in results.items():
-            self.assertEqual((status, ok), (200, True), f"{target}: {results[target]}")
+            body = json.loads(data)
+            results[target] = (status, body.get("ok"), body.get("launch"), body.get("windowVerified"), body.get("message", ""))
+        print("Owner shortcut API responses (launch requests, not verified windows):", json.dumps(results))
+        for target, (status, ok, launch, verified, message) in results.items():
+            self.assertEqual((status, ok, launch), (200, True, "requested"), f"{target}: {results[target]}")
+            # The API must never claim that a window was verified or opened.
+            self.assertIs(verified, False, target)
+            self.assertIn("cannot confirm", message, target)
+            self.assertNotRegex(message.lower(), r"\bopened\b", target)
 
 
 if __name__ == "__main__":

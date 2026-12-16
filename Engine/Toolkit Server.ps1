@@ -1289,7 +1289,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
                     if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
                     try {
-                        $resultMessage = 'Launch requested. Review the opened application or Windows settings.'
+                        $resultMessage = 'Launch request handed to Windows. The toolkit cannot confirm that a window opened; if nothing appears, open it from the Start menu.'
                         switch -CaseSensitive ($body.what) {
                             'camera' { Start-Process 'ms-settings:privacy-webcam' -ErrorAction Stop }
                             'microphone' { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop }
@@ -1326,7 +1326,8 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                             }
                             default { throw 'Unknown target.' }
                         }
-                        Send-Json $res @{ ok = $true; message = $resultMessage }
+                        # ok means only that Windows accepted the launch request without an error.
+                        Send-Json $res @{ ok = $true; launch = 'requested'; windowVerified = $false; message = $resultMessage }
                     } catch { Send-Json $res @{ ok = $false; message = 'This tool or settings page is unavailable. Check Windows edition, installation and device policy.' } 409 }
                 }
 

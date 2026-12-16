@@ -8,23 +8,33 @@ This record summarizes verified repository development milestones, not necessari
 
 Builds on the merged integration (#16); nothing was reverted. Test evidence and limits are in `Docs/Integration Test Report.md`.
 
+**Follow-up from the independent review of commit 716f923:**
+
+- **Scheduled task: files verified before any code loads.** The scheduled review now hashes its six script files and compares the result with the hash recorded in the registered task *before* it loads any supporting module. The files are held open (no writing, renaming or deleting, including of their folders) from hashing until loading has finished, so the bytes checked are the bytes loaded. Before this, the supporting modules were loaded first and checked afterwards, so tampered module code could run before the refusal.
+- **Scheduled task: permissions checked on every run.** Folder and file permissions are now checked again before each scheduled run, not only at registration. The check is an allowlist: only you, SYSTEM, Administrators and TrustedInstaller may hold modify rights on the toolkit files, the toolkit folders or any folder above them. A specific other account is refused, not just broad groups. The owner of each file and folder must also be one of those accounts, and permissions that cannot be read are refused.
+- **VM check is preliminary.** The Hyper-V check is now labelled preliminary and never reports a VM as "ready" or isolated. Checkpoints are listed, not trusted: the toolkit cannot tell whether a checkpoint was taken while the VM was clean. A Private virtual switch is no longer accepted as isolation; any connected adapter is an issue.
+- **Disposal lab file identity.** The synthetic-only lab now records each fixture's volume serial number and NTFS file ID when it creates the fixture. It then requires the whole file to still be the exact synthetic pattern, not just the header. All checks are repeated through the single exclusive handle that does the overwrite, rename and delete, so the file cannot be swapped between check and use. Production file erasure stays disabled.
+- **Defender contradictions.** Contradictory output is now reported as `ambiguous`. Examples: a detection list together with an error, "found no threats", exit code 0, a missing threat list, or a list longer than the count. Output with no usable evidence is reported as `incomplete`. Neither state is ever clean or a confirmed detection; threat names from ambiguous output are shown only as "possible".
+- **Settings shortcuts wording.** The Owner settings shortcuts now answer `launch: requested` and `windowVerified: false`, and say the toolkit cannot confirm that a window opened. The documentation no longer presents a successful API response as a verified settings window.
+
+
 - **Guest/Owner separation.** The dashboard now declares its mode (`X-Toolkit-Mode`). A busy port is reopened only if the server there is a toolkit in the same mode. Otherwise a separate session starts on a free port. A Guest launch can no longer reopen an Owner dashboard, and the reverse is also blocked. Both can run side by side, and Guest stays read-only.
 - **Malware-analysis VM check fails closed.** Unknown settings count as unsafe, and a checkpoint alone never qualifies. The check covers:
-  - network adapters (none, or Private switches only)
+  - network adapters (none; since the review follow-up, a Private switch is an issue too)
   - the guest file-copy service
   - enhanced session (clipboard, drive and device redirection)
   - automatic start
   - pass-through disks and DVD drives, and assigned devices
   - checkpoints
 
-  The wording is now "meets the toolkit's minimum lab checks", not "safe".
+  The result is a preliminary configuration check, not a statement that the VM is safe or isolated.
 - **Verified vendor launch (HitmanPro, Malwarebytes, Microsoft Defender).** Before launch the toolkit checks:
   - Authenticode status is `Valid`
   - the certificate allows code signing
   - the certificate's own Organization (O=) field exactly matches the vendor, read with a quote-aware parser
 
   It then starts the program while holding a handle that blocks writes, renames and deletes, so the file cannot be replaced between check and launch.
-- **Microsoft Defender results.** Exit code 2 counts as a detection only when the output names threats. Ambiguous, contradictory or error output is reported as `failed`, never as clean. Threat names are printed; raw output is not.
+- **Microsoft Defender results.** Exit code 2 counts as a detection only when the output names threats. Contradictory output is `ambiguous`, and error or empty output is `incomplete`; neither is ever clean (see the follow-up above). Threat names are printed; raw output is not.
 - **Scheduled review task.** The registered task is checked against what the toolkit would register:
   - user, Limited run level, Interactive logon
   - exactly one action, with the expected executable, arguments and working folder
@@ -61,7 +71,7 @@ Builds on the merged integration (#16); nothing was reverted. Test evidence and 
   - Vendor lock, look-alike signer, tampered and unsigned tests. Real HitmanPro (Sophos Ltd) and Malwarebytes (Malwarebytes Inc) downloads had their signatures verified; they were never run.
   - Real Firefox with first-party isolation, and Firefox's native site-access prompt (decline, then accept).
   - Google Chrome, Microsoft Edge and Brave.
-  - Disposal alias and cloud-root tests, the disposal lab, Watch Mode camera/microphone detection, Owner settings shortcuts, and mode-isolation tests.
+  - Disposal alias and cloud-root tests, the disposal lab, Watch Mode camera/microphone detection, Owner settings shortcut API responses (launch accepted; windows not verified), and mode-isolation tests.
 
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
 

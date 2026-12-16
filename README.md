@@ -110,10 +110,10 @@ The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab:
   - Sign-in, session, CSRF, SameSite=Strict and partitioned or first-party-isolated cookies are always protected. Automatic deletion is off.
   - It is not a malware scanner.
 - **Owner Security Review console** (`START HERE Security Review Windows.bat`):
-  - Defender scan of one browser cache folder: results are reported, never auto-cleaned, and an unclear result counts as failed, not clean.
-  - Optional scheduled review or Defender QuickScan: a visible, limited, integrity-checked task that refuses to run if changed.
+  - Defender scan of one browser cache folder: results are reported, never auto-cleaned, and a contradictory result is reported as ambiguous and an unusable one as incomplete, never as clean.
+  - Optional scheduled review or Defender QuickScan: a visible, limited task. Before each run it verifies its files against the hash recorded at registration (before loading any of them) and re-checks folder permissions, and it refuses to run if anything changed.
   - Defender detection history.
-  - Hyper-V lab check: fails closed, and a checkpoint alone never qualifies.
+  - Hyper-V lab check: preliminary and fail-closed. Checkpoints are listed but never assumed clean, and a Private switch is not treated as isolation.
   - Hash-only analysis cases with notes, status and linked detections, plus a printed offline-VM setup plan.
   - Read-only secure-disposal preflight that resolves aliases and cloud-sync folders.
 - **Vendor tools.** HitmanPro, Malwarebytes and Microsoft Defender start only after their Authenticode signature is checked and the signer's organization is confirmed, with the file locked against replacement until it starts.

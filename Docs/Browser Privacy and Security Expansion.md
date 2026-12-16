@@ -43,8 +43,10 @@ Hyper-V and Windows Sandbox runtime checks still need a disposable Windows VM; s
 - **HitmanPro signature check.** `/api/hitmanpro` now starts HitmanPro only when its
   Authenticode signature is valid and the signer is Sophos Ltd (or SurfRight B.V. for older
   builds). Before this, any file named `HitmanPro x64.exe` in `Tools\` was launched.
-- **Defender scan outcome.** The cache scan reports `no_detections_reported` (exit 0),
-  `detections_reported` (exit 2), `failed` (any other code) or `timed_out`. Only exit 0 is
+- **Defender scan outcome.** The cache scan reports `no_detections_reported` (exit 0 with
+  agreeing output), `detections_reported` (exit 2 with a consistent threat list),
+  `ambiguous` (contradictory error, no-threat or detection output), `incomplete` (no usable
+  result) or `timed_out`. Only exit 0 is
   shown as "no detections", and even then only for known signatures at that moment.
 - **Disposal protections and disclosure.** The preflight now refuses toolkit files,
   `desktop.ini`/`NTUSER.*`, anything under `.git`, files in OneDrive/Dropbox/Google Drive/
@@ -52,9 +54,10 @@ Hyper-V and Windows Sandbox runtime checks still need a disposable Windows VM; s
   `.vmdk`, `.bak`). It prints the storage type with what each method can and cannot do:
   HDD = overwrite candidate (still disabled), SSD = overwrite not effective (use TRIM,
   BitLocker or whole-drive crypto-erase), unknown = no method. Erase stays disabled.
-- **Isolation review.** For each Hyper-V VM: lab-ready yes/no with reasons (connected
-  External/Internal switch, Guest Service Interface, automatic start, enhanced session,
-  missing clean checkpoint). Private-switch lab networking is allowed with a note.
+- **Isolation review.** For each Hyper-V VM: a preliminary pass/fail of minimum
+  configuration checks with reasons (any connected adapter, including a Private switch;
+  Guest Service Interface; automatic start; enhanced session; no checkpoint). It never
+  says a VM is isolated, and listed checkpoints are not assumed to be clean.
   Checkpoints are listed with the manual restore path. The toolkit still never starts,
   changes, checkpoints or restores a VM.
 - **Quarantine and cases.** Menu 6 adds a read-only `MpCmdRun -Restore -ListAll` listing of
@@ -75,8 +78,9 @@ Hyper-V and Windows Sandbox runtime checks still need a disposable Windows VM; s
 - Opt-in daily, weekly or 30-day periodic aggregate review while browser alarms run.
   No auto-removal, no daemon, no whole-PC scan, no off-device service.
 - Owner-only POST route with fixed launch targets (no client-supplied path or command).
-  Windows camera, microphone, location, firewall and security settings are opened, not
-  silently changed. Malwarebytes launches only from the known Program Files location
+  For Windows camera, microphone, location, firewall and security settings, the toolkit asks
+  Windows to open the page; nothing is silently changed. A successful response means only
+  that Windows accepted the launch request, not that a settings window was verified on screen. Malwarebytes launches only from the known Program Files location
   when Authenticode is valid and the signer matches the expected organization; otherwise
   opens the vendor page. Installed path and signer assumptions require Windows testing.
 - Optional empty Windows Sandbox configuration, with network, clipboard, camera,

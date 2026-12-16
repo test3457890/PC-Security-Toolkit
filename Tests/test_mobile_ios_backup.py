@@ -143,6 +143,7 @@ class IOSBackupTests(unittest.TestCase):
         log = (self.dir / "out" / "scan.log").read_text(encoding="utf-8")
         self.assertIn("backup_read", log)
         self.assertIn("product_type='iPhone8,1'", log)
+        self.assertNotRegex(log.lower(), r"pass(code|word)")
         for label, value in F.IOS_PII.items():
             for blob, where in ((text, "txt"), (json.dumps(data), "json"), (console, "console"), (log, "scan.log")):
                 self.assertNotIn(value, blob, f"{label} in {where}")

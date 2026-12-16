@@ -91,7 +91,7 @@ Every scan writes `scan.log` next to `report.json` and `report.txt`, in the same
   - each indicator list: source, counts, date, hash prefix
   - the source: size and hash prefix
   - parse statistics: lines, sections found, package, permission and admin counts, device class, skipped entries
-  - for iPhone/iPad: model code, iOS version, encrypted, passcode set, finished, app count
+  - for iPhone/iPad: model code, iOS version, encrypted, finished, app count (whether a passcode was set appears only in the report, so no passcode-related field reaches the log)
   - whether the source was unchanged
   - the overall result and counts per classification
   - timings for every step

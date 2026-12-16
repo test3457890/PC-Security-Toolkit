@@ -303,7 +303,7 @@ def cmd_ios_backup(args, ask, out):
         redact.add_secret(value)
     log.redact = redact
     log.step("backup_read", files=",".join(sorted(b.hashes)), product_type=b.product_type[:20], ios_version=b.version,
-             encrypted=b.encrypted, passcode_set=b.passcode_set, finished=b.finished, app_list=b.app_list_found,
+             encrypted=b.encrypted, finished=b.finished, app_list=b.app_list_found,
              apps=len(b.apps), notes=len(b.notes))
     findings = ios_backup.analyse(b, sets, redact)
     if b.notes:

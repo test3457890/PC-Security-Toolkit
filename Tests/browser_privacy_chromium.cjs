@@ -43,6 +43,12 @@ const { chromium } = require("playwright");
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 allowed"));
     await page.getByRole("button",{name:"Clear allowlist",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 review"));
+    // Site-level "keep me signed in" entry, then remove it again.
+    await page.getByRole("button",{name:"Keep site",exact:true}).click();
+    await page.waitForFunction(() => document.getElementById("counts").textContent.includes("0 review"));
+    assert.equal((await context.cookies()).length,3,"keeping a site removes nothing");
+    await page.getByRole("button",{name:"Stop keeping",exact:true}).click();
+    await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 review"));
     await page.getByRole("button",{name:"Remove",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("status").textContent === "Selected cookie removed.");
     const remaining = await context.cookies();

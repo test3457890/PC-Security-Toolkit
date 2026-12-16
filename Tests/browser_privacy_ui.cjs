@@ -48,6 +48,18 @@ const button=(label)=>byId("rows").querySelectorAll("button").find(b=>b.textCont
  assert.equal(store.allowlist.length,1);
  assert.match(byId("counts").textContent,/0 review.*1 allowed/);
  await byId("clear").click();
+ assert.match(byId("counts").textContent,/1 review/);
+ await button("Keep site").click();
+ assert.equal(JSON.stringify(store.sites),JSON.stringify(["google.com"]));
+ assert.match(byId("counts").textContent,/0 review.*1 allowed/);
+ assert.equal(removed,0,"keeping a site never removes");
+ byId("site").value="not a site";
+ await byId("addSite").click();
+ assert.equal(JSON.stringify(store.sites),JSON.stringify(["google.com"]),"invalid site rejected");
+ const stop=byId("sites").querySelectorAll("button").find(b=>b.textContent==="Stop keeping");
+ await stop.click();
+ assert.equal(JSON.stringify(store.sites),JSON.stringify([]));
+ assert.match(byId("counts").textContent,/1 review/);
  confirmDecision=false;
  await button("Remove").click();
  assert.equal(removed,0,"cancel does not mutate");
@@ -60,6 +72,9 @@ const button=(label)=>byId("rows").querySelectorAll("button").find(b=>b.textCont
  assert.equal(cookies.length,1);
  assert.equal(cookies[0].name,"SID");
  cookies=[tracker,auth];
+ byId("schedule").value="5";
+ await byId("save").click();
+ assert.equal(alarm,null,"unlisted interval refused");
  byId("schedule").value="43200";
  await byId("save").click();
  assert.equal(alarm.periodInMinutes,43200);

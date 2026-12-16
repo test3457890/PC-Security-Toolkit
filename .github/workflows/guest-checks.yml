@@ -44,8 +44,28 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Isolated Chromium synthetic cookie smoke test
         run: node Tests/browser_privacy_chromium.cjs
+      - name: Firefox manifest lint (Mozilla web-ext, pinned)
+        run: npx --yes web-ext@8.10.0 lint --source-dir "Browser Privacy"
+  windows-integration:
+    # GitHub-hosted runners are discarded after each job, so this is the disposable VM
+    # for Task Scheduler and Defender tests. Nothing disables Defender, firewall or UAC.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PCST_DISPOSABLE_WINDOWS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read-only integration probe (Defender, firewall, privacy, scheduler, Hyper-V, Sandbox, storage)
+        shell: powershell
+        run: '& "./Tests/Windows Integration Probe.ps1"'
+      - name: Disposal preflight with hostile synthetic files
+        run: python -m unittest discover -v -s Tests -p "test_windows_disposal_preflight.py"
+      - name: Task Scheduler and Defender cache scan on the disposable runner
+        run: python -m unittest discover -v -s Tests -p "test_windows_disposable_integration.py"
   preview-package:
-    needs: [guest-http, powershell-policy]
+    needs: [guest-http, powershell-policy, chromium-extension, windows-integration]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

@@ -1071,8 +1071,15 @@ try {
 
                 '/api/hitmanpro' {
                     $hmp = Find-HitmanPro
-                    if ($hmp) { Start-Process -FilePath $hmp; Send-Json $res @{ ok = $true; message = "Launched HitmanPro." } }
-                    else { Send-Json $res @{ ok = $false; message = "HitmanPro was not found in the Tools folder." } }
+                    if (-not $hmp) { Send-Json $res @{ ok = $false; message = "HitmanPro was not found in the Tools folder." }; break }
+                    # Never launch a renamed or tampered executable from a USB Tools folder.
+                    $sig = $null
+                    try { $sig = Get-AuthenticodeSignature -LiteralPath $hmp -ErrorAction Stop } catch {}
+                    if ($sig -and (Test-VendorSigner -Vendor 'HitmanPro' -Status ([string]$sig.Status) -Subject ([string]$sig.SignerCertificate.Subject))) {
+                        Start-Process -FilePath $hmp; Send-Json $res @{ ok = $true; message = "Launched HitmanPro (signature verified)." }
+                    } else {
+                        Send-Json $res @{ ok = $false; message = "HitmanPro was found but its digital signature is not a valid Sophos signature, so it was not started. Download it again from the official Sophos site." } 409
+                    }
                 }
 
                 '/api/execute' {
@@ -1280,7 +1287,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                                 $verified = $false
                                 if (Test-Path -LiteralPath $exe -PathType Leaf) {
                                     $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
-                                    $verified = ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '(?:^|,\s*)O=Malwarebytes(?: Inc\.?| Corporation)?(?:,|$)')
+                                    $verified = Test-VendorSigner -Vendor 'Malwarebytes' -Status ([string]$sig.Status) -Subject ([string]$sig.SignerCertificate.Subject)
                                 }
                                 if ($verified) {
                                     Start-Process -FilePath $exe -ErrorAction Stop

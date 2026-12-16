@@ -44,7 +44,7 @@ class OwnerReviewRuntimeTests(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), self.payload)
 
     def test_persistent_hash_only_case(self):
-        result = self.invoke(["YES", "9", str(self.file), "HASH", "0"])
+        result = self.invoke(["YES", "9", str(self.file), "HASH", "", "0"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         records = list((self.local / "PC Security Toolkit Reviews").glob("case-*.json"))
         self.assertEqual(len(records), 1, result.stdout + result.stderr)

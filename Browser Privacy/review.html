@@ -10,5 +10,8 @@
 <p>Only review candidates and allowed entries are listed. Removing a cookie can still sign you out or reset a preference. Sites may recreate trackers.</p></section>
 <section><h2>Periodic review</h2><label for="schedule">Frequency</label> <select id="schedule"><option value="0">Off</option><option value="1440">Daily</option><option value="10080">Weekly</option><option value="43200">Every 30 days</option></select> <button id="save">Save schedule</button>
 <p>Runs only when the browser can run its extension alarm. Stores counts and time, does not remove cookies. Not a background PC antivirus.</p><p id="last" role="status"></p></section>
-<section><h2>Allowlist</h2><p>Exceptions are stored locally by exact cookie identity. They apply only in this browser profile.</p><ul id="allowlist"></ul><button id="clear">Clear allowlist</button></section>
+<section><h2>Allowlist</h2><p>Exceptions are stored locally by exact cookie identity. They apply only in this browser profile.</p><ul id="allowlist"></ul><button id="clear">Clear allowlist</button>
+<h3>Sites to keep signed in</h3><p>Every cookie for these sites (and their subdomains) is kept, so you stay signed in. Sign-in, session and partitioned cookies are always kept even without an entry.</p>
+<label for="site">Website</label> <input id="site" placeholder="example.com" autocomplete="off"> <button id="addSite">Keep this site</button>
+<ul id="sites"></ul></section>
 </main><script src="rules.js"></script><script src="review.js"></script></body></html>

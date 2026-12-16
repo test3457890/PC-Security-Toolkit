@@ -2,7 +2,7 @@
 # No erase action is exposed until Windows VM safety validation is complete.
 function Get-DisposalDecision($Evidence) {
     $reasons = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($field in @('ownedScope','regularFile','localFixed','safePath','singleLink','noAlternateStreams','safeAttributes','exclusiveAccess','ntfs','verifiedHdd')) {
+    foreach ($field in @('ownedScope','notProtected','regularFile','localFixed','safePath','singleLink','noAlternateStreams','safeAttributes','exclusiveAccess','ntfs','verifiedHdd')) {
         if ($Evidence[$field] -ne $true) { $reasons.Add($field) }
     }
     return @{ eligibleForHddMethodReview = ($reasons.Count -eq 0); blockedBy = @($reasons.ToArray()); eraseEnabled = $false }
@@ -14,6 +14,7 @@ function Invoke-DisposalPreflight {
     $path = (Read-Host 'Enter an absolute file path, or press Enter to cancel').Trim('"')
     if (-not $path) { return }
     $e = @{}
+    $mediaType = 'Unknown'; $busType = 'Unknown'
     try {
         if ($path -notmatch '^[A-Za-z]:\\' -or $path.Substring(2).Contains(':')) { throw 'Only local absolute file paths are accepted.' }
         $full = [IO.Path]::GetFullPath($path)
@@ -26,6 +27,9 @@ function Invoke-DisposalPreflight {
             }
         }
         if (-not $e.ownedScope) { throw 'File is outside approved personal folders.' }
+        $protection = Test-DisposalProtectedPath -FullPath $full -ToolkitRoot (Split-Path -Parent $PSScriptRoot)
+        $e.notProtected = -not $protection.protected
+        if ($protection.protected) { throw ('Protected file: ' + ($protection.reasons -join ', ') + '. It is never offered for disposal.') }
         $file = Get-ToolkitLocalItem $full
         $e.safePath = ($null -ne $file)
         $e.regularFile = ($file -and -not $file.PSIsContainer)
@@ -57,13 +61,20 @@ function Invoke-DisposalPreflight {
                 $disk = Get-Disk -Number $partition[0].DiskNumber -ErrorAction Stop
                 $physical = @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.UniqueId -and $disk.UniqueId -and $_.UniqueId -eq $disk.UniqueId })
                 # A missing or ambiguous relationship is not treated as an HDD.
-                $e.verifiedHdd = ($physical.Count -eq 1 -and [string]$physical[0].MediaType -eq 'HDD' -and [string]$disk.BusType -in @('SATA','ATA','SAS'))
+                if ($physical.Count -eq 1) { $mediaType = [string]$physical[0].MediaType }
+                $busType = [string]$disk.BusType
+                $e.verifiedHdd = ($physical.Count -eq 1 -and $mediaType -eq 'HDD' -and $busType -in @('SATA','ATA','SAS'))
             }
         } catch { $e.verifiedHdd = $false }
         Write-Host ("Selected file: {0} ({1} bytes)" -f $file.Name,$file.Length)
     } catch { Write-Warning $_.Exception.Message }
     $decision = Get-DisposalDecision $e
     $decision | ConvertTo-Json -Depth 4 | Out-Host
+    $capability = Get-DisposalCapability -MediaType $mediaType -BusType $busType
+    Write-Host ("Storage observed: {0} (bus {1}). File-level overwrite: {2}." -f $capability.media, $busType, $capability.fileOverwrite)
+    Write-Host 'Supported options for this storage:'
+    foreach ($m in $capability.methods) { Write-Host ('  - ' + $m) }
+    Write-Host ('Recovery limits: ' + $capability.limits)
     Write-Host 'Erase is intentionally disabled pending disposable Windows VM verification. SSDs, uncertain media, other copies, backups and snapshots cannot be certified by a file-level method.'
     if ((Read-Host 'Open Microsoft SDelete documentation? Type OPEN') -ceq 'OPEN') {
         Start-Process 'https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete'

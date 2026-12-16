@@ -3,6 +3,7 @@
 param([ValidateSet('Menu','ScheduledReview','ScheduledDefenderReview')][string]$Action = 'Menu')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
+. (Join-Path $PSScriptRoot 'Owner Review Policy.ps1')
 . (Join-Path $PSScriptRoot 'Owner Disposal Policy.ps1')
 
 function Get-OwnerHealth {
@@ -71,11 +72,10 @@ function Invoke-CacheReview {
     $psi.UseShellExecute = $false
     $process = [Diagnostics.Process]::Start($psi)
     try {
-        if (-not $process.WaitForExit(900000)) {
-            Write-Warning 'Timed out waiting for Defender. It may continue scanning; inspect Windows Security. No completion is claimed.'
-            return
-        }
-        Write-Host ("Defender returned exit code {0}. Review the scan output; this value alone is not proof of a malware-free cache." -f $process.ExitCode)
+        $timedOut = -not $process.WaitForExit(900000)
+        $outcome = Get-DefenderScanOutcome -TimedOut $timedOut -ExitCode $(if ($timedOut) { $null } else { $process.ExitCode })
+        if ($outcome.clean -eq $false) { Write-Warning $outcome.message } else { Write-Host $outcome.message }
+        Write-Host ("Result state: {0}" -f $outcome.state)
     } finally { $process.Dispose() }
 }
 
@@ -175,7 +175,16 @@ function Show-QuarantineReview {
         Write-Host ("Defender returned {0} historical detection record(s). This does not establish current quarantine state." -f $detections.Count)
         $detections | Select-Object ThreatID,InitialDetectionTime,LastThreatStatusChangeTime,ActionSuccess | Format-Table -AutoSize | Out-Host
     } catch { Write-Host 'Defender detection records unavailable.' }
-    Write-Host 'Review or manage quarantine through Windows Security > Protection history. No file is restored or copied by this tool.'
+    $exe = Find-VerifiedDefender
+    if ($exe) {
+        # Read-only listing of Defender's own quarantine. Usually needs an elevated prompt.
+        try {
+            $listing = @(& $exe -Restore -ListAll 2>&1 | Select-Object -First 200)
+            if ($LASTEXITCODE -eq 0) { Write-Host 'Defender quarantine (read-only list):'; $listing | Out-Host }
+            else { Write-Host 'Defender quarantine list unavailable without administrator rights. Use Windows Security > Protection history.' }
+        } catch { Write-Host 'Defender quarantine list unavailable.' }
+    }
+    Write-Host 'Review, restore or remove quarantined items through Windows Security > Protection history. No file is restored, copied or deleted by this tool.'
     if ((Read-Host 'Open Windows Security? Type OPEN') -ceq 'OPEN') { Start-Process 'windowsdefender:' }
 }
 
@@ -183,18 +192,32 @@ function Show-PersistentLabReview {
     try {
         $vms = @(Get-VM -ErrorAction Stop)
         if (-not $vms.Count) { Write-Host 'No accessible Hyper-V VMs.'; return }
+        $enhanced = $null
+        try { $enhanced = [bool](Get-VMHost -ErrorAction Stop).EnableEnhancedSessionMode } catch {}
         foreach ($vm in $vms) {
             $adapters = @(Get-VMNetworkAdapter -VM $vm -ErrorAction Stop)
+            $connected = @($adapters | Where-Object { $_.SwitchName })
+            $switchTypes = @()
+            foreach ($a in $connected) {
+                try { $switchTypes += [string](Get-VMSwitch -Name $a.SwitchName -ErrorAction Stop | Select-Object -First 1).SwitchType } catch { $switchTypes += 'Unknown' }
+            }
             $services = @(Get-VMIntegrationService -VM $vm -ErrorAction Stop)
             $guestFileCopy = @($services | Where-Object { $_.Name -eq 'Guest Service Interface' })
-            $guestCopy = if ($guestFileCopy.Count -eq 1) { $guestFileCopy[0].Enabled } else { 'Unknown' }
-            [pscustomobject]@{
-                Name = $vm.Name
-                State = $vm.State
-                ConnectedAdapters = @($adapters | Where-Object { $_.SwitchName }).Count
-                AutomaticStart = $vm.AutomaticStartAction
-                GuestFileCopy = $guestCopy
-            } | Format-List | Out-Host
+            $guestCopy = if ($guestFileCopy.Count -eq 1) { [bool]$guestFileCopy[0].Enabled } else { $null }
+            $checkpoints = $null
+            try { $checkpoints = @(Get-VMSnapshot -VM $vm -ErrorAction Stop) } catch {}
+            $assessment = Get-LabIsolationAssessment @{
+                Name = $vm.Name; ConnectedAdapters = $connected.Count; SwitchTypes = $switchTypes
+                GuestServiceInterface = $guestCopy; AutomaticStart = [string]$vm.AutomaticStartAction
+                EnhancedSession = $enhanced; CheckpointCount = $(if ($null -ne $checkpoints) { $checkpoints.Count } else { $null })
+            }
+            Write-Host ''
+            Write-Host ("VM: {0}  State: {1}  Lab-ready: {2}" -f $vm.Name, $vm.State, $(if ($assessment.ready) { 'yes' } else { 'no' }))
+            foreach ($issue in $assessment.issues) { Write-Host ('  - ' + $issue) }
+            if ($checkpoints) {
+                Write-Host '  Checkpoints (restore them in Hyper-V Manager > Checkpoints > Apply):'
+                $checkpoints | Sort-Object CreationTime | ForEach-Object { Write-Host ("    {0}  {1}" -f $_.CreationTime, $_.Name) }
+            }
         }
     } catch { Write-Host 'Hyper-V inventory is unavailable. Do not infer isolation from this result.' }
     Write-Host 'Review only. Use a dedicated VM, no host credentials/shared folders, no connected adapters, no enhanced session or automatic startup. This tool does not start or modify VMs or import malware.'
@@ -233,6 +256,21 @@ function New-AnalysisCase {
     $output = Get-ReviewReportPath 'case'
     Write-OwnerRecord -Path $output -Record @{schema=1;time=(Get-Date).ToUniversalTime().ToString('o');sha256=$hash;sizeBytes=$size;note='Hash-only record; not a malware verdict or quarantine.'}
     Write-Host "Case saved: $output"
+    $lookup = Get-HashLookupUrl $hash
+    Write-Host 'Optional: look up this SHA-256 on VirusTotal. Only the hash is sent; the file is never uploaded.'
+    if ($lookup -and (Read-Host 'Type LOOKUP to open the hash page, or press Enter to skip') -ceq 'LOOKUP') { Start-Process $lookup }
+}
+function Show-AnalysisCases {
+    $folder = Join-Path $env:LOCALAPPDATA 'PC Security Toolkit Reviews'
+    $item = Get-ToolkitLocalItem $folder
+    if (-not $item -or -not $item.PSIsContainer) { Write-Host 'No saved cases.'; return }
+    $cases = @(Get-ChildItem -LiteralPath $item.FullName -Filter 'case-*.json' -File -ErrorAction Stop | Sort-Object LastWriteTime | Select-Object -Last 50)
+    if (-not $cases.Count) { Write-Host 'No saved cases.'; return }
+    foreach ($c in $cases) {
+        try { $d = Get-Content -LiteralPath $c.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; Write-Host ("{0}  {1}  {2} bytes" -f $d.time, $d.sha256, $d.sizeBytes) }
+        catch { Write-Host ("{0}: unreadable record" -f $c.Name) }
+    }
+    Write-Host 'Analysis tools (open manually inside your isolated VM, never on this PC): Sysinternals Sigcheck, Autoruns and Process Monitor; Microsoft Defender submission portal for false positives or missed detections.'
 }
 if ($Action -eq 'ScheduledReview') { Invoke-ScheduledReview $false; exit }
 if ($Action -eq 'ScheduledDefenderReview') { Invoke-ScheduledReview $true; exit }
@@ -242,7 +280,8 @@ while ($true) {
     Write-Host 'PC Security Toolkit - Owner Security Review'
     Write-Host '1 Status and browser inventory | 2 Scan one browser cache with Defender'
     Write-Host '3 Schedule review/Defender QuickScan | 4 Schedule status | 5 Remove schedule'
-    Write-Host '6 Defender detection history | 7 Persistent VM isolation review | 8 Secure disposal preflight | 9 Create hash-only analysis case | 0 Exit'
+    Write-Host '6 Defender detection history and quarantine | 7 Persistent VM isolation review | 8 Secure disposal preflight'
+    Write-Host '9 Create hash-only analysis case | 10 List analysis cases | 0 Exit'
     try {
         switch (Read-Host 'Choose an action') {
             '1' { Get-OwnerHealth | ConvertTo-Json -Depth 6 | Out-Host }
@@ -254,8 +293,9 @@ while ($true) {
             '7' { Show-PersistentLabReview }
             '8' { Invoke-DisposalPreflight }
             '9' { New-AnalysisCase }
+            '10' { Show-AnalysisCases }
             '0' { exit }
-            default { Write-Host 'Choose 0 through 9.' }
+            default { Write-Host 'Choose 0 through 10.' }
         }
     } catch { Write-Warning ('Action failed or is unavailable: ' + $_.Exception.Message) }
 }

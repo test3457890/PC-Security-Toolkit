@@ -1236,8 +1236,9 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read iPhone backup metadata.' } 400; break }
                     if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { Send-Json $res @{ ok = $false; message = 'Missing Engine\ios_backup_info.py helper.' } 500; break }
                     $iocFile = Join-Path $configDir 'ioc.stix2'
+                    $pw = if ($body -and $body.password) { [string]$body.password } else { '' }
                     try {
-                        $raw = & $py.Source -I $helper $iocFile 2>&1 | Out-String
+                        $raw = ($pw | & $py.Source -I $helper $iocFile 2>&1 | Out-String)
                         $parsed = $raw | ConvertFrom-Json
                         if ($null -eq $parsed) { throw "Empty helper output: $raw" }
                         Send-Json $res $parsed

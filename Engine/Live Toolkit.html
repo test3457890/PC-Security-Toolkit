@@ -517,31 +517,39 @@
       </div>
       <div id="mobileStatusBox" class="muted" style="font-size:.86rem;margin-top:8px;">Choose your device above. Plug in your iPhone/iPad (unlock &amp; tap <b>Trust</b>) or Android phone (USB debugging on), then click <b>Scan Connected Device</b>.</div>
     </div>
-    <div class="card" id="phoneCheckCard" data-mgroup="apple android">
-      <h2><span class="h-left">🛡️ Phone &amp; Watch Check (offline, read-only, no passwords) <button class="info-btn" onclick="showInfo('phoneCheck')">i</button></span>
-        <button class="btn btn-primary" onclick="startPhoneCheck()">🛡️ Start phone check</button></h2>
-      <p class="small">Checks a file you made yourself: an <b>iPhone/iPad backup</b> or an <b>Android / Wear OS bug report</b>. Nothing is installed, nothing on the device is changed, nothing is uploaded, and it never asks for your passcode or backup password. It cannot prove a device is spyware-free: most iPhone monitoring uses iCloud account access or profiles, so do the Apple checklist too.</p>
-      <div class="finding LOW" data-mgroup="apple"><b>Get Apple's free app for the backup:</b> <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Apple Devices (Microsoft Store)</button> <button class="btn btn-sec btn-sm" onclick="openThing('itunes')">🛒 iTunes (Microsoft Store)</button> <span class="small">On the web: <a href="https://apps.microsoft.com/search?query=Apple%20Devices" target="_blank" rel="noopener noreferrer">Apple Devices</a> · <a href="https://apps.microsoft.com/search?query=iTunes" target="_blank" rel="noopener noreferrer">iTunes</a> on Microsoft Store · <a href="https://www.apple.com/itunes/" target="_blank" rel="noopener noreferrer">iTunes for Windows from Apple</a> · <a href="https://support.apple.com/guide/devices-windows/welcome/windows" target="_blank" rel="noopener noreferrer">Apple Devices User Guide</a></span></div>
-      <div class="finding LOW" data-mgroup="apple"><b>iPhone / iPad backup steps (Windows 11):</b>
-        <ol class="small" style="margin:6px 0 4px 18px;padding:0;line-height:1.55;">
-          <li><b>Use Apple Devices (not iTunes) if installed:</b> on Windows 11, whenever Microsoft Store <b>Apple Devices</b>, <b>Apple Music</b>, or <b>Apple TV</b> is installed, Apple intentionally hides iPhones from iTunes. You do <b>not</b> need to sign into iTunes or an Apple ID to make a local backup.</li>
-          <li><b>Connect &amp; trust:</b> plug in your iPhone/iPad with a data-capable USB cable, unlock it, and tap <b>Trust</b> (enter your passcode if prompted).</li>
-          <li><b>Back up locally:</b> in <b>Apple Devices</b>, click your device in the left sidebar &rarr; <b>General</b> &rarr; <b>Backups</b> &rarr; choose <b>Back up all of the data on your iPhone to this PC</b> (check <b>Encrypt local backup</b> for the fullest inspection) &rarr; click <b>Back Up Now</b>.</li>
-          <li><b>Where Windows saves it:</b> <code>%USERPROFILE%\Apple\MobileSync\Backup\</code> (Microsoft Store Apple Devices/iTunes) or <code>%APPDATA%\Apple Computer\MobileSync\Backup\</code> (classic Apple.com iTunes).</li>
-          <li><b>How to scan it here (no upload needed):</b> click <b>🛡️ Start phone check</b> at the top-right of this card once the backup finishes. It stays 100% local on this PC and automatically finds your backup folder (or lets you pick it) without uploading anything.</li>
-        </ol>
-        <span class="small">Apple guides: <a href="https://support.apple.com/en-us/108967" target="_blank" rel="noopener noreferrer">back up with Windows</a> · <a href="https://support.apple.com/en-us/108796" target="_blank" rel="noopener noreferrer">with a Mac</a> · <a href="https://support.apple.com/en-us/108353" target="_blank" rel="noopener noreferrer">about encrypted backups</a> · <a href="https://support.apple.com/en-us/108809" target="_blank" rel="noopener noreferrer">where backups are kept</a>.</span>
-      </div>
-      <div class="finding LOW" data-mgroup="android"><b>Android / Wear OS:</b> on the device, Developer options &gt; Take bug report (<a href="https://developer.android.com/studio/debug/bug-report" target="_blank" rel="noopener noreferrer">how</a>), then copy the .zip to this PC.</div>
-      <div class="finding LOW"><b>Optional, recommended:</b> download the Echap stalkerware indicator list (<code>ioc.stix2</code>, CC BY 4.0) yourself from <a href="https://github.com/AssoEchap/stalkerware-indicators" target="_blank" rel="noopener noreferrer">github.com/AssoEchap/stalkerware-indicators</a>. The check asks for it.</div>
-      <div class="finding LOW"><b>Keep your original backup or bug report protected.</b> In Apple's app, you can preserve a backup under General &gt; Manage Backups &gt; Archive (<a href="https://support.apple.com/en-us/108809" target="_blank" rel="noopener noreferrer">Apple's steps</a>). Open the <i>Phone check</i> case folder to find your reports <button class="btn btn-sec btn-sm" onclick="openThing('reports')">📂 Open Reports</button>. If you may need the files as evidence, keep them on encrypted storage.</div>
-      <p class="small muted">Needs Python 3 on this PC (the toolkit does not install it). Reports go to the toolkit's Reports folder, readable only by your account. Travelling? Print the <b>Phone Emergency Quick Card</b> in the Docs folder.</p>
+    <div class="card" id="phoneCheckCard" data-mgroup="apple android" style="padding:10px 14px;">
+      <details>
+        <summary style="cursor:pointer;font-weight:600;font-size:.92rem;display:flex;justify-content:space-between;align-items:center;">
+          <span>📖 Setup Guide &amp; Advanced CLI Phone Check (Apple Devices / Android Bug Reports)</span>
+        </summary>
+        <div style="margin-top:10px;">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="small muted">Offline, read-only guide. Nothing is installed on your device or uploaded.</span>
+            <button class="btn btn-sec btn-sm" onclick="startPhoneCheck()">🛡️ Advanced CLI Check</button>
+          </div>
+          <div class="finding LOW" data-mgroup="apple"><b>Get Apple's free app for the backup:</b> <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Apple Devices (Microsoft Store)</button> <button class="btn btn-sec btn-sm" onclick="openThing('itunes')">🛒 iTunes (Microsoft Store)</button> <span class="small">Guides: <a href="https://support.apple.com/en-us/108967" target="_blank" rel="noopener noreferrer">Windows backup</a> · <a href="https://support.apple.com/en-us/108353" target="_blank" rel="noopener noreferrer">encrypted backups</a> · <a href="https://support.apple.com/en-us/108809" target="_blank" rel="noopener noreferrer">backup location</a></span></div>
+          <div class="finding LOW" data-mgroup="apple"><b>iPhone / iPad backup steps (Windows 11):</b>
+            <ol class="small" style="margin:6px 0 4px 18px;padding:0;line-height:1.55;">
+              <li><b>Use Apple Devices (not iTunes) if installed:</b> on Windows 11, whenever Microsoft Store <b>Apple Devices</b>, <b>Apple Music</b>, or <b>Apple TV</b> is installed, Apple hides iPhones from iTunes. No Apple ID sign-in is required for local backups.</li>
+              <li><b>Connect &amp; trust:</b> plug in your iPhone/iPad with a data-capable USB cable, unlock it, and tap <b>Trust</b>.</li>
+              <li><b>Back up locally:</b> in <b>Apple Devices</b>, click your device &rarr; <b>General</b> &rarr; <b>Backups</b> &rarr; <b>Back up all of the data on your iPhone to this PC</b> (check <b>Encrypt local backup</b>) &rarr; <b>Back Up Now</b>.</li>
+              <li><b>Saved automatically to:</b> <code>%USERPROFILE%\Apple\MobileSync\Backup\</code> — then click <b>📱 Inspect Local iPhone Backup</b> below.</li>
+            </ol>
+          </div>
+          <div class="finding LOW" data-mgroup="android"><b>Android / Wear OS:</b> on the device, Developer options &gt; Take bug report (<a href="https://developer.android.com/studio/debug/bug-report" target="_blank" rel="noopener noreferrer">how</a>), then copy the .zip to this PC and run <b>Advanced CLI Check</b>.</div>
+          <div class="finding LOW"><b>Stalkerware Indicators &amp; Reports:</b> Echap's indicator list (<code>Config\ioc.stix2</code>, CC BY 4.0, <a href="https://github.com/AssoEchap/stalkerware-indicators" target="_blank" rel="noopener noreferrer">AssoEchap</a>) is loaded automatically when present. <button class="btn btn-sec btn-sm" onclick="openThing('reports')">📂 Open Reports</button></div>
+        </div>
+      </details>
     </div>
     <div class="grid-2">
       <div>
         <div class="card" id="appleCard" data-mgroup="apple">
           <h2><span>🍎 iPad &amp; iPhone Local Backup Check</span><button class="btn btn-primary btn-sm" onclick="inspectLocalIosBackup()">📱 Inspect Local iPhone Backup</button></h2>
-          <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to read your local Windows Apple Devices / iTunes backup metadata offline and cross-check installed apps against the Echap stalkerware indicator list (no upload, no password needed).</div>
+          <div class="row" style="margin-bottom:10px;align-items:center;">
+            <input type="password" id="iosBackupPw" placeholder="Optional: backup password for deep Manifest.db check (never saved)" style="flex:1;min-width:220px;" autocomplete="off" onkeydown="if(event.key==='Enter') inspectLocalIosBackup()">
+            <button class="btn btn-sec btn-sm" type="button" onclick="const i=$('iosBackupPw'); i.type=(i.type==='password'?'text':'password');">👁️ Show</button>
+          </div>
+          <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to scan your local backup offline against Echap's stalkerware indicators. Leave the password blank for a quick app-list check, or enter your backup password to unlock and scan the encrypted <code>Manifest.db</code> in memory (never saved to disk).</div>
         </div>
         <div class="card" data-mgroup="android">
           <h2>🤖 Android Security Check over USB (no root needed)</h2>
@@ -1697,29 +1705,39 @@ function downloadIosBackupDoc() {
   const now = new Date().toLocaleString();
   const rows = r.backups.map(b => {
     if (b.error) return `<h2>Backup Error</h2><p>${esc(b.folder)}: ${esc(b.error)}</p>`;
-    const hits = (b.iocMatches || []).length;
-    const verdict = hits === 0
-      ? '<span style="color:#15803d;font-weight:bold;">No known stalkerware app IDs matched</span>'
-      : `<span style="color:#b91c1c;font-weight:bold;">${hits} match(es) found: ${esc(b.iocMatches.join(', '))}</span>`;
-    const appRows = (b.apps || []).map((a, i) => `<tr><td>${i + 1}</td><td><code>${esc(a)}</code></td></tr>`).join('');
+    const appHits = (b.iocMatches || []).length;
+    const manHits = (b.deepScan && b.deepScan.unlocked && b.deepScan.manifestIocMatches) ? b.deepScan.manifestIocMatches.length : 0;
+    const totalHits = appHits + manHits;
+    const banner = totalHits === 0
+      ? `<div style="background:#dcfce7;border:2px solid #16a34a;color:#14532d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>PASS &mdash; 0 Known Stalkerware Matches Found</b> (${r.iocLoaded ? r.iocCount + ' Echap indicators checked' : 'metadata checked'}${b.deepScan && b.deepScan.unlocked ? '; encrypted Manifest.db unlocked &amp; scanned' : ''})</div>`
+      : `<div style="background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>ALERT &mdash; ${totalHits} Stalkerware Indicator Match(es) Found</b></div>`;
+    const deepRow = b.deepScan
+      ? (b.deepScan.unlocked
+          ? `<tr><th align="left" style="background:#f1f5f9;">Deep Encrypted Manifest.db</th><td><b>Unlocked &amp; Scanned</b> &mdash; ${b.deepScan.totalFiles.toLocaleString()} files across ${b.deepScan.domainCount.toLocaleString()} domains · ${b.deepScan.configProfiles.length} config profile entries · ${manHits} IOC matches</td></tr>`
+          : `<tr><th align="left" style="background:#f1f5f9;">Deep Encrypted Manifest.db</th><td>Not unlocked (${esc(b.deepScan.error || 'error')})</td></tr>`)
+      : `<tr><th align="left" style="background:#f1f5f9;">Deep Encrypted Manifest.db</th><td>Skipped (no backup password entered)</td></tr>`;
+    const items = (b.appItems && b.appItems.length) ? b.appItems : (b.apps || []).map(a => ({ name: a, id: a }));
+    const appRows = items.map((a, i) => `<tr><td>${i + 1}</td><td><b>${esc(a.name)}</b></td><td><code>${esc(a.id)}</code></td></tr>`).join('');
     return `
       <h2>${esc(b.deviceName)} (${esc(b.productType)})</h2>
+      ${banner}
       <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:12px;">
         <tr><th align="left" style="background:#f1f5f9;width:30%;">iOS Version</th><td>${esc(b.iosVersion)} (Build ${esc(b.buildVersion)})</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Backup Encrypted</th><td>${b.encrypted ? 'Yes (Recommended)' : 'No'}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Backup Status</th><td>${esc(b.snapshotState || 'unknown')}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Last Backup Date</th><td>${esc(b.lastBackup)}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Installed Apps</th><td>${b.appCount}</td></tr>
-        <tr><th align="left" style="background:#f1f5f9;">Echap Stalkerware Check</th><td>${verdict} (${r.iocLoaded ? r.iocCount + ' indicators checked' : 'indicator list not loaded'})</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">App-List Stalkerware Check</th><td>${appHits === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))} (${r.iocLoaded ? r.iocCount + ' indicators' : 'no IOC file'})</td></tr>
+        ${deepRow}
         <tr><th align="left" style="background:#f1f5f9;">Local Backup Folder</th><td><code>${esc(b.folder)}</code></td></tr>
       </table>
-      <h3>Installed Application Bundle IDs (${b.appCount})</h3>
+      <h3>Installed Apps (${b.appCount})</h3>
       <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:10pt;">
-        <thead><tr style="background:#f1f5f9;"><th align="left" style="width:48px;">#</th><th align="left">Bundle ID</th></tr></thead>
+        <thead><tr style="background:#f1f5f9;"><th align="left" style="width:42px;">#</th><th align="left" style="width:36%;">App Name</th><th align="left">Apple Bundle ID</th></tr></thead>
         <tbody>${appRows}</tbody>
       </table>`;
   }).join('<hr>');
-  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - iPhone Backup Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}h2{color:#1f2937;margin-top:18px;}code{font-family:Consolas,monospace;font-size:9.5pt;}</style></head><body><h1>PC Security Toolkit — Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> Offline, read-only (no data uploaded, no passwords read)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean metadata check cannot rule out iCloud account access, configuration profiles, or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - iPhone Backup Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}h2{color:#1f2937;margin-top:18px;}code{font-family:Consolas,monospace;font-size:9pt;color:#4b5563;}</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1731,9 +1749,11 @@ function downloadIosBackupDoc() {
 }
 async function inspectLocalIosBackup() {
   const box = $('appleBox');
-  if (box) box.innerHTML = '<div class="muted small">Reading local Apple Devices / iTunes backup metadata...</div>';
+  const pwEl = $('iosBackupPw');
+  const password = pwEl ? pwEl.value : '';
+  if (box) box.innerHTML = `<div class="muted small">${password ? 'Unlocking encrypted Manifest.db in memory &amp; scanning against Echap IOCs...' : 'Reading local Apple Devices / iTunes backup metadata...'}</div>`;
   try {
-    const r = await api('/api/ios-backup-info', {});
+    const r = await api('/api/ios-backup-info', password ? { password } : {});
     if (!r || !r.ok) {
       if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect local iPhone backups.')}</div>`;
       return;
@@ -1748,13 +1768,29 @@ async function inspectLocalIosBackup() {
     for (const b of r.backups) {
       if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.folder)}</b>: ${esc(b.error)}</div>`; continue; }
       const hitCount = (b.iocMatches || []).length;
-      const cls = hitCount > 0 ? 'CRITICAL' : 'LOW';
+      const manHits = (b.deepScan && b.deepScan.unlocked && b.deepScan.manifestIocMatches) ? b.deepScan.manifestIocMatches.length : 0;
+      const totalHits = hitCount + manHits;
+      const cls = totalHits > 0 ? 'CRITICAL' : 'LOW';
+      const verdictBadge = totalHits === 0
+        ? '<span class="badge badge-on">PASS &mdash; 0 Threats Found</span>'
+        : `<span class="badge badge-off">ALERT &mdash; ${totalHits} Match(es)</span>`;
+      let deepHtml = '';
+      if (b.deepScan) {
+        if (b.deepScan.unlocked) {
+          deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #22c55e;background:rgba(34,197,94,.08);">🔓 <b>Encrypted Manifest.db Unlocked &amp; Scanned:</b> ${b.deepScan.totalFiles.toLocaleString()} files across ${b.deepScan.domainCount.toLocaleString()} domains · ${b.deepScan.configProfiles.length} config profile entries · <b>${manHits}</b> stalkerware domain matches</div>`;
+        } else {
+          deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.1);">🔒 <b>Deep scan not unlocked:</b> ${esc(b.deepScan.error || 'Incorrect password')}</div>`;
+        }
+      }
+      const items = (b.appItems && b.appItems.length) ? b.appItems : (b.apps || []).map(a => ({ name: a, id: a }));
+      const appListText = items.map(a => `${a.name}  (${a.id})`).join('\n');
       html += `<div class="finding ${cls}">
-        <b>${esc(b.deviceName)}</b> (${esc(b.productType)}) &mdash; iOS <b>${esc(b.iosVersion)}</b> (Build ${esc(b.buildVersion)})<br>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;"><b>${esc(b.deviceName)} (${esc(b.productType)}) &mdash; iOS ${esc(b.iosVersion)}</b>${verdictBadge}</div>
         <span class="small">Encrypted: <b>${b.encrypted ? 'Yes' : 'No'}</b> · Status: <b>${esc(b.snapshotState || 'unknown')}</b> · Apps: <b>${b.appCount}</b> · Last backup: ${esc(b.lastBackup)}</span><br>
-        <span class="small"><b>Stalkerware IOC matches:</b> ${hitCount === 0 ? '0 matches found in installed app IDs' : esc(b.iocMatches.join(', '))}</span><br>
-        <span class="small muted">Folder: <code>${esc(b.folder)}</code></span>
-        <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Show all ${b.appCount} installed app bundle IDs</summary><pre style="max-height:180px;overflow:auto;font-size:.78rem;margin-top:6px;">${esc((b.apps || []).join('\n'))}</pre></details>
+        <span class="small"><b>App-list IOC matches:</b> ${hitCount === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))}</span>
+        ${deepHtml}
+        <div class="small muted" style="margin-top:4px;">Folder: <code>${esc(b.folder)}</code></div>
+        <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Show all ${b.appCount} installed apps (with friendly names)</summary><pre style="max-height:200px;overflow:auto;font-size:.78rem;margin-top:6px;">${esc(appListText)}</pre></details>
       </div>`;
     }
     if (box) box.innerHTML = html;

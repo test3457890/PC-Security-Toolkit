@@ -1,7 +1,37 @@
 # Browser privacy and security expansion
 
-Unreleased Owner Mode and Guest Mode prototype. Windows runtime and real browser integration tests
-are still required. Do not merge or publish until the owner reviews the PR.
+Unreleased Owner Mode and Guest Mode prototype, integrated with Network Rescue (#10) and
+Watch Mode (#11) on `integration/v3.3`. Destructive disposal stays disabled. Branded-browser,
+Hyper-V and Windows Sandbox runtime checks still need a disposable Windows VM; see
+[Integration Test Report](Integration%20Test%20Report.md) for what was and was not verified.
+
+## Added during integration review
+
+- **HitmanPro signature check.** `/api/hitmanpro` now starts HitmanPro only when its
+  Authenticode signature is valid and the signer is Sophos Ltd (or SurfRight B.V. for older
+  builds). Before this, any file named `HitmanPro x64.exe` in `Tools\` was launched.
+- **Defender scan outcome.** The cache scan reports `no_detections_reported` (exit 0),
+  `detections_reported` (exit 2), `failed` (any other code) or `timed_out`. Only exit 0 is
+  shown as "no detections", and even then only for known signatures at that moment.
+- **Disposal protections and disclosure.** The preflight now refuses toolkit files,
+  `desktop.ini`/`NTUSER.*`, anything under `.git`, files in OneDrive/Dropbox/Google Drive/
+  iCloud/Box folders (other copies likely) and containers/backups (`.pst`, `.ost`, `.vhdx`,
+  `.vmdk`, `.bak`). It prints the storage type with what each method can and cannot do:
+  HDD = overwrite candidate (still disabled), SSD = overwrite not effective (use TRIM,
+  BitLocker or whole-drive crypto-erase), unknown = no method. Erase stays disabled.
+- **Isolation review.** For each Hyper-V VM: lab-ready yes/no with reasons (connected
+  External/Internal switch, Guest Service Interface, automatic start, enhanced session,
+  missing clean checkpoint). Private-switch lab networking is allowed with a note.
+  Checkpoints are listed with the manual restore path. The toolkit still never starts,
+  changes, checkpoints or restores a VM.
+- **Quarantine and cases.** Menu 6 adds a read-only `MpCmdRun -Restore -ListAll` listing of
+  Defender's own quarantine (usually needs an elevated prompt). Menu 10 lists saved
+  hash-only cases. After saving a case, the owner may type `LOOKUP` to open the VirusTotal
+  page for that SHA-256. Only the hash is sent, never the file.
+- **Browser companion 0.2.0.** Firefox 128+ support: `background.scripts` + gecko ID, passes
+  `web-ext lint` with 0 errors. Site-level "Keep site" / "Sites to keep signed in" list keeps
+  every cookie of a site and its subdomains. Protected session/auth cookies are always kept
+  first. Unlisted schedule intervals are refused.
 
 ## Implemented in this branch
 
@@ -66,14 +96,16 @@ For an owned test browser profile, open the full clone's Owner Mode and go to Br
 Privacy & Tools > Open companion folder. In Chrome 132+ open its extensions page,
 enable its developer tools for unpacked extensions if permitted, and select Load
 unpacked > Browser Privacy. Click the extension icon, Scan cookies, and review the
-website permission prompt. Edge/Brave compatibility and Windows runtime remain pending;
+website permission prompt. In Firefox, open `about:debugging` > This Firefox > Load Temporary Add-on and select
+`manifest.json`. Edge/Brave compatibility and Windows runtime remain pending;
 do not bypass a managed browser's policies. This is not a browser-store release.
 
 The browser cookie API supplies whole cookie objects in memory; the companion projects
 only name/domain/path/store and flags, does not access the value field, and does not log,
 persist, export or transmit cookie values. It reads only the accessible default cookie
 store; partitioned cookies are not targeted. Incognito is disallowed. An exact cookie
-identity exception is local to this browser profile, not a blanket domain exemption.
+identity exception is local to this browser profile. A separate, explicit site entry keeps
+every cookie of that site and its subdomains (for staying signed in).
 Unknown cookies, likely authentication/session cookies and HttpOnly cookies are kept.
 Tracker patterns are deliberately limited, heuristic, and versioned with source; no
 malware verdict is made on cookies and unknown does not mean safe. Cookie removal is
@@ -100,8 +132,8 @@ Do not treat a site/domain as entirely safe or malicious.
   first, no forced cleanup, no dumping browser passwords, token values, browsing history
   or raw cache contents. Differentiate malware detections from tracker/privacy findings.
 - Integrate existing extension inventory with verified, dated reputation indicators,
-  explain risk evidence and false positives. Support Firefox separately using reviewed
-  WebExtensions permissions. Add tracker blocking via browser-native protections; do not
+  explain risk evidence and false positives. Firefox loads the same companion (manifest
+  lint only; a real Firefox run is still pending). Add tracker blocking via browser-native protections; do not
   remove all cookies for a site. Test Chrome, Edge and Brave with disposable profiles.
 - Verify the implemented visible limited Windows Task Scheduler job on owned disposable Windows VMs, task duplicate and conflict handling, current-user permissions, battery/sleep behavior and execution timeouts. Verify QuickScan follows Defender policy only when expressly selected.
 

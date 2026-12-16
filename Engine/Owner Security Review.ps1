@@ -2,6 +2,11 @@
 # Do not run on school/work/borrowed computers. Uses Windows APIs with current-user privileges.
 param([ValidateSet('Menu','ScheduledReview','ScheduledDefenderReview')][string]$Action = 'Menu')
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 started from a PowerShell 7 window inherits PowerShell 7's module
+# path, which breaks built-in modules such as Microsoft.PowerShell.Security (signature checks).
+if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') {
+    $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules')) | Where-Object { $_ }) -join ';'
+}
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
 . (Join-Path $PSScriptRoot 'Owner Review Policy.ps1')
 . (Join-Path $PSScriptRoot 'Owner Disposal Policy.ps1')
@@ -29,6 +34,7 @@ function Get-OwnerHealth {
 }
 
 function Find-VerifiedDefender {
+    $script:defenderLookupNote = 'No MpCmdRun.exe found in the Defender platform or Program Files folders.'
     $paths = @()
     $platform = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform'
     $root = Get-ToolkitLocalItem $platform
@@ -45,7 +51,8 @@ function Find-VerifiedDefender {
             try {
                 $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName -ErrorAction Stop
                 if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '(?:^|,\s*)O=Microsoft Corporation(?:,|$)') { return $file.FullName }
-            } catch {}
+                $script:defenderLookupNote = ("{0}: signature status {1}." -f $file.FullName, $sig.Status)
+            } catch { $script:defenderLookupNote = ("{0}: signature could not be checked ({1})." -f $file.FullName, $_.Exception.Message) }
         }
     }
     return $null
@@ -56,7 +63,7 @@ function Invoke-CacheReview {
     $targets = @($rows | ForEach-Object { $_.targets } | Where-Object { $_ } | Sort-Object -Unique)
     if (-not $targets.Count) { Write-Host 'No supported current-user browser cache folders observed.'; return }
     $exe = Find-VerifiedDefender
-    if (-not $exe) { Write-Host 'A verified Microsoft Defender command-line scanner was not found.'; return }
+    if (-not $exe) { Write-Host ('A verified Microsoft Defender command-line scanner was not found. ' + $script:defenderLookupNote); return }
     for ($i=0; $i -lt $targets.Count; $i++) { Write-Host ("{0}: {1}" -f ($i+1), $targets[$i]) }
     $choice = 0
     if (-not [int]::TryParse((Read-Host 'Select one cache folder number (0 cancels)'), [ref]$choice) -or $choice -lt 1 -or $choice -gt $targets.Count) { return }

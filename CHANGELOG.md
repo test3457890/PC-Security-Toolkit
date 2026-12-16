@@ -4,6 +4,22 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
+
+- Merged Network Rescue (#10), Watch Mode (#11) and Browser Privacy / Guest inventory / Owner Security Review (#12). Conflicts were only in the CI workflow, README and changelog; both sides were kept.
+- Security: Owner Mode now starts HitmanPro only when its Authenticode signature is valid and the signer is Sophos Ltd or SurfRight B.V. Before this, any file with the expected name in `Tools\` was launched. Signer matching for Malwarebytes and HitmanPro is a shared, tested pure function (`Test-VendorSigner`).
+- Owner Security Review:
+  - The Defender cache scan reports `no_detections_reported`, `detections_reported`, `failed` or `timed_out`. Unknown exit codes are never reported as clean.
+  - The secure-disposal preflight refuses protected files (toolkit, profile files, `.git`, cloud-sync folders, containers and backups) and explains, per storage type, what HDD, SSD and unknown media allow. Erase remains disabled.
+  - The VM isolation review grades each Hyper-V VM for lab use and lists checkpoints. It also lists Defender's quarantine read-only, lists saved hash-only cases, and offers an optional hash-only VirusTotal lookup.
+- Browser companion 0.2.0: Firefox 128+ manifest support, a site-level "keep signed in" list, and interval validation.
+- Tests:
+  - new `Engine/Owner Review Policy.ps1` fixtures
+  - hostile synthetic disposal fixtures on Windows (hard link, alternate stream, hidden, read-only, open handle, junction, outside scope, protected names)
+  - Task Scheduler register/inspect/run/duplicate/remove tests and Defender cache scans (harmless file and the EICAR test string), only on disposable GitHub Windows runners (`PCST_DISPOSABLE_WINDOWS=1`)
+  - a read-only Windows integration probe and Firefox `web-ext lint`
+- Known limitations: see `Docs/Integration Test Report.md`. Edge, Brave and a real Firefox run, Hyper-V, Windows Sandbox, the Rescue Link two-PC cable mode and native permission prompts have not been tested on a real or disposable desktop Windows VM.
+
 ## 2026-12-15 (unreleased prototype)
 - Owner Mode Browser Privacy & Tools tab: optional local browser companion, Windows privacy/security settings links, Malwarebytes launcher with vendor fallback, empty isolated Sandbox profile, and official security-tool and secure-disposal guidance.
 - Guest Mode browser presence inventory on Windows/macOS/Linux; no cookie database content or new Guest permissions. Missing registry observations remain unknown.

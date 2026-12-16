@@ -1,0 +1,125 @@
+# Browser privacy and security expansion
+
+Unreleased Owner Mode prototype. Windows runtime and real browser integration tests
+are still required. Do not merge or publish until the owner reviews the PR.
+
+## Implemented in this branch
+
+- Owner dashboard: Browser Privacy & Tools tab, plus Malwarebytes next to HitmanPro.
+- Optional Chromium MV3 companion: explicit site permissions, manual cookie metadata
+  review, limited tracker heuristics, conservative keep-by-default classification,
+  exact identity allowlist and individually confirmed removal via browser API.
+- Opt-in daily, weekly or 30-day periodic aggregate review while browser alarms run.
+  No auto-removal, no daemon, no whole-PC scan, no off-device service.
+- Owner-only POST route with fixed launch targets (no client-supplied path or command).
+  Windows camera, microphone, location, firewall and security settings are opened, not
+  silently changed. Malwarebytes launches only from the known Program Files location
+  when Authenticode is valid and the signer matches the expected organization; otherwise
+  opens the vendor page. Installed path and signer assumptions require Windows testing.
+- Optional empty Windows Sandbox configuration, with network, clipboard, camera,
+  microphone, printer and vGPU disabled and Protected Client requested. No mapped
+  host folders or logon commands. It does not install/enable Sandbox, import samples,
+  or persist its state. Availability and isolation depend on Windows edition/policy.
+- Official links for Defender file/folder scans, Malwarebytes, Process Monitor, TCPView,
+  Wireshark, SDelete and NIST sanitization guidance. Downloads/installations remain
+  user's decision. Guest routes, package allowlist and default behavior are unchanged.
+
+## Browser companion: operation and privacy
+
+For an owned test browser profile, open the full clone's Owner Mode and go to Browser
+Privacy & Tools > Open companion folder. In Chrome 132+ open its extensions page,
+enable its developer tools for unpacked extensions if permitted, and select Load
+unpacked > Browser Privacy. Click the extension icon, Scan cookies, and review the
+website permission prompt. Edge/Brave compatibility and Windows runtime remain pending;
+do not bypass a managed browser's policies. This is not a browser-store release.
+
+The browser cookie API supplies whole cookie objects in memory; the companion projects
+only name/domain/path/store and flags, does not access the value field, and does not log,
+persist, export or transmit cookie values. It reads only the accessible default cookie
+store; partitioned cookies are not targeted. Incognito is disallowed. An exact cookie
+identity exception is local to this browser profile, not a blanket domain exemption.
+Unknown cookies, likely authentication/session cookies and HttpOnly cookies are kept.
+Tracker patterns are deliberately limited, heuristic, and versioned with source; no
+malware verdict is made on cookies and unknown does not mean safe. Cookie removal is
+irreversible, may log out the user, and may race site activity. The extension checks the
+browser-selected cookie identity immediately before removal and checks the result;
+there is no atomic compare-and-delete API. Sites can recreate removed cookies.
+
+The allowlist is stored in chrome.storage.local. Schedule defaults off, can be stopped
+anytime and stores the latest count summary and timestamp only. Browser alarms may
+be delayed while closed/asleep and a reset can delay the next scan. Revoke site access
+and clear preferences stops alarms, clears settings and revokes host access; uninstall
+the extension when no longer needed. A scan may be incomplete or unavailable if
+permissions are denied. No data is shared with the Owner Mode dashboard.
+
+Example: for Google, _ga and _ga_* may be analytics candidates. SID and other likely
+auth cookies are protected. Keeping sessions is a best-effort feature, not a guarantee.
+Do not treat a site/domain as entirely safe or malicious.
+
+## Subsequent work (not implemented)
+
+### Browser/PC threat detection
+- Dedicated cache/download file scan using approved installed Defender (signature and
+  availability checks, user-selected browser profiles and bounded file scope); scan-only
+  first, no forced cleanup, no dumping browser passwords, token values, browsing history
+  or raw cache contents. Differentiate malware detections from tracker/privacy findings.
+- Integrate existing extension inventory with verified, dated reputation indicators,
+  explain risk evidence and false positives. Support Firefox separately using reviewed
+  WebExtensions permissions. Add tracker blocking via browser-native protections; do not
+  remove all cookies for a site. Test Chrome, Edge and Brave with disposable profiles.
+- Visible optional Windows Task Scheduler job in an owned PC, default off, scan-only,
+  least privilege, explicit install/remove and schedule/last-run status. No startup
+  persistence or task creation in the current branch. Prevent duplicate jobs, log only
+  counts and errors, respect battery/idle/timeouts, and leave all remediation manual.
+
+### Secure file disposal
+- A separate Owner-only module, no blanket drive wipe, no log clearing, no recursion or
+  unattended deletion. File picker, dry-run showing selected file/volume/size, ownership
+  and device type, explicit irreversible confirmation. Reject Windows/system locations,
+  paths outside selected scope, reparse points, hard links, inaccessible files and
+  policies; refuse when storage type is unknown or unsupported.
+- Prefer vetted platform/vendor methods, do not add an unverified bundled executable.
+  Verify outcome only within the supported method and report failures without claiming
+  unrecoverability. HDD file overwrite and SSD media-level sanitization differ; SSD wear
+  leveling, cloud sync, other copies, backups and snapshots defeat a file-level promise.
+  Arbitrary RAM, pagefile or OS log wiping is not a feature. Recommend encryption at
+  rest, appropriate vendor-supported media sanitization and backup lifecycle planning.
+- Test explicit cancellation, aliases/reparse points, permissions, open handles, partial
+  writes, low space, interruptions, unsupported media and truthful status in disposable
+  Windows VMs. Require owner approval before destructive operations are enabled.
+
+### Persistent quarantine and analysis
+- Keep quarantined items separate from executable analysis environments. Use existing
+  endpoint protection quarantine where possible. For a future vault, design durable
+  access-controlled non-executable storage, validated metadata, hashes, evidence review,
+  restore only after explicit false-positive verification, and retention controls. No
+  auto execution, no untrusted sample upload, no auto-restoration.
+- For persistent analysis use an explicitly configured dedicated VM, separate from the
+  host and personal data, with snapshots and no host sharing, credentials or internet
+  by default. Only a controlled lab network if approved. Tools may be installed
+  manually from official vendor sources; review signatures and licenses. Use safe
+  synthetic test artifacts rather than live malware during routine development.
+- Windows Sandbox is nonpersistent. Test actual isolation, network denial, no host
+  clipboard/mappings and shutdown on supported Windows before enabling production use.
+
+## Test requirements
+
+Pure rules, manifest, JS syntax, Sandbox XML and Guest route checks:
+`python -m unittest discover -s Tests -p "test_browser_privacy.py" -v`.
+Windows negative-route coverage in `Tests/test_owner_mode.py` does not launch tools.
+In an owned disposable Windows VM with synthetic browser data, verify denied permissions,
+false positives, authentication preservation, ambiguous same-name cookies, partitioned
+cookies, cancellation, removal/recreation, allowlist persistence, alarms and revocation,
+browser compatibility, settings launches, signed app launch/fallback, and Sandbox
+isolation. Do not run destructive actions on CI hosts. No Windows VM or live browser
+integration evidence is claimed by this branch.
+
+## Primary references
+
+- Chrome Cookies API: https://developer.chrome.com/docs/extensions/reference/api/cookies
+- Chrome Alarms API: https://developer.chrome.com/docs/extensions/reference/api/alarms
+- Windows settings: https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings-app
+- Firewall control panel: https://learn.microsoft.com/en-us/windows/win32/shell/controlpanel-canonical-names
+- Windows Sandbox: https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file
+- NIST SP 800-88 Rev. 2: https://csrc.nist.gov/pubs/sp/800/88/r2/final
+- Microsoft SDelete: https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete

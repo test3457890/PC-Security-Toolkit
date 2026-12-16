@@ -1254,6 +1254,51 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     Send-Json $res @{ ok = $true; message = "Report saved to the USB: Reports\$([IO.Path]::GetFileName($file))" }
                 }
 
+                '/api/privacy-open' {
+                    if ($method -cne 'POST') { Send-Json $res @{ ok = $false; message = 'POST required.' } 405; break }
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
+                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
+                    try {
+                        $resultMessage = 'Launch requested. Review the opened application or Windows settings.'
+                        switch -CaseSensitive ($body.what) {
+                            'camera' { Start-Process 'ms-settings:privacy-webcam' -ErrorAction Stop }
+                            'microphone' { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop }
+                            'location' { Start-Process 'ms-settings:privacy-location' -ErrorAction Stop }
+                            'firewall' { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\control.exe') -ArgumentList '/name Microsoft.WindowsFirewall' -ErrorAction Stop }
+                            'security' { Start-Process 'windowsdefender:' -ErrorAction Stop }
+                            'browser-folder' {
+                                $folder = Join-Path $rootDir 'Browser Privacy'
+                                if (-not (Test-Path -LiteralPath (Join-Path $folder 'manifest.json') -PathType Leaf)) { throw 'Browser companion missing.' }
+                                Start-Process explorer.exe -ArgumentList ('"' + $folder + '"') -ErrorAction Stop
+                            }
+                            'malwarebytes-site' { Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop }
+                            'malwarebytes' {
+                                $exe = Join-Path $env:ProgramFiles 'Malwarebytes\Anti-Malware\mbam.exe'
+                                $verified = $false
+                                if (Test-Path -LiteralPath $exe -PathType Leaf) {
+                                    $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
+                                    $verified = ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '(?:^|,\s*)O=Malwarebytes(?: Inc\.?| Corporation)?(?:,|$)')
+                                }
+                                if ($verified) {
+                                    Start-Process -FilePath $exe -ErrorAction Stop
+                                } else {
+                                    Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop
+                                    $resultMessage = 'No verified installation found; opened the official Malwarebytes page.'
+                                }
+                            }
+                            'sandbox' {
+                                $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
+                                $profile = Join-Path $engineDir 'Isolated Workspace.wsb'
+                                if (-not (Test-Path -LiteralPath $sandbox -PathType Leaf) -or -not (Test-Path -LiteralPath $profile -PathType Leaf)) { throw 'Sandbox unavailable.' }
+                                Start-Process -FilePath $sandbox -ArgumentList ('"' + $profile + '"') -ErrorAction Stop
+                            }
+                            default { throw 'Unknown target.' }
+                        }
+                        Send-Json $res @{ ok = $true; message = $resultMessage }
+                    } catch { Send-Json $res @{ ok = $false; message = 'This tool or settings page is unavailable. Check Windows edition, installation and device policy.' } 409 }
+                }
+
                 '/api/open' {
                     $what = [string]$body.what
                     $known = $true

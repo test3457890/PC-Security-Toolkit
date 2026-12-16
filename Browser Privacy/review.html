@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Browser Privacy | PC Security Toolkit</title>
+<link rel="stylesheet" href="review.css"></head>
+<body><main>
+<header><h1>Browser Privacy</h1><p>Review suspected tracking cookies in this browser profile. Unknown cookies and likely sign-in cookies are kept. Nothing is uploaded or deleted automatically.</p></header>
+<section><h2>Cookie review</h2><p>Scanning requires your permission to inspect cookies on websites. The browser API exposes cookie objects; this extension uses only metadata, never displays or stores cookie values.</p>
+<div class="actions"><button id="scan">Scan cookies</button><button id="forget">Revoke site access and clear preferences</button></div>
+<p id="status" role="status">No scan performed yet.</p><p id="counts"></p>
+<div class="tablewrap"><table><thead><tr><th>Domain</th><th>Cookie</th><th>Path</th><th>Finding</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Only review candidates and allowed entries are listed. Removing a cookie can still sign you out or reset a preference. Sites may recreate trackers.</p></section>
+<section><h2>Periodic review</h2><label for="schedule">Frequency</label> <select id="schedule"><option value="0">Off</option><option value="1440">Daily</option><option value="10080">Weekly</option><option value="43200">Every 30 days</option></select> <button id="save">Save schedule</button>
+<p>Runs only when the browser can run its extension alarm. Stores counts and time, does not remove cookies. Not a background PC antivirus.</p><p id="last" role="status"></p></section>
+<section><h2>Allowlist</h2><p>Exceptions are stored locally by exact cookie identity. They apply only in this browser profile.</p><ul id="allowlist"></ul><button id="clear">Clear allowlist</button></section>
+</main><script src="rules.js"></script><script src="review.js"></script></body></html>

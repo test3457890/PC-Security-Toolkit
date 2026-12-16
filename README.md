@@ -67,6 +67,16 @@ Owner Mode is the restored v3.1 toolkit, not the planned Secure Session USB belo
 the rollback limits in "What changed from v3.1" still apply. Never use it on a borrowed,
 school or work computer.
 
+## Browser privacy and security tools (unreleased prototype)
+
+The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab. The optional
+Chromium companion reviews cookie metadata, offers individual tracker removal and
+an exact-cookie allowlist, and supports opt-in periodic count-only review. It is
+not a malware scanner. Windows settings, Malwarebytes and an empty isolated Sandbox
+are optional launch targets. Secure file disposal, whole-PC scheduled scans and
+persistent malware analysis are separately planned; Windows/browser validation is
+pending. See [the expansion scope and test plan](Docs/Browser%20Privacy%20and%20Security%20Expansion.md).
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |

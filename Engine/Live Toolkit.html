@@ -298,6 +298,7 @@
       <button class="btn btn-sec" onclick="openThemes()">🎨 Themes</button>
       <button class="btn btn-primary" onclick="runLiveScan()">🔍 Rescan PC</button>
       <button class="btn btn-amber" onclick="launchHitmanPro()">🛡️ Run HitmanPro</button>
+      <button class="btn btn-sec" onclick="privacyOpen('malwarebytes')">Malwarebytes</button>
       <button class="btn btn-sec" onclick="saveReport()">📄 Save Report</button>
       <button class="btn btn-red" id="stopBtn" onclick="shutdownServer()" style="display:none;">⏹️ Stop Server</button>
     </div>
@@ -317,6 +318,7 @@
     <button class="tab-btn" data-tab="tab7">👨‍👩‍👧 Family Plan</button>
     <button class="tab-btn" data-tab="tab8">🛟 Recovery Mode</button>
     <button class="tab-btn" data-tab="tab9">📄 Reports & Logs</button>
+    <button class="tab-btn" data-tab="tab10">Browser Privacy & Tools</button>
   </nav>
 
   <!-- TAB 1: OVERVIEW -->
@@ -616,6 +618,55 @@
     </div>
   </section>
 
+  <section id="tab10" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Browser privacy review</h2>
+        <p>Optional local companion for Chromium browsers (Chrome 132+, Edge and Brave pending validation). Install the unpacked extension only on a browser profile you own. Review tracker candidates, keep individual cookies on an allowlist, and opt in to daily, weekly or 30-day scans. No automatic deletion.</p>
+        <div class="row"><button class="btn btn-primary" onclick="privacyOpen('browser-folder')">Open companion folder</button></div>
+        <p class="small muted">Open your browser's extensions page, choose Load unpacked, select the Browser Privacy folder, then click the toolbar icon. The extension asks for website access when you first scan. Keep unknown and session cookies; matches are not proof of malware.</p>
+        <h3>Browser cache & downloads</h3>
+        <p>Use a Defender custom scan on browser cache or download folders to inspect their contents for actual threats. The cookie companion does not scan files, programs or extensions for malware.</p>
+        <button class="btn btn-sec" onclick="privacyOpen('security')">Open Windows Security</button>
+        <a href="https://support.microsoft.com/en-us/windows/experience/scan-an-item-with-windows-security" target="_blank" rel="noopener noreferrer">Scan a file or folder</a>
+      </div>
+      <div class="card">
+        <h2>Windows privacy controls</h2>
+        <p>Open the exact Windows settings page to review and change permissions yourself. No silent registry edits or disabling endpoint protection.</p>
+        <div class="row">
+          <button class="btn btn-sec" onclick="privacyOpen('camera')">Camera access</button>
+          <button class="btn btn-sec" onclick="privacyOpen('microphone')">Microphone access</button>
+          <button class="btn btn-sec" onclick="privacyOpen('location')">Location access</button>
+          <button class="btn btn-sec" onclick="privacyOpen('firewall')">Firewall</button>
+          <button class="btn btn-sec" onclick="privacyOpen('security')">Windows Security</button>
+        </div>
+        <p class="small muted">Permissions are governed by Windows, device policies and application type. These buttons open settings; they do not report that hardware is turned off.</p>
+        <h3>Second opinion</h3>
+        <div class="row"><button class="btn btn-sec" onclick="privacyOpen('malwarebytes')">Open Malwarebytes</button><button class="btn btn-sec" onclick="privacyOpen('malwarebytes-site')">Official download</button></div>
+        <p class="small muted">Launches a verified, installed copy when found; otherwise opens the official vendor page. No automatic download or installation.</p>
+      </div>
+      <div class="card">
+        <h2>Isolated workspace</h2>
+        <p>Optional Windows Sandbox starts a disposable, empty workspace without network, clipboard, host folder mappings, camera or microphone. Closing it destroys its session. Do not open malware on the host.</p>
+        <button class="btn btn-sec" onclick="if(confirm('Launch an empty isolated Windows Sandbox? Its session is disposable.')) privacyOpen('sandbox')">Launch empty sandbox</button>
+        <p>Persistent quarantine and a dedicated analysis VM are planned separately. Use Defender Protection history for existing detected threats. Do not restore a suspicious item simply to inspect it.</p>
+        <div class="row">
+          <button class="btn btn-sec" onclick="privacyOpen('security')">Protection history</button>
+          <a href="https://learn.microsoft.com/en-us/sysinternals/downloads/procmon" target="_blank" rel="noopener noreferrer">Process Monitor</a>
+          <a href="https://learn.microsoft.com/en-us/sysinternals/downloads/tcpview" target="_blank" rel="noopener noreferrer">TCPView</a>
+          <a href="https://www.wireshark.org/download.html" target="_blank" rel="noopener noreferrer">Wireshark</a>
+        </div>
+        <p class="small muted">Tool links are for approved, isolated test environments. No sample is executed or sent to an online service by this toolkit.</p>
+      </div>
+      <div class="card">
+        <h2>Secure file disposal</h2>
+        <p>File overwrite is not the same as complete media sanitization. SSD wear leveling, snapshots, backups, cloud sync, page files and other copies may survive deletion. This preview does not claim to erase them or clear arbitrary RAM.</p>
+        <p>Use the official Microsoft SDelete documentation for owner-selected files and NIST media sanitization guidance when retiring a drive. The integrated shredder requires separate review and destructive-operation testing before enablement.</p>
+        <div class="row"><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete" target="_blank" rel="noopener noreferrer">Microsoft SDelete</a><a href="https://csrc.nist.gov/pubs/sp/800/88/r2/final" target="_blank" rel="noopener noreferrer">NIST sanitization guidance</a></div>
+      </div>
+    </div>
+  </section>
+
   <footer class="small muted" style="margin-top:24px; padding-top:12px; border-top:var(--bw) solid var(--border); text-align:center;">
     No security tool can promise 100% protection. Nothing connected to the internet is ever completely safe.
     This toolkit's job is to make attackers work harder and to help you notice when something is wrong.
@@ -667,6 +718,7 @@ async function runAction(path, body) {
   return j;
 }
 function openThing(what) { return runAction('/api/open', { what }); }
+function privacyOpen(what) { return runAction('/api/privacy-open', { what }); }
 
 // ============================================================================
 // Tabs

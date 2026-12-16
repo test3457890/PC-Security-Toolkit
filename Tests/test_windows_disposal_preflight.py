@@ -95,7 +95,8 @@ class DisposalPreflightTests(unittest.TestCase):
         inner = self.make("behind junction.txt", target)
         junction = self.downloads / "link"
         subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(target)], check=True, capture_output=True)
-        self.assertBlocked(junction / "behind junction.txt", "regularFile")
+        out = self.assertBlocked(junction / "behind junction.txt", "canonicalPath")
+        self.assertIn("alias of another location", out)
         self.assertEqual(inner.read_bytes(), PAYLOAD)
 
     def test_outside_personal_folders_blocked(self):
@@ -109,6 +110,55 @@ class DisposalPreflightTests(unittest.TestCase):
             out = self.assertBlocked(path, "notProtected")
             self.assertIn("Protected file", out)
             self.assertEqual(path.read_bytes(), PAYLOAD)
+
+    def test_short_8dot3_name_blocked(self):
+        import ctypes
+        path = self.make("fixture.txt", self.downloads / "A long folder name for short paths")
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, 1024)
+        short = buf.value if n else ""
+        if not short or short.lower() == str(path).lower():
+            self.skipTest("8.3 short names are disabled on this volume")
+        out = self.assertBlocked(short, "canonicalPath")
+        self.assertIn("Path not accepted", out)
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+
+    def test_trailing_dot_and_device_prefix_blocked(self):
+        path = self.make()
+        for alias in (str(path) + ".", str(path) + " ", "\\\\?\\" + str(path), "//localhost/" + str(path).replace("\\", "/")):
+            out = self.assertBlocked(alias, "canonicalPath")
+            self.assertIn("Path not accepted", out)
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+
+    def test_subst_drive_alias_blocked(self):
+        path = self.make()
+        letter = next((c for c in "QRSTUVWXYZ" if not os.path.exists(c + ":\\")), None)
+        if letter is None:
+            self.skipTest("No free drive letter for subst")
+        subprocess.run(["subst", letter + ":", str(self.downloads)], check=True, capture_output=True)
+        try:
+            out = self.assertBlocked(letter + ":\\fixture.txt", "canonicalPath")
+            self.assertIn("alias of another location", out)
+        finally:
+            subprocess.run(["subst", letter + ":", "/d"], capture_output=True)
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+
+    def test_custom_cloud_sync_folders_blocked(self):
+        onedrive = self.downloads / "Work Synced Files"
+        path = self.make("report.txt", onedrive)
+        self.env["OneDriveCommercial"] = str(onedrive)
+        out = self.assertBlocked(path, "notProtected")
+        self.assertIn("cloud_synced_copy_likely", out)
+        del self.env["OneDriveCommercial"]
+        dropbox = self.downloads / "Team Share"
+        other = self.make("plan.txt", dropbox)
+        dbdir = self.local / "Dropbox"
+        dbdir.mkdir()
+        (dbdir / "info.json").write_text(json.dumps({"business": {"path": str(dropbox)}}), encoding="utf-8")
+        out = self.assertBlocked(other, "notProtected")
+        self.assertIn("cloud_synced_copy_likely", out)
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+        self.assertEqual(other.read_bytes(), PAYLOAD)
 
     def test_cancel_and_missing_file(self):
         result = subprocess.run(["powershell.exe", "-NoProfile", "-File", str(SCRIPT)],

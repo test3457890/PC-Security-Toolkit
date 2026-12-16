@@ -7,7 +7,7 @@ async function periodicScan() {
   try {
     const {interval, allowlist = [], sites = []} = await chrome.storage.local.get(["interval", "allowlist", "sites"]);
     if (!interval || !await chrome.permissions.contains({origins})) return;
-    const rows = (await chrome.cookies.getAll({})).map(c => PrivacyRules.summarize(c, allowlist, sites));
+    const rows = (await PrivacyRules.getAllCookies(chrome.cookies)).map(c => PrivacyRules.summarize(c, allowlist, sites));
     const counts = {review: 0, allowed: 0, protected: 0, unknown: 0};
     for (const row of rows) counts[row.category]++;
     const latest = await chrome.storage.local.get("interval");

@@ -6,6 +6,11 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+// PCST_BROWSER_EXECUTABLE runs the same checks in a branded Chromium browser (Chrome, Edge,
+// Brave). Branded builds may refuse --load-extension; that is reported as NOT TESTED (exit 3),
+// never as a pass.
+const executable = process.env.PCST_BROWSER_EXECUTABLE || "";
+const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(executable) : "Playwright Chromium");
 
 (async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "pcst-browser-fixture-"));
@@ -19,17 +24,24 @@ const { chromium } = require("playwright");
     delete manifest.optional_host_permissions;
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
     context = await chromium.launchPersistentContext(path.join(temp,"profile"), {
-      channel:"chromium",headless:true,
-      args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]
+      ...(executable ? {executablePath: executable} : {channel:"chromium"}), headless:true,
+      args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
+            "--disable-features=DisableLoadExtensionCommandLineSwitch"]
     });
     let [worker] = context.serviceWorkers();
-    if (!worker) worker = await context.waitForEvent("serviceworker",{timeout:30000});
+    if (!worker) worker = await context.waitForEvent("serviceworker",{timeout:30000}).catch(() => null);
+    if (!worker) {
+      console.log(`NOT TESTED: ${label} did not load the unpacked fixture extension (branded builds may block --load-extension).`);
+      process.exitCode = 3; return;
+    }
+    const version = context.browser() ? context.browser().version() : (await worker.evaluate(() => navigator.userAgent));
     const extensionId = new URL(worker.url()).host;
     const expires = Math.floor(Date.now()/1000) + 86400;
     await context.addCookies([
       {name:"_ga",value:"SYNTHETIC_TRACKER",domain:"example.test",path:"/",secure:true,expires},
       {name:"SID",value:"SYNTHETIC_AUTH",domain:"example.test",path:"/",secure:true,httpOnly:true,expires},
-      {name:"preference",value:"SYNTHETIC_PREFERENCE",domain:"example.test",path:"/",expires}
+      {name:"preference",value:"SYNTHETIC_PREFERENCE",domain:"example.test",path:"/",expires},
+      {name:"strict_pref",value:"SYNTHETIC_STRICT",domain:"example.test",path:"/",secure:true,sameSite:"Strict",expires}
     ]);
     const page = await context.newPage();
     page.on("dialog", dialog => dialog.accept());
@@ -37,22 +49,26 @@ const { chromium } = require("playwright");
     // This fixture pregrants host permissions; use the actual review code.
     await page.waitForFunction(() => !document.getElementById("scan").disabled);
     await page.evaluate(() => refresh());
-    assert.match(await page.locator("#counts").innerText(), /1 review.*1 protected.*1 unknown/);
+    assert.match(await page.locator("#counts").innerText(), /1 review.*2 protected.*1 unknown/);
     assert(!((await page.locator("body").innerText()).includes("SYNTHETIC_")));
     await page.getByRole("button",{name:"Allow",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 allowed"));
     await page.getByRole("button",{name:"Clear allowlist",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 review"));
+    // Shared registry suffixes are refused as "sites".
+    await page.locator("#site").fill("co.uk");
+    await page.locator("#addSite").click();
+    await page.waitForFunction(() => document.getElementById("status").textContent.startsWith("Enter a website name"));
     // Site-level "keep me signed in" entry, then remove it again.
     await page.getByRole("button",{name:"Keep site",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("0 review"));
-    assert.equal((await context.cookies()).length,3,"keeping a site removes nothing");
+    assert.equal((await context.cookies()).length,4,"keeping a site removes nothing");
     await page.getByRole("button",{name:"Stop keeping",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("counts").textContent.includes("1 review"));
     await page.getByRole("button",{name:"Remove",exact:true}).click();
     await page.waitForFunction(() => document.getElementById("status").textContent === "Selected cookie removed.");
     const remaining = await context.cookies();
-    assert.deepEqual(remaining.map(c=>c.name).sort(),["SID","preference"]);
+    assert.deepEqual(remaining.map(c=>c.name).sort(),["SID","preference","strict_pref"]);
     // Actual alarms/storage APIs and service worker review, no waiting 30 days.
     await context.addCookies([{name:"_ga",value:"SYNTHETIC_TRACKER",domain:"example.test",path:"/",secure:true,expires}]);
     await worker.evaluate(async () => {await chrome.storage.local.set({interval:43200}); await ensureSchedule(); await periodicScan();});
@@ -60,8 +76,9 @@ const { chromium } = require("playwright");
     assert.equal(result.alarm.periodInMinutes,43200);
     assert.equal(result.data.lastPeriodic.counts.review,1);
     assert(!JSON.stringify(result.data).includes("SYNTHETIC_"));
-    assert.equal((await context.cookies()).length,3,"periodic review must not remove cookies");
+    assert.equal((await context.cookies()).length,4,"periodic review must not remove cookies");
     await worker.evaluate(async () => {await chrome.alarms.clear("pcst-cookie-review");await chrome.storage.local.clear();});
+    if (executable) { console.log(`PASS: ${label} ${version}: isolated cookie review, Strict/auth protection, site validation, selected removal, allowlist, alarms.`); return; }
     // Render Guest dashboard against a fixture server response, not the host scanner.
     const guest = await context.newPage();
     await guest.setViewportSize({width:390,height:844});

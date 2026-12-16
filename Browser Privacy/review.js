@@ -68,7 +68,7 @@ async function refresh() {
   rows = [];
   draw();
   if (!await chrome.permissions.contains({origins})) { message("Site access has not been granted."); return; }
-  rows = (await chrome.cookies.getAll({})).map(c => PrivacyRules.summarize(c, allowlist, sites));
+  rows = (await PrivacyRules.getAllCookies(chrome.cookies)).map(c => PrivacyRules.summarize(c, allowlist, sites));
   draw(); message("Review complete for the accessible default cookie store. No cookies changed.");
 }
 async function keepSite(input) {

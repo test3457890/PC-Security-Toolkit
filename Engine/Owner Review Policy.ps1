@@ -2,18 +2,27 @@
 # callers pass observations in and receive a decision back, so every branch is testable
 # with synthetic data on any platform.
 
-# MpCmdRun.exe -Scan documents 0 for "no threats found" and 2 for "threats found" when
-# remediation is disabled. Anything else is reported as a failure, never as clean.
+# MpCmdRun.exe -Scan returns 0 when no threats are found and 2 when threats are found, but
+# 2 is also returned for some errors. A result is therefore accepted only when the exit code
+# and MpCmdRun's own output agree. Anything else is "failed": never clean, never a detection.
 function Get-DefenderScanOutcome {
-    param([bool]$TimedOut, $ExitCode)
+    param([bool]$TimedOut, $ExitCode, [string]$Output = '')
     if ($TimedOut) {
-        return @{ state = 'timed_out'; clean = $null; message = 'Timed out waiting for Defender. It may still be scanning; check Windows Security > Protection history. No result is claimed.' }
+        return @{ state = 'timed_out'; clean = $null; threats = @(); message = 'Timed out waiting for Defender. It may still be scanning; check Windows Security > Protection history. No result is claimed.' }
     }
-    switch ($ExitCode) {
-        0 { return @{ state = 'no_detections_reported'; clean = $true; message = 'Defender reported no detections in the selected folder. This covers known signatures only, at this moment.' } }
-        2 { return @{ state = 'detections_reported'; clean = $false; message = 'Defender reported one or more detections. Open Windows Security > Protection history to review them. The toolkit did not delete or move anything.' } }
-        default { return @{ state = 'failed'; clean = $null; message = ("Defender did not complete the scan (exit code {0}). No result is claimed." -f $ExitCode) } }
+    $threats = @([regex]::Matches($Output, '(?im)^\s*Threat\s*:\s*(\S[^\r\n]*?)\s*$') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $foundCount = 0
+    $m = [regex]::Match($Output, '(?i)\bfound\s+(\d+)\s+threats?\b')
+    if ($m.Success) { $foundCount = [int]$m.Groups[1].Value }
+    $noThreats = $Output -match '(?i)\bfound\s+no\s+threats\b'
+    $errorText = $Output -match '(?i)(CmdTool:\s*Failed|failed with hr\s*=|0x8[0-9a-f]{7})'
+    if ($ExitCode -eq 0 -and $noThreats -and -not $errorText -and $foundCount -eq 0 -and -not $threats.Count) {
+        return @{ state = 'no_detections_reported'; clean = $true; threats = @(); message = 'Defender reported no detections in the selected folder. This covers known signatures only, at this moment.' }
     }
+    if ($ExitCode -eq 2 -and -not $noThreats -and ($foundCount -gt 0 -or $threats.Count -gt 0 -or $Output -match 'LIST OF DETECTED THREATS')) {
+        return @{ state = 'detections_reported'; clean = $false; threats = $threats; message = 'Defender reported one or more detections. Open Windows Security > Protection history to review them. The toolkit did not delete or move anything.' }
+    }
+    return @{ state = 'failed'; clean = $null; threats = @(); message = ("Defender did not give a consistent result (exit code {0}). The scan is treated as failed, not clean. Check Windows Security > Protection history." -f $ExitCode) }
 }
 
 # What a file-level method can and cannot do on the observed media. "Erase" is never
@@ -25,9 +34,9 @@ function Get-DisposalCapability {
     if ($media -eq 'HDD' -and -not $removableBus -and $BusType -in @('SATA','ATA','SAS')) {
         return @{
             media = 'HDD'; fileOverwrite = 'candidate_disabled'
-            methods = @('Single-pass overwrite of the file''s allocated clusters, then delete (NIST SP 800-88 "Clear" for magnetic media) - disabled in this build pending disposable-VM verification.',
+            methods = @('Single-pass overwrite of the file''s allocated clusters, then delete - disabled in this build pending independent review. NIST SP 800-88 Rev. 2 describes Clear, Purge and Destroy for whole media; a single-file overwrite is narrower than any of them and is not a NIST-certified sanitization.',
                         'Microsoft Sysinternals SDelete (vendor tool, run manually).')
-            limits = 'Copies in backups, File History, shadow copies, cloud sync, temporary files or remapped sectors are not reached by any file-level method.'
+            limits = 'Copies in backups, File History, shadow copies, cloud sync, temporary files, application caches or remapped sectors are not reached by any file-level method. The toolkit never claims every copy is unrecoverable; for whole-drive retirement follow NIST SP 800-88 Rev. 2 (Purge or Destroy).'
         }
     }
     if ($media -in @('SSD','SCM')) {
@@ -45,9 +54,32 @@ function Get-DisposalCapability {
     }
 }
 
+# Raw path text that Windows would silently reinterpret. Any hit blocks the request so the
+# path the owner typed is exactly the file that is inspected.
+function Test-DisposalPathSyntax {
+    param([string]$RawPath)
+    $issues = New-Object 'System.Collections.Generic.List[string]'
+    if (-not $RawPath) { $issues.Add('empty'); return @($issues.ToArray()) }
+    if ($RawPath -match '^[\\/]{2}') { $issues.Add('network_or_device_path') }
+    if ($RawPath -notmatch '^[A-Za-z]:[\\/]') { $issues.Add('not_absolute_local') }
+    if ($RawPath.Length -gt 2 -and $RawPath.Substring(2).Contains(':')) { $issues.Add('alternate_stream_syntax') }
+    $segments = @($RawPath.Substring([Math]::Min(3, $RawPath.Length)) -split '[\\/]' | Where-Object { $_ -ne '' })
+    foreach ($seg in $segments) {
+        if ($seg -in @('.', '..')) { $issues.Add('relative_segment'); break }
+    }
+    foreach ($seg in $segments) {
+        if ($seg -match '[. ]$') { $issues.Add('trailing_dot_or_space'); break }
+    }
+    foreach ($seg in $segments) {
+        if ($seg -match '~[0-9]') { $issues.Add('possible_short_name'); break }
+    }
+    if ($RawPath -match '[\x00-\x1f*?"<>|]') { $issues.Add('invalid_characters') }
+    return @($issues.ToArray())
+}
+
 # Files that must never be offered for disposal, even inside Desktop/Documents/Downloads.
 function Test-DisposalProtectedPath {
-    param([string]$FullPath, [string]$ToolkitRoot)
+    param([string]$FullPath, [string]$ToolkitRoot, [string[]]$CloudRoots = @())
     $reasons = New-Object 'System.Collections.Generic.List[string]'
     $normal = $FullPath.Replace('/', '\')
     $leaf = ($normal -split '\\')[-1]
@@ -57,27 +89,89 @@ function Test-DisposalProtectedPath {
     }
     if ($leaf -imatch '^(desktop\.ini|thumbs\.db|ntuser\..*|usrclass\.dat.*)$') { $reasons.Add('system_profile_file') }
     if ($normal -imatch '\\\.git(\\|$)') { $reasons.Add('version_control_data') }
-    if ($normal -imatch '\\(OneDrive( - [^\\]+)?|Dropbox|Google Drive|iCloudDrive|Box)(\\|$)') { $reasons.Add('cloud_synced_copy_likely') }
-    if ($leaf -imatch '\.(pst|ost|vhdx?|vmdk|bak|wbcat)$') { $reasons.Add('container_or_backup_file') }
+    if ($normal -imatch '\\(OneDrive( - [^\\]+)?|Dropbox( \([^\\]+\))?|Google Drive|My Drive|iCloudDrive|iCloud Drive|Box|Box Sync|MEGA|pCloud Drive|Nextcloud|ownCloud|Sync)(\\|$)') { $reasons.Add('cloud_synced_copy_likely') }
+    foreach ($cloud in $CloudRoots) {
+        if (-not $cloud) { continue }
+        $c = $cloud.Replace('/', '\').TrimEnd('\') + '\'
+        if ($normal.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)) { if ($reasons -notcontains 'cloud_synced_copy_likely') { $reasons.Add('cloud_synced_copy_likely') } }
+    }
+    if ($leaf -imatch '\.(pst|ost|vhdx?|vmdk|bak|wbcat|avhdx?|vmcx|vmrs)$') { $reasons.Add('container_or_backup_file') }
     return @{ protected = ($reasons.Count -gt 0); reasons = @($reasons.ToArray()) }
 }
 
 # Grades a Hyper-V VM for use as a persistent analysis lab from read-only observations.
+# Fail closed: every setting must be positively observed in its isolated state. Unknown
+# is unsafe, and a checkpoint is required but never enough on its own. "meetsMinimum"
+# means only that these checks passed; it is not a guarantee that the VM is safe.
 function Get-LabIsolationAssessment {
     param($Vm)
     $issues = New-Object 'System.Collections.Generic.List[string]'
-    if ($Vm.ConnectedAdapters -isnot [int]) { $issues.Add('Network adapter state unknown.') }
-    elseif ($Vm.ConnectedAdapters -gt 0) {
-        if ($Vm.SwitchTypes -and @($Vm.SwitchTypes | Where-Object { $_ -ne 'Private' }).Count -eq 0) {
-            $issues.Add('Connected only to a Private switch (lab network). Acceptable for controlled lab networking; confirm no other VM on it bridges to your network.')
-        } else { $issues.Add('A network adapter is connected to an External or Internal switch. Disconnect it before handling samples.') }
+    $notes = New-Object 'System.Collections.Generic.List[string]'
+    $adapters = $Vm.ConnectedAdapters
+    if ($adapters -isnot [int] -or $adapters -lt 0) { $issues.Add('Network adapter state unknown. Treating as connected.') }
+    elseif ($adapters -gt 0) {
+        $types = @($Vm.SwitchTypes)
+        if ($types.Count -ne $adapters -or @($types | Where-Object { $_ -cne 'Private' }).Count -gt 0) {
+            $issues.Add('A network adapter is connected to an External, Internal or unknown switch. Disconnect it before handling samples.')
+        } else {
+            $notes.Add('Connected only to a Private switch (lab network). Confirm no other VM on that switch bridges to your network.')
+        }
     }
-    if ($Vm.GuestServiceInterface -ne $false) { $issues.Add('Guest Service Interface (host file copy) is enabled or unknown. Disable it.') }
-    if ($Vm.AutomaticStart -and "$($Vm.AutomaticStart)" -ne 'Nothing') { $issues.Add('VM starts automatically with the host. Set Automatic Start Action to Nothing.') }
-    if ($Vm.EnhancedSession -ne $false) { $issues.Add('Enhanced session (clipboard/drive redirection) is allowed or unknown. Use basic session for samples.') }
-    if ($Vm.CheckpointCount -isnot [int] -or $Vm.CheckpointCount -lt 1) { $issues.Add('No clean checkpoint found. Create one in Hyper-V Manager before handling samples so you can restore.') }
-    $blocking = @($issues | Where-Object { $_ -notmatch '^Connected only to a Private switch' })
-    return @{ name = $Vm.Name; ready = ($blocking.Count -eq 0); issues = @($issues.ToArray()) }
+    if ($Vm.GuestServiceInterface -isnot [bool] -or $Vm.GuestServiceInterface) { $issues.Add('Guest Service Interface (host file copy) is enabled or unknown. Disable it.') }
+    if ("$($Vm.AutomaticStart)" -cne 'Nothing') { $issues.Add('Automatic start is on or unknown. Set Automatic Start Action to Nothing.') }
+    if ($Vm.EnhancedSession -isnot [bool] -or $Vm.EnhancedSession) { $issues.Add('Enhanced session (clipboard and drive redirection) is allowed or unknown. Disable it on the host and use a basic session.') }
+    if ($Vm.ContainsKey('SharedDevices') -and @($Vm.SharedDevices).Count -gt 0) { $issues.Add('Host devices or folders are passed through (' + (@($Vm.SharedDevices) -join ', ') + '). Remove them.') }
+    if ($Vm.CheckpointCount -isnot [int] -or $Vm.CheckpointCount -lt 1) { $issues.Add('No clean checkpoint found (or unknown). Create one in Hyper-V Manager before handling samples so you can restore.') }
+    return @{ name = $Vm.Name; meetsMinimum = ($issues.Count -eq 0); ready = ($issues.Count -eq 0); issues = @($issues.ToArray()); notes = @($notes.ToArray()) }
+}
+
+# Compares an observed scheduled task with exactly what the toolkit registers. Any
+# difference is reported; the caller refuses to run or trust a task with issues.
+function Test-ReviewTaskDefinition {
+    param($Observed, $Expected)
+    $issues = New-Object 'System.Collections.Generic.List[string]'
+    if ("$($Observed.TaskPath)" -cne '\') { $issues.Add('task_path') }
+    if ($Observed.ActionCount -ne 1) { $issues.Add('action_count') }
+    if ("$($Observed.Execute)" -ine $Expected.Execute) { $issues.Add('action_executable') }
+    if (@($Expected.Arguments) -cnotcontains "$($Observed.Arguments)") { $issues.Add('action_arguments') }
+    if ("$($Observed.WorkingDirectory)") { $issues.Add('action_working_directory') }
+    if ("$($Observed.UserId)" -inotin @($Expected.UserIds)) { $issues.Add('principal_user') }
+    if ("$($Observed.LogonType)" -cne 'Interactive') { $issues.Add('principal_logon_type') }
+    if ("$($Observed.RunLevel)" -cne 'Limited') { $issues.Add('principal_run_level') }
+    if ($Observed.TriggerCount -ne 1 -or "$($Observed.TriggerKind)" -cne 'MSFT_TaskDailyTrigger') { $issues.Add('trigger') }
+    elseif ($Observed.DaysInterval -notin @(1, 7, 30)) { $issues.Add('trigger_interval') }
+    if ("$($Observed.Integrity)" -cne "$($Expected.Integrity)" -or -not $Expected.Integrity) { $issues.Add('installation_changed_since_registration') }
+    return @($issues.ToArray())
+}
+
+# Allow rules that let broad groups modify the installation. Data only: the caller reads ACLs.
+function Test-InstallAclRules {
+    param([object[]]$Rules, [switch]$Ancestor)
+    $broad = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4', 'S-1-5-7', 'S-1-5-2', 'S-1-5-32-546')
+    # WriteData 2, AppendData 4, WriteEA 16, DeleteChild 64, WriteAttributes 256, Delete 65536,
+    # ChangePermissions 262144, TakeOwnership 524288, GenericAll 0x10000000, GenericWrite 0x40000000.
+    $mask = if ($Ancestor) { 64 -bor 262144 -bor 524288 -bor 0x10000000 } else { 2 -bor 4 -bor 16 -bor 64 -bor 256 -bor 65536 -bor 262144 -bor 524288 -bor 0x10000000 -bor 0x40000000 }
+    $bad = @()
+    foreach ($r in $Rules) {
+        if ("$($r.Type)" -ne 'Allow') { continue }
+        if ("$($r.Sid)" -notin $broad) { continue }
+        if (([int64]$r.Rights -band $mask) -ne 0) { $bad += $r.Sid }
+    }
+    return @($bad | Select-Object -Unique)
+}
+
+# Meaning of Task Scheduler's LastTaskResult. Only 0 is success.
+function Get-TaskResultMeaning {
+    param([int64]$Code)
+    $u = $Code -band 0xFFFFFFFF
+    switch ($u) {
+        0 { return @{ ok = $true; text = 'Last run succeeded (0x0).' } }
+        0x41301 { return @{ ok = $null; text = 'Running now (0x41301).' } }
+        0x41303 { return @{ ok = $null; text = 'Has not run yet (0x41303).' } }
+        0x41325 { return @{ ok = $null; text = 'Queued (0x41325).' } }
+        0x800710E0 { return @{ ok = $false; text = 'Windows refused to start it (0x800710E0): the user may not be signed in, or policy blocks it.' } }
+        default { return @{ ok = $false; text = ('Last run failed (0x{0:X}). No review report was written by that run.' -f $u) } }
+    }
 }
 
 # Hash lookup links send only the SHA-256 the owner chose to share; never the file.
@@ -85,4 +179,63 @@ function Get-HashLookupUrl {
     param([string]$Sha256)
     if ($Sha256 -cnotmatch '^[0-9a-f]{64}$') { return $null }
     return 'https://www.virustotal.com/gui/file/' + $Sha256
+}
+
+# ---- Persistent analysis cases (pure helpers) -------------------------------------------
+# A case is one immutable hash-only record plus append-only event records. Nothing here
+# reads, copies, runs or uploads a sample.
+function Test-CaseEventText {
+    param([string]$Text, [int]$MaxLength = 2000)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return 'empty' }
+    if ($Text.Length -gt $MaxLength) { return 'too_long' }
+    if ($Text -match '[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]') { return 'control_characters' }
+    return $null
+}
+
+function Get-CaseStatusList { return @('open', 'monitoring', 'closed') }
+
+# Folds a case record and its events (any order) into the current view.
+function Merge-AnalysisCase {
+    param($Case, [object[]]$Events = @())
+    $view = [ordered]@{ id = [string]$Case.id; title = [string]$Case.title; sha256 = [string]$Case.sha256
+        sizeBytes = $Case.sizeBytes; created = [string]$Case.time; status = 'open'; notes = @(); detections = @()
+        tools = @(); lookups = @(); ignored = 0 }
+    $ordered = @($Events | Where-Object { $_ -and [string]$_.caseId -ceq $view.id } | Sort-Object { [string]$_.time })
+    $view.ignored = @($Events).Count - $ordered.Count
+    foreach ($e in $ordered) {
+        switch -CaseSensitive ([string]$e.type) {
+            'note' { if (-not (Test-CaseEventText $e.text)) { $view.notes += [string]$e.text } else { $view.ignored++ } }
+            'status' { if ((Get-CaseStatusList) -ccontains [string]$e.status) { $view.status = [string]$e.status } else { $view.ignored++ } }
+            'detection' { if ([string]$e.threatId -match '^\d{1,20}$') { $view.detections += ('{0} {1}' -f $e.threatId, $e.threatName).Trim() } else { $view.ignored++ } }
+            'tool' { if (-not (Test-CaseEventText $e.tool 100) -and -not (Test-CaseEventText $e.text)) { $view.tools += ('{0}: {1}' -f $e.tool, $e.text) } else { $view.ignored++ } }
+            'lookup_authorized' { $view.lookups += [string]$e.time }
+            default { $view.ignored++ }
+        }
+    }
+    return $view
+}
+
+# Commands an owner can review and run themselves to build a dedicated analysis VM that
+# passes Get-LabIsolationAssessment. Printed only; the toolkit never runs them.
+function Get-AnalysisVmPlan {
+    param([string]$Name = 'PCST Analysis Lab', [int]$MemoryGB = 4, [int]$DiskGB = 64)
+    if ($Name -notmatch '^[A-Za-z0-9 ._-]{1,60}$') { throw 'VM name may use letters, numbers, spaces, dot, dash and underscore.' }
+    $q = "'" + $Name + "'"
+    return @(
+        "New-VM -Name $q -Generation 2 -MemoryStartupBytes ${MemoryGB}GB -NewVHDPath (Join-Path (Get-VMHost).VirtualHardDiskPath '$Name.vhdx') -NewVHDSizeBytes ${DiskGB}GB -NoVHD:`$false",
+        "Get-VMNetworkAdapter -VMName $q | Remove-VMNetworkAdapter          # no network at all",
+        "Set-VM -Name $q -AutomaticStartAction Nothing -AutomaticStopAction TurnOff -CheckpointType Standard",
+        "Disable-VMIntegrationService -VMName $q -Name 'Guest Service Interface'   # no host file copy",
+        "Set-VMHost -EnableEnhancedSessionMode `$false   # HOST-WIDE: no clipboard, drive or device redirection in VM windows",
+        "Set-VMFirmware -VMName $q -EnableSecureBoot On",
+        "# Install Windows in the VM from official media, then, before any sample is copied in:",
+        "Checkpoint-VM -Name $q -SnapshotName 'Clean baseline'",
+        "# Copy samples in only on removable media you then discard, or by rebuilding the VHD. Revert to 'Clean baseline' after every session."
+    )
+}
+
+# What applying the plan should produce, in the form Get-LabIsolationAssessment reads.
+function Get-AnalysisVmPlanExpectedState([string]$Name = 'PCST Analysis Lab') {
+    return @{ Name = $Name; ConnectedAdapters = 0; GuestServiceInterface = $false; AutomaticStart = 'Nothing'
+        EnhancedSession = $false; SharedDevices = @(); CheckpointCount = 1 }
 }

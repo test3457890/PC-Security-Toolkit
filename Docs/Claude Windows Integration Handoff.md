@@ -19,8 +19,7 @@ Defender, firewall, network-critical services, UAC or application control to mak
    sessions). Load unpacked Browser Privacy. Test permission denial/grant, tracker
    matches, unknown/auth/session/partitioned protection, exact allowlist, cancel,
    ambiguous name/path, selected removal, website recreation, alarm and revocation.
-   Repeat on Chrome, Edge and Brave. The JS fixtures emulate browser APIs; they do not
-   establish real browser compatibility.
+   Repeat on Chrome, Edge and Brave. The JS fixtures emulate browser APIs. A separate isolated real Chromium CI smoke test passed with a temporary manifest having pregranted site permissions; native consent UX and branded browsers still need tests.
 5. In a dedicated Windows VM launch Owner Mode and Owner Security Review (no elevation
    unless independently justified and supported by policy). Use harmless cache fixtures,
    verify scanner signature, target path, timeout and report wording, and confirm no
@@ -45,8 +44,6 @@ Defender, firewall, network-critical services, UAC or application control to mak
 ## Test evidence on agent's environment
 
 Linux Python source/HTTP/extracted package tests and Node browser-rule/UI fixtures
-were run against synthetic data. Actual installed browser and Windows PowerShell are not
-available here, so Windows parser and runtime evidence must come from CI and a disposable
-VM. Do not claim a fully working Windows release solely from these fixtures.
+were run against synthetic data. The local executor does not have a working installed browser or Windows PowerShell. GitHub Actions completed Windows parser/policy and Windows/macOS/Linux HTTP checks, isolated Chromium synthetic-cookie tests, and Guest ZIP build. These do not substitute for actual Defender scanning, Task Scheduler installation, branded browsers, device settings launches, Sandbox/Hyper-V isolation or destructive disposal in a disposable Windows VM. Do not claim a fully working Windows release solely from fixtures.
 
 Keep PR #12 as a draft until the Windows test evidence and review are complete.

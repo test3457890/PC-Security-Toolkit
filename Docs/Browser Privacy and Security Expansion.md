@@ -144,10 +144,7 @@ In an owned disposable Windows VM with synthetic browser data, verify denied per
 false positives, authentication preservation, ambiguous same-name cookies, partitioned
 cookies, cancellation, removal/recreation, allowlist persistence, alarms and revocation,
 browser compatibility, settings launches, signed app launch/fallback, and Sandbox
-isolation. Do not run destructive actions on CI hosts. No Windows VM or live browser
-integration evidence is claimed by this branch. The local environment has no functioning
-Chromium executable or Windows PowerShell; synthetic extension UI/service-worker and real
-Linux HTTP/package tests are available. Windows CI parses scripts and runs safe fixtures only.
+isolation. Do not run destructive actions on CI hosts. Hosted GitHub Actions passed the Windows parser/policy, Windows/macOS/Linux HTTP/package, and actual isolated Chromium synthetic-cookie smoke tests. The browser fixture pregrants permissions in a temporary manifest copy; native consent dialogs, real user profiles, Edge and Brave still need manual validation. Windows PowerShell exists on CI, not the local Linux executor. Actual Defender scanning/task registration, Hyper-V/Sandbox isolation, and destructive disposal require disposable Windows VM testing.
 
 ## Primary references
 

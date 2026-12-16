@@ -4,6 +4,43 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, feature branch `feature/mobile-wearable-scanner`, Phase 1)
+
+- New Owner-only `Engine/mobile_scanner/` (Python standard library only). It analyses one Android or Wear OS bug report file that the device user exported, locally and read-only. This is Option A, the approved method. No ADB, device connection, download or installation is involved.
+- How it handles consent and data:
+  - Consent is asked before the file is opened.
+  - Archives are read in memory with decompression limits and are never extracted.
+  - The source file is hashed before and after the scan.
+  - Reports are redacted and written to a new folder readable only by the current user.
+- Reports use the six classifications. A device is never declared clean.
+- Indicator files are supplied by the owner, never downloaded. Reports carry the CC BY 4.0 attribution when the Echap stalkerware indicators are used.
+- ADB, AndroidQF, Wear OS over wireless debugging, iOS backup (MVT), the Apple Watch method and vendor export review stay disabled in code.
+- Tests: 42 synthetic-data tests (`Tests/test_mobile_scanner.py`). The Guest package test now fails if any mobile scanner file appears in the Guest ZIP.
+- iPhone/iPad backup description-file reader (`ios-backup`, `ios-list`). It reads Info.plist, Manifest.plist and Status.plist only. It needs no password, does not use MVT and never decrypts anything. It is tested on synthetic backups (15 tests). After the licence review in assessment 5.4, the owner approved enabling it on 2026-12-16. The MVT method is now the `ios-mvt` command and is still disabled.
+- Owner dashboard: a new **🛡️ Phone & Watch Check** card in the 📱 tab, with official Apple, Android and Echap links. It starts the scanner's new `guided` menu in a console window, through the `phone-check` target of `/api/privacy-open`. It needs Python 3 to be installed already and never installs it.
+- **Scan log:** every scan writes `scan.log` (steps, timings, counts, errors with a scrubbed traceback, no personal data) next to its report; `--verbose` prints it live. Unexpected errors now leave the log and a "Scan incomplete" report and exit with code 5 instead of crashing. Five new tests check this, including that a planted path and e-mail in an error message are masked.
+- Reports, the guided menu and the dashboard card now end with **"When you are done (remove or protect the files)"**:
+  - delete the backup in Apple's app, or archive it as evidence; delete the bug report and report folder
+  - turn on BitLocker or Device encryption; deleting cannot guarantee removal on SSDs and flash drives
+  - keep evidence on an encrypted USB drive
+
+  The toolkit itself still deletes nothing. The card also gained Microsoft Store buttons and links for Apple Devices and iTunes (new `itunes` target in `/api/open`), plus Apple's iTunes for Windows page.
+- Assessment revision 4: Apple's backup pages and the iTunes for Windows and macOS licences were read directly. 5.4(c) is resolved and 5.4(a) is mostly resolved (the Apple Devices app licence was not found). The owner then approved switching on the iOS reader.
+- New `Docs/Phone Emergency Quick Card.md`: a printable card covering travel preparation, phone versus carrier faults, keeping a number reachable legally, emergency calling, SIM-swap protection and privacy settings. Section 7 lists official links: Apple and Google links were checked; FCC links are marked as not checked.
+- **Independent review fixes (review of 92006bc):**
+  1. The older phone routes (`/api/mobile-scan`, `/api/android-uninstall`, `/api/apple-action`, `/api/apple-spyware-check`, `/api/android-spyware-check`) are switched off in the server and the dashboard; their code is kept for review.
+  2. Consent is now asked before any backup's description files are opened, including `ios-list` and the guided menu's backup list. The guided menu asks once and the same consent covers the scan.
+  3. Reports are written only to verified encrypted storage: BitLocker on (checked without admin rights), otherwise per-file DPAPI encryption to the Windows account (`.protected` files, a new `view` command), or FileVault on a Mac; anything else is refused. Network paths, links, junctions, reparse points, cloud-synced folders and source folders are refused before anything is created. The Windows ACL is read back and verified.
+  4. `scan.log` is now structured: only listed events and fields, values limited to short tokens, and errors record only the exception type and code location (never messages or tracebacks). Users are no longer told to send the log.
+  5. Device metadata is checked against expected formats before it reaches any report, the console or the log (iOS model, version and build; Android manufacturer, model, version, patch and boot state). Indicator lists are named by source, not file name, and threat names are limited to plain text.
+  6. "No known indicators detected" now needs usable indicators of a kind the scan can check; empty or unsupported-only lists make the scan incomplete.
+  7. Domains are extracted and matched as whole names (`example.com.evil.test` no longer yields `example.com`); a subdomain match is a review item, not a known indicator. Only a defined STIX subset (`=` comparisons joined by `OR`) is read.
+  8. The output path is checked before the source is read and before any folder is created; output inside a backup or the standard backup folders is refused.
+  9. The dashboard starts Python only from a PEP 514-registered, Python Software Foundation-signed `python.exe`, in isolated mode (`-I -B`), through `Engine/run_mobile_scanner.py`.
+  10. Reports are staged and renamed into place only when complete; Ctrl+C or a failed write leaves a "Scan incomplete" report and no partial files. New tests cover bounded memory, domain floods, interruption, failed writes and recovery.
+  - Tests: 49 new regression tests in `Tests/test_mobile_review_fixes.py`, one class per review item.
+- Mobile reports now verify the actual destination volume, keep existing folder permissions intact, and require a completed report set before viewing.
+- Limitation: validated on synthetic bug reports and backups only. Not reviewed, merged or released.
 ## 2026-12-16 (unreleased, security hardening, PR #18, awaiting independent review)
 
 Builds on the merged integration (#16); nothing was reverted. Test evidence and limits are in `Docs/Integration Test Report.md`.

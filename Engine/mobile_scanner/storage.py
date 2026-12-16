@@ -373,8 +373,8 @@ def _pin_windows_directory(path: str):
         length = kernel.GetFinalPathNameByHandleW(handle, actual, len(actual), 0)
         if not 0 < length < len(actual) or not actual.value.startswith("\\\\?\\"):
             raise OutputRefused("The actual Windows directory name could not be verified.")
-        # Reject short-name aliases, redirected paths and drive mappings.
-        if os.path.normcase(actual.value[4:]) != os.path.normcase(path):
+        # A volume root can be reported with or without the final separator.
+        if os.path.normcase(actual.value[4:].rstrip("\\")) != os.path.normcase(path.rstrip("\\")):
             raise OutputRefused("The report path does not name the actual Windows directory.")
         yield
     finally:
@@ -543,7 +543,12 @@ class Output:
 
 
 def _storage_path(path: str) -> str:
-    if os.name != "nt" and path != "/":
+    if os.name == "nt":
+        resolved = os.path.realpath(path)
+        if os.path.normcase(os.path.splitdrive(resolved)[0]) != os.path.normcase(os.path.splitdrive(path)[0]):
+            raise OutputRefused("Redirected Windows drives are not allowed for reports.")
+        return resolved
+    if path != "/":
         first = _components(path)[-2]
         if _system_link(first):
             return os.path.normpath(os.path.join(os.path.realpath(first), os.path.relpath(path, first)))

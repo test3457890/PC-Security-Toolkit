@@ -56,11 +56,23 @@ def _is_reparse(path: str) -> bool:
     return bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def _system_link(path: str) -> bool:
+    """A root-owned symlink directly under / (macOS: /var, /tmp, /etc -> /private/...). Users cannot plant these."""
+    if os.name == "nt" or os.path.dirname(path) != "/":
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) and st.st_uid == 0
+
+
 def has_reparse_point(path: str) -> bool:
-    """True if the path or any existing parent (below the drive root) is a link, junction or other reparse point."""
+    """True if the path or any existing parent (below the drive root) is a link, junction or other reparse point.
+    Root-owned system links directly under / are accepted; any other link is refused."""
     full = os.path.abspath(path)
     for comp in _components(full)[:-1]:   # the root itself is not checked
-        if _is_reparse(comp):
+        if _is_reparse(comp) and not _system_link(comp):
             return True
     return False
 

@@ -196,6 +196,12 @@ class StorageTests(Base):
         self.assertEqual(code, 4)
         self.assertFalse((self.dir / "o").exists())
 
+    def test_only_root_owned_links_under_the_root_are_accepted(self):
+        with mock.patch.object(storage.os, "name", "posix"):
+            self.assertFalse(storage._system_link(str(self.dir)))          # not directly under /
+        if os.name != "nt" and os.path.islink("/var") and os.lstat("/var").st_uid == 0:
+            self.assertFalse(storage.has_reparse_point("/var/tmp"))       # macOS system link
+
     def test_cloud_synced_folders_are_refused(self):
         cloud = self.dir / "OneDrive"
         with mock.patch.dict(os.environ, {"OneDrive": str(cloud)}):

@@ -1687,6 +1687,48 @@ function startPhoneCheck() {
   if (!confirm('Start the phone & watch check?\n\nA new window opens with a short menu. It asks for your consent before reading anything, never asks for a password, and changes nothing on the device.')) return;
   privacyOpen('phone-check');
 }
+let lastIosBackupResult = null;
+function downloadIosBackupDoc() {
+  if (!lastIosBackupResult || !lastIosBackupResult.backups || !lastIosBackupResult.backups.length) {
+    toast('Run Inspect Local iPhone Backup first.');
+    return;
+  }
+  const r = lastIosBackupResult;
+  const now = new Date().toLocaleString();
+  const rows = r.backups.map(b => {
+    if (b.error) return `<h2>Backup Error</h2><p>${esc(b.folder)}: ${esc(b.error)}</p>`;
+    const hits = (b.iocMatches || []).length;
+    const verdict = hits === 0
+      ? '<span style="color:#15803d;font-weight:bold;">No known stalkerware app IDs matched</span>'
+      : `<span style="color:#b91c1c;font-weight:bold;">${hits} match(es) found: ${esc(b.iocMatches.join(', '))}</span>`;
+    const appRows = (b.apps || []).map((a, i) => `<tr><td>${i + 1}</td><td><code>${esc(a)}</code></td></tr>`).join('');
+    return `
+      <h2>${esc(b.deviceName)} (${esc(b.productType)})</h2>
+      <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:12px;">
+        <tr><th align="left" style="background:#f1f5f9;width:30%;">iOS Version</th><td>${esc(b.iosVersion)} (Build ${esc(b.buildVersion)})</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Backup Encrypted</th><td>${b.encrypted ? 'Yes (Recommended)' : 'No'}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Backup Status</th><td>${esc(b.snapshotState || 'unknown')}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Last Backup Date</th><td>${esc(b.lastBackup)}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Installed Apps</th><td>${b.appCount}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Echap Stalkerware Check</th><td>${verdict} (${r.iocLoaded ? r.iocCount + ' indicators checked' : 'indicator list not loaded'})</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Local Backup Folder</th><td><code>${esc(b.folder)}</code></td></tr>
+      </table>
+      <h3>Installed Application Bundle IDs (${b.appCount})</h3>
+      <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:10pt;">
+        <thead><tr style="background:#f1f5f9;"><th align="left" style="width:48px;">#</th><th align="left">Bundle ID</th></tr></thead>
+        <tbody>${appRows}</tbody>
+      </table>`;
+  }).join('<hr>');
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - iPhone Backup Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}h2{color:#1f2937;margin-top:18px;}code{font-family:Consolas,monospace;font-size:9.5pt;}</style></head><body><h1>PC Security Toolkit — Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> Offline, read-only (no data uploaded, no passwords read)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean metadata check cannot rule out iCloud account access, configuration profiles, or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
+  const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `iPhone-Backup-Report-${new Date().toISOString().slice(0, 10)}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('Downloaded Word report (.doc)');
+}
 async function inspectLocalIosBackup() {
   const box = $('appleBox');
   if (box) box.innerHTML = '<div class="muted small">Reading local Apple Devices / iTunes backup metadata...</div>';
@@ -1696,12 +1738,13 @@ async function inspectLocalIosBackup() {
       if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect local iPhone backups.')}</div>`;
       return;
     }
+    lastIosBackupResult = r;
     if (!r.backups || !r.backups.length) {
       if (box) box.innerHTML = '<div class="finding LOW">No local iPhone/iPad backups were found in <code>%USERPROFILE%\\Apple\\MobileSync\\Backup</code> or <code>%APPDATA%\\Apple Computer\\MobileSync\\Backup</code>.</div>';
       return;
     }
     const iocNote = r.iocLoaded ? `<span class="badge badge-on">Echap IOC list loaded (${r.iocCount} indicators)</span>` : '<span class="badge badge-info">Echap IOC list not in Config\\ioc.stix2</span>';
-    let html = `<div style="margin-bottom:8px;">${iocNote}</div>`;
+    let html = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">${iocNote}<button class="btn btn-sec btn-sm" onclick="downloadIosBackupDoc()">📄 Download Word Report (.doc)</button></div>`;
     for (const b of r.backups) {
       if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.folder)}</b>: ${esc(b.error)}</div>`; continue; }
       const hitCount = (b.iocMatches || []).length;

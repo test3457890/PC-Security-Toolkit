@@ -234,6 +234,20 @@ class StorageTests(Base):
         self.assertEqual(code, 4)
         self.assertFalse((self.dir / "out").exists())
 
+    def test_storage_refusal_leaves_missing_parent_folders_untouched(self):
+        parent = self.dir / "missing"
+        with mock.patch.object(storage, "verify_encrypted", side_effect=storage.OutputRefused("uncertain")):
+            self.assertRaises(storage.OutputRefused, storage.prepare_output, str(parent / "out"))
+        self.assertFalse(parent.exists())
+
+    def test_output_alias_cannot_resolve_inside_a_backup(self):
+        source = self.dir / "Backup"
+        source.mkdir()
+        alias = self.dir / "bACKUP"
+        if not alias.exists():
+            self.skipTest("Filesystem names are case sensitive")
+        self.assertRaises(storage.OutputRefused, storage.check_output_path, str(alias / "out"), [str(source)])
+
     def test_network_and_device_paths_are_refused(self):
         for p in ("\\\\server\\share\\out", "//server/share/out", "\\\\?\\C:\\out"):
             self.assertRaises(storage.OutputRefused, storage.check_output_path, p)

@@ -86,6 +86,24 @@ def _cloud_roots():
     return roots
 
 
+def _within(path: str, parent: str) -> bool:
+    """Check spelling and directory identity, including case aliases on APFS."""
+    norm, root = map(os.path.normcase, (path, os.path.abspath(parent)))
+    if norm == root or norm.startswith(root.rstrip("\\/") + os.sep):
+        return True
+    try:
+        parent_id = os.stat(root)
+    except FileNotFoundError:
+        return False
+    for component in _components(path):
+        try:
+            if os.path.samestat(os.stat(component), parent_id):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
 def _check_location(path: str, forbidden_parents=()) -> str:
     """Validate an output path WITHOUT creating anything. Returns the absolute path."""
     if not path or "\x00" in path:
@@ -100,18 +118,14 @@ def _check_location(path: str, forbidden_parents=()) -> str:
         raise OutputRefused("The output folder is on a network drive; choose a folder on a local encrypted drive.")
     if has_reparse_point(full):
         raise OutputRefused("The output path contains a link, junction or other reparse point; choose a plain local folder.")
-    norm = os.path.normcase(full)
     for root in _cloud_roots():
-        if norm == root or norm.startswith(root.rstrip("\\/") + os.sep):
+        if _within(full, root):
             raise OutputRefused("The output folder is inside a cloud-synced folder, which would upload the report. Choose another folder.")
     for comp in full.replace("\\", "/").split("/"):
         if comp.lower() in CLOUD_FOLDER_NAMES or comp.lower().startswith("onedrive - "):
             raise OutputRefused("The output folder looks like a cloud-synced folder, which would upload the report. Choose another folder.")
     for parent in forbidden_parents:
-        if not parent:
-            continue
-        p = os.path.normcase(os.path.abspath(parent))
-        if norm == p or norm.startswith(p.rstrip("\\/") + os.sep):
+        if parent and _within(full, parent):
             raise OutputRefused("The output folder must not be inside the backup or source folder; nothing was created.")
     return full
 
@@ -563,9 +577,11 @@ def prepare_output(path: str, forbidden_parents=()) -> Output:
         from uuid import uuid4
         full = os.path.join(full, "case-" + uuid4().hex)
     parent, name = os.path.split(full)
+    ancestor = next(p for p in _components(parent) if os.path.lexists(p))
+    with _directory(ancestor):
+        encryption = verify_encrypted(ancestor)
     with _directory(parent, create_parents=True) as parent_fd:
         _check_location(full, forbidden)
-        encryption = verify_encrypted(parent)
         if os.name == "nt":
             volume = _windows_volume(parent)
             ps, system_root = _powershell()

@@ -47,21 +47,35 @@ function Get-StartName([int]$Start) {
 }
 
 # ------------------------------------------------------------------------------
-# Script scanning: catches the ways a script can persistently disable a service.
+# Script scanning: catches the common ways a script can persistently disable a service.
 # Stop-Service alone is not persistent and is not flagged.
+# This is pattern matching, not proof: a determined or obfuscated script can still evade
+# it. Scripts that build or download code at run time while also touching services are
+# refused as "cannot verify" rather than trusted.
 # ------------------------------------------------------------------------------
 function Find-ProtectedServiceDisable {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [string[]]$Protected = @($NetworkCriticalServices.Keys))
     $hits = @()
-    $lines = $Text -split "`r?`n"
+    # Backtick line continuations make one command span lines; join them first.
+    $joined = [regex]::Replace($Text, '`[ \t]*\r?\n', ' ')
+    $lines = $joined -split "`r?`n"
+    # Simple string variables anywhere in the script: $svc = 'Name' or $list = @('A','B').
+    $vars = @{}
+    foreach ($m in [regex]::Matches($joined, '(?im)^\s*\$(\w+)\s*=\s*(?:@\(|\[string\[\]\]\s*)?\s*((?:[''"][^''"\r\n]*[''"]\s*,?\s*)+)\)?\s*;?\s*$')) {
+        $vars[$m.Groups[1].Value.ToLowerInvariant()] = ([regex]::Matches($m.Groups[2].Value, '[''"]([^''"]*)[''"]') | ForEach-Object { $_.Groups[1].Value }) -join ' '
+    }
     $disablePatterns = @(
-        '(?i)-StartupType\s+[''"]?Disabled\b',
+        # Set-Service -StartupType and its aliases (-StartMode, -SM, -ST), abbreviations and colon syntax; 4 = Disabled.
+        '(?i)-(?:Star\w*|StartMode|SM|ST)\s*(?::\s*|\s+)[''"]?(?:Disabled|4)\b',
+        '(?i)ServiceStartMode\]\s*::\s*Disabled\b',
         '(?i)\bStartMode\s*=?\s*[''"]?Disabled\b',
         '(?i)\bstart=\s*[''"]?disabled\b',
         '(?i)ChangeStartMode\s*\(?\s*[''"]?Disabled',
         '(?i)\bServices\\[^\s''"]+[''"]?\s+.*\bStart\b.*?(-Value|/d)\s+[''"]?4\b',
-        '(?i)-Name\s+[''"]?Start[''"]?\s+.*-Value\s+[''"]?4\b',
-        '(?i)/v\s+[''"]?Start[''"]?\s+.*?/d\s+[''"]?4\b'
+        '(?i)-Name\s+[''"]?Start[''"]?\s+.*-Value\s+[''"]?(?:0x0*)?4\b',
+        '(?i)-Value\s+[''"]?(?:0x0*)?4[''"]?\s+.*-Name\s+[''"]?Start[''"]?(?:\s|$)',
+        '(?i)/v\s+[''"]?Start[''"]?\s+.*?/d\s+[''"]?(?:0x0*)?4\b',
+        '(?i)SetValue\s*\(.*[''"]Start[''"]\s*,\s*(?:\[int\])?\s*(?:0x0*)?4\b'
     )
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
@@ -69,15 +83,31 @@ function Find-ProtectedServiceDisable {
         $isDisable = $false
         foreach ($p in $disablePatterns) { if ($line -match $p) { $isDisable = $true; break } }
         if (-not $isDisable) { continue }
-        # The service can be named on the same line, or in a list a few lines above (foreach ($s in @(...))).
+        # The service can be named on the same line, in a list a few lines above (foreach ($s in @(...))),
+        # or in a variable assigned anywhere in the script.
         $from = [Math]::Max(0, $i - 3)
         $window = ($lines[$from..$i] | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+        foreach ($v in [regex]::Matches($window, '\$(\w+)')) {
+            $key = $v.Groups[1].Value.ToLowerInvariant()
+            if ($vars.ContainsKey($key)) { $window += "`n" + $vars[$key] }
+        }
         foreach ($name in $Protected) {
             $n = [regex]::Escape($name)
             if ($window -match "(?i)(^|[^A-Za-z0-9_$])$n([^A-Za-z0-9_]|$)") {
                 $hits += [pscustomobject]@{ Service = $name; LineNumber = $i + 1; Line = $line.Trim(); Why = $NetworkCriticalServices[$name].Why }
             }
         }
+    }
+    # Code built or fetched at run time cannot be checked. Refuse it when the script also
+    # touches service configuration or names a protected service.
+    $code = ($lines | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+    $dynamic = '(?i)(-EncodedCommand\b|\s-e(?:nc?)?\s+[A-Za-z0-9+/=]{16,}|FromBase64String|Invoke-Expression|(^|[\s;|(&])iex(\s|\(|$)|ScriptBlock\]\s*::\s*Create|DownloadString|DownloadFile|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|Start-BitsTransfer|Add-Type)'
+    $servicey = '(?i)(Set-Service|\bsc(\.exe)?\s+config|ChangeStartMode|CurrentControlSet\\+Services|Win32_Service|ServiceStartMode|StartupType)'
+    $namesProtected = @($Protected | Where-Object { $code -match "(?i)(^|[^A-Za-z0-9_$])$([regex]::Escape($_))([^A-Za-z0-9_]|$)" }).Count -gt 0
+    if ($code -match $dynamic -and ($code -match $servicey -or $namesProtected)) {
+        $lineNo = 0
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -notmatch '^\s*#' -and $lines[$i] -match $dynamic) { $lineNo = $i + 1; break } }
+        $hits += [pscustomobject]@{ Service = '(cannot verify)'; LineNumber = $lineNo; Line = $(if ($lineNo) { $lines[$lineNo - 1].Trim() } else { '' }); Why = 'The script builds, decodes or downloads code at run time and also changes services, so the guard cannot see what it would do.' }
     }
     # One hit per service and line.
     return @($hits | Sort-Object Service, LineNumber -Unique)

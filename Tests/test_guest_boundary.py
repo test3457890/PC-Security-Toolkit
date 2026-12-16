@@ -61,6 +61,15 @@ class GuestHTTPTests(unittest.TestCase):
         connection.close()
         return status, data
 
+    def test_dashboard_declares_guest_mode(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        connection.request("GET", "/")
+        response = connection.getresponse()
+        response.read()
+        connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("X-Toolkit-Mode"), "guest")
+
     def test_consent_before_scan(self):
         self.assertEqual(self.request("/api/scan")[0], 409)
         self.scan_mock.assert_not_called()

@@ -5,6 +5,9 @@ One class per review item. Each test reproduces the reviewer's case and checks t
 import dataclasses
 import json
 import os
+import plistlib
+import stat
+import subprocess
 import re
 import sys
 import tempfile
@@ -155,8 +158,73 @@ class StorageTests(Base):
     def test_unverifiable_storage_is_refused(self):
         if os.name == "nt":
             self.skipTest("Windows always has a verified option (BitLocker or DPAPI)")
-        with mock.patch.object(storage, "_filevault_on", return_value=False):
+        with mock.patch.object(storage, "_encrypted_apfs", return_value=False):
             self.assertRaises(storage.OutputRefused, F.REAL_VERIFY_ENCRYPTED, str(self.dir))
+
+    def test_apfs_proof_is_for_the_destination_volume(self):
+        # Startup and removable volumes can share neither identity nor protection status.
+        destination = str(self.dir / "external")
+        info = {"DeviceIdentifier": "disk7s2", "FilesystemType": "apfs",
+                "GlobalPermissionsEnabled": True, "APFSContainerReference": "disk7", "VolumeUUID": "external-id"}
+        startup = {"DeviceIdentifier": "disk1s1", "APFSVolumeUUID": "startup-id", "Encryption": True,
+                   "FileVault": True, "Locked": False, "CryptoMigrationOn": False}
+        external = dict(startup, DeviceIdentifier="disk7s2", APFSVolumeUUID="external-id")
+        for changes, expected in (({}, True), ({"Encryption": False, "FileVault": False}, False),
+                                  ({"CryptoMigrationOn": True}, False), ({"Locked": True}, False),
+                                  ({"APFSVolumeUUID": "different-volume"}, False), ({"FileVault": "true"}, False)):
+            with self.subTest(changes=changes):
+                listing = {"Containers": [
+                    {"ContainerReference": "disk1", "Volumes": [startup]},
+                    {"ContainerReference": "disk7", "Volumes": [dict(external, **changes)]},
+                ]}
+                answers = [b"Filesystem header\n/dev/disk7s2 10 1 9 10% /Volumes/Test Drive\n",
+                           plistlib.dumps(info), plistlib.dumps(listing)]
+                with mock.patch.object(storage, "_mac_output", side_effect=answers) as command:
+                    self.assertEqual(storage._encrypted_apfs(destination), expected)
+                self.assertEqual(command.call_args_list, [
+                    mock.call(["/bin/df", "-P", destination]),
+                    mock.call(["/usr/sbin/diskutil", "info", "-plist", "disk7s2"]),
+                    mock.call(["/usr/sbin/diskutil", "apfs", "list", "-plist", "disk7"]),
+                ])
+
+    def test_bitlocker_requires_fresh_protection_and_conversion_on_matching_volume(self):
+        volume = r"\\?\volume{4ac8c00b-71fd-407d-82e6-a999dd7e6363}"
+        verified = {"volume": volume + "\\", "protectionResult": 0, "protection": 1,
+                    "conversionResult": 0, "conversion": 1, "percentage": 100}
+        outputs = [subprocess.CompletedProcess([], 0, stdout=json.dumps(dict(verified, **changes)))
+                   for changes in ({}, {"protection": 0}, {"protection": 2}, {"conversion": 2}, {"percentage": 99},
+                                   {"volume": "other"}, {"conversionResult": 5}, {"protectionResult": 1},
+                                   {"protection": True})]
+        outputs += [subprocess.CompletedProcess([], 0, stdout="1"), OSError("provider unavailable")]
+        with mock.patch.object(storage.subprocess, "run", side_effect=outputs) as run:
+            self.assertTrue(storage._bitlocker_on(volume))
+            for _ in outputs[1:]:
+                self.assertFalse(storage._bitlocker_on(volume))
+        self.assertTrue(all(call.kwargs["env"]["PCST_VOLUME"] == volume for call in run.call_args_list))
+        self.assertIn("GetProtectionStatus", run.call_args.args[0][-1])
+        self.assertIn("GetConversionStatus", run.call_args.args[0][-1])
+        self.assertIn("DeviceID", run.call_args.args[0][-1])
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_destination_provider_uncertainty_writes_only_dpapi_blobs(self):
+        with mock.patch.object(storage, "_bitlocker_on", return_value=False) as query:
+            code, _ = self.android(ioc=F.stix_bundle())
+        self.assertEqual(code, 0, self.lines)
+        folder = self.dir / "out"
+        self.assertEqual(query.call_args.args[0], storage._windows_volume(str(folder)))
+        self.assertEqual({p.name for p in folder.iterdir()},
+                         {n + storage.PROTECTED_SUFFIX for n in storage.REPORT_FILES} | {storage.COMPLETION_FILE})
+        for name in storage.REPORT_FILES:
+            self.assertTrue(storage.read_report_file(str(folder / (name + storage.PROTECTED_SUFFIX))))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_dpapi_failure_leaves_no_report(self):
+        with (mock.patch.object(storage, "_bitlocker_on", return_value=False),
+              mock.patch.object(storage, "protect", side_effect=storage.OutputRefused("DPAPI failed"))):
+            code, data = self.android(ioc=F.stix_bundle())
+        self.assertEqual(code, 5)
+        self.assertIsNone(data)
+        self.assertEqual(list((self.dir / "out").iterdir()), [])
 
     def test_refused_storage_writes_nothing(self):
         def refuse(path):
@@ -209,13 +277,81 @@ class StorageTests(Base):
         for name in ("Dropbox", "Google Drive", "OneDrive - Example Org"):
             self.assertRaises(storage.OutputRefused, storage.check_output_path, str(self.dir / name / "r"))
 
-    def test_staged_files_are_not_visible_until_commit(self):
-        out = storage.Output(str(self.dir), "test-unencrypted")
-        out.stage("report.json", "{}")
-        self.assertEqual(F.out_names(self.dir), [".report.json.partial"])
-        out.commit()
-        self.assertEqual(F.out_names(self.dir), ["report.json"])
+    def _output(self, path=None):
+        with mock.patch.object(storage, "verify_encrypted", return_value="test-unencrypted"):
+            return storage.prepare_output(str(path or self.dir / "case"))
 
+    def test_staged_files_are_not_visible_until_commit(self):
+        out = self._output()
+        with mock.patch.object(storage, "verify_encrypted", return_value="test-unencrypted"):
+            for name in storage.REPORT_FILES:
+                out.stage(name, name)
+            self.assertEqual(F.out_names(out.path), sorted("." + n + ".partial" for n in storage.REPORT_FILES))
+            out.commit()
+        self.assertEqual(F.out_names(out.path), sorted(storage.REPORT_FILES))
+        self.assertEqual(F.read_out(out.path, "report.txt"), "report.txt")
+
+    def test_existing_parent_permissions_are_preserved(self):
+        parent = self.dir / "existing"
+        parent.mkdir()
+        if os.name == "nt":
+            snapshot = storage._windows_acl_snapshot
+        else:
+            parent.chmod(0o755)
+            snapshot = lambda p: stat.S_IMODE(os.stat(p).st_mode)
+        before = snapshot(str(parent))
+        out = self._output(parent)
+        self.assertEqual(Path(out.path).parent.resolve(), parent.resolve())
+        self.assertTrue(Path(out.path).name.startswith("case-"))
+        self.assertEqual(snapshot(str(parent)), before)
+
+    def test_replaced_folder_is_refused_before_the_next_write(self):
+        with mock.patch.object(storage, "verify_encrypted", return_value="test-unencrypted"):
+            out = self._output()
+            out.stage("report.json", "{}")
+            folder = Path(out.path)
+            moved = folder.with_name("moved")
+            folder.rename(moved)
+            folder.mkdir(mode=0o700)
+            self.assertRaises(storage.OutputRefused, out.stage, "report.txt", "synthetic")
+            out.discard()
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertFalse((moved / storage.COMPLETION_FILE).exists())
+
+    @unittest.skipIf(os.name == "nt", "the Windows ACL change is tested separately")
+    def test_permissions_changed_between_publications_are_refused(self):
+        with mock.patch.object(storage, "verify_encrypted", return_value="test-unencrypted"):
+            out = self._output()
+            for name in storage.REPORT_FILES:
+                out.stage(name, name)
+            publish = storage._publish
+
+            def loosen_after_first(*args):
+                publish(*args)
+                os.chmod(out.path, 0o755)
+
+            with mock.patch.object(storage, "_publish", side_effect=loosen_after_first):
+                self.assertRaises(storage.OutputRefused, out.commit)
+            self.assertFalse((Path(out.path) / storage.COMPLETION_FILE).exists())
+            self.assertRaises(storage.OutputRefused, storage.read_report_file,
+                              str(Path(out.path) / "report.json"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_windows_acl_drift_refuses_the_next_write(self):
+        out = self._output()
+        acl = storage._windows_acl_snapshot
+        with mock.patch.object(storage, "_windows_acl_snapshot", side_effect=lambda p: acl(p) + b"changed"):
+            self.assertRaises(storage.OutputRefused, out.stage, "report.json", "{}")
+        self.assertEqual(list(Path(out.path).iterdir()), [])
+
+    def test_lost_encryption_after_staging_refuses_completion(self):
+        with mock.patch.object(storage, "verify_encrypted", return_value="test-unencrypted"):
+            out = self._output()
+            for name in storage.REPORT_FILES:
+                out.stage(name, name)
+        with mock.patch.object(storage, "verify_encrypted", return_value="dpapi"):
+            self.assertRaises(storage.OutputRefused, out.commit)
+        self.assertFalse((Path(out.path) / storage.COMPLETION_FILE).exists())
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_windows_acl_is_read_back_and_verified(self):
         calls = []
@@ -531,12 +667,45 @@ class RobustnessTests(Base):
         # Whatever was committed is the internal-error report, never half of the real one.
         self.assertEqual(data["overall"], R.INCOMPLETE)
 
-    def test_rename_failure_during_commit(self):
-        with mock.patch.object(storage.os, "rename", side_effect=OSError(5, "denied")):
+    def test_second_publication_failure_rolls_back_unfinished_report(self):
+        publish = storage._publish
+        first, second = storage.REPORT_FILES[:2]
+        seen = []
+
+        def fail_second(folder, fd, staged, final):
+            seen.append(final.removesuffix(storage.PROTECTED_SUFFIX))
+            if len(seen) > 1:
+                raise OSError(5, "denied")
+            publish(folder, fd, staged, final)
+            self.assertTrue((Path(folder) / final).is_file())
+            self.assertRaises(storage.OutputRefused, storage.read_report_file, str(Path(folder) / final))
+
+        with mock.patch.object(storage, "_publish", side_effect=fail_second):
             code, data = self.android(ioc=F.stix_bundle())
+        self.assertEqual(seen[:2], [first, second])
         self.assertEqual(code, 5)
         self.assertIsNone(data)
-        self.assertFalse(any(n.endswith(".json") or n.endswith(".txt") for n in os.listdir(self.dir / "out")))
+        self.assertEqual(list((self.dir / "out").iterdir()), [])
+
+    def test_view_refuses_missing_completion_or_incomplete_set(self):
+        code, _ = self.android(ioc=F.stix_bundle())
+        self.assertEqual(code, 0, self.lines)
+        folder = self.dir / "out"
+        marker = folder / storage.COMPLETION_FILE
+        saved = marker.read_bytes()
+        marker.unlink()
+        self.assertEqual(self.run_cli(["view", "--folder", str(folder)]), 4)
+        marker.write_bytes(saved)
+        report_json = next(folder.glob("report.json*"))
+        report_json.unlink()
+        self.assertEqual(self.run_cli(["view", "--folder", str(folder)]), 4)
+
+    def test_view_rejects_changed_file_even_with_a_completion_marker(self):
+        code, _ = self.android(ioc=F.stix_bundle())
+        self.assertEqual(code, 0, self.lines)
+        report_json = next((self.dir / "out").glob("report.json*"))
+        report_json.write_bytes(report_json.read_bytes() + b"extra")
+        self.assertEqual(self.run_cli(["view", "--folder", str(self.dir / "out")]), 4)
 
     def test_recovery_after_crash_uses_a_new_folder(self):
         out = self.dir / "out"

@@ -77,17 +77,16 @@ def _write(output: storage.Output, rep: R.Report, out):
     try:
         output.stage("report.json", data)
         output.stage("report.txt", text)
-        if _Run.log is not None:
-            _Run.log.step("report_written", overall=CLASS_KEYS[rep.overall], findings=len(rep.findings),
-                          encryption=output.encryption, **counts)
-            output.stage("scan.log", _Run.log.text())
+        _Run.log.step("report_written", overall=CLASS_KEYS[rep.overall], findings=len(rep.findings),
+                      encryption=output.encryption, **counts)
+        output.stage("scan.log", _Run.log.text())
         output.commit()
     except BaseException:
         output.discard()
         raise
     _Run.written = True
     out(f"Overall result: {rep.overall}")
-    how = {"bitlocker": "on a BitLocker-encrypted drive", "filevault": "on a FileVault-encrypted disk",
+    how = {"bitlocker": "on a BitLocker-encrypted drive", "apfs": "on a verified encrypted APFS volume",
            "dpapi": "encrypted to your Windows account (files end in .protected; open them with the 'view' command)"}.get(output.encryption, "")
     out(f"Report written to {output.path}, {how}, readable only by your account. Nothing was uploaded.")
     if _Run.log is not None:
@@ -110,16 +109,10 @@ def _internal_error(exc, out):
                                            "Keep scan.log for troubleshooting. Read it yourself before showing it to anyone."]))
             rep.limitations = ["The scan did not finish."]
             _write(_Run.folder, rep, out)
-        except Exception as inner:  # last resort: at least keep the log
+        except Exception as inner:
             log.error("writing_error_report", inner)
-            try:
-                _Run.folder.discard()
-                _Run.folder.stage("scan.log", log.text())
-                _Run.folder.commit()
-            except Exception:
-                _Run.folder.discard()
     out(f"The scanner hit an internal error ({type(exc).__name__}). Nothing on the device or the source file was changed."
-        + (" Details are in scan.log." if _Run.folder else " Run again with --verbose to see the log."))
+        + (" Details are in the completed scan.log." if _Run.written else " Run again with --verbose to see the log."))
     return 5
 
 
@@ -140,7 +133,7 @@ def _interrupted(out):
             _write(_Run.folder, rep, out)
         except Exception:
             pass
-    out("Stopped. Nothing more was read; no partial report was left behind.")
+    out("Stopped. No unfinished report can be opened by the toolkit.")
     return 2
 
 
@@ -409,9 +402,8 @@ CLEANUP_COMMON = [
     "Otherwise delete this report folder when you no longer need it, and empty the Recycle Bin. The toolkit keeps no other copy.",
     "Turn on BitLocker or Device encryption for this PC (Settings > Privacy & security > Device encryption, or Control Panel > BitLocker). On SSDs and USB flash drives, deleting or overwriting does not guarantee removal; encryption with a strong password is what keeps leftovers unreadable.",
 ]
-CLEANUP_IOS = ["Delete the iPhone/iPad backup in Apple's app when you are finished: General > Manage Backups > right-click the backup > Delete "
-               "(https://support.apple.com/en-us/108809). Or choose Archive if you are keeping it as evidence. A deleted backup cannot be recovered."] + CLEANUP_COMMON
-CLEANUP_ANDROID = ["Delete the bug report .zip from this PC and from the device's Downloads/bug report list when you are finished: it contains a detailed snapshot of the device."] + CLEANUP_COMMON
+CLEANUP_IOS = ["Keep your original backup protected, especially if you may need it as evidence."] + CLEANUP_COMMON
+CLEANUP_ANDROID = ["Keep the original bug report protected. It contains a detailed snapshot of the device."] + CLEANUP_COMMON
 
 
 def cmd_view(args, out):
@@ -419,14 +411,14 @@ def cmd_view(args, out):
     folder = os.path.abspath(args.folder)
     for name in ("report.txt", "report.txt" + storage.PROTECTED_SUFFIX):
         path = os.path.join(folder, name)
-        if os.path.isfile(path) and not os.path.islink(path):
+        if os.path.isfile(path):
             try:
                 out(storage.read_report_file(path))
             except (storage.OutputRefused, OSError, UnicodeDecodeError):
-                out("The report could not be opened. Encrypted reports open only for the Windows account that created them.")
+                out("The report could not be verified as complete or could not be opened by this account.")
                 return 4
             return 0
-    out("No report.txt was found in that folder.")
+    out("No completed report was found in that folder.")
     return 4
 
 
@@ -469,13 +461,13 @@ def cmd_guided(args, ask, out):
                  "  Q  Quit\nType 1, 2, 3 or Q: ").strip().upper()
     output = default_output()
     result = _guided_choice(choice, output, ask, out)
-    if result == 0 and os.path.isdir(output):
+    if result == 0 and _Run.written:
         try:
             show = ask("\nPress V and Enter to show the report here, or just Enter to skip: ").strip().upper() == "V"
         except (EOFError, KeyboardInterrupt):
             show = False
         if show:
-            cmd_view(argparse.Namespace(folder=output), out)
+            cmd_view(argparse.Namespace(folder=_Run.folder.path), out)
         out("\nWhen you are done, remove or protect the files (also listed at the end of report.txt):")
         for step in (CLEANUP_IOS if choice == "1" else CLEANUP_ANDROID if choice == "2" else CLEANUP_COMMON[1:]):
             out("  - " + step)
@@ -530,12 +522,13 @@ def _guided_choice(choice, output, ask, out):
 
 
 def main(argv=None, ask=input, out=print) -> int:
+    _Run.log, _Run.folder, _Run.written, _Run.method = None, None, False, "unknown"
     parser = argparse.ArgumentParser(prog="mobile_scanner", description="PC Security Toolkit mobile and wearable scanner (phase 1, Owner-only).")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("methods", help="List methods and whether they are enabled.")
     b = sub.add_parser("bugreport", help="Analyse a bug report file you exported from your Android or Wear OS device.")
     b.add_argument("--file", required=True)
-    b.add_argument("--output", required=True, help="A new or empty folder for the redacted report.")
+    b.add_argument("--output", required=True, help="A new case folder, or an empty parent for a new case folder.")
     b.add_argument("--stalkerware-indicators", action="append", help="Echap stalkerware-indicators STIX2 file (CC BY 4.0).")
     b.add_argument("--mvt-indicators", action="append", help="mvt-indicators STIX2 file.")
     b.add_argument("--indicators", action="append", help="Another STIX2 indicator file you supply.")

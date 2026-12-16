@@ -1,5 +1,7 @@
 # Changelog
 
+- Mobile reports now verify the actual destination volume, keep existing folder permissions intact, and require a completed report set before viewing.
+
 Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.

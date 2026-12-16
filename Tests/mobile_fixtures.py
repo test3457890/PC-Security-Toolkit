@@ -209,4 +209,4 @@ def read_out(out, name):
 
 def out_names(out):
     return sorted(p.name[:-len(_storage.PROTECTED_SUFFIX)] if p.name.endswith(_storage.PROTECTED_SUFFIX) else p.name
-                  for p in Path(out).iterdir())
+                  for p in Path(out).iterdir() if p.name != _storage.COMPLETION_FILE)

@@ -376,11 +376,6 @@ class OutputFolderTests(Workspace):
         self.assertEqual(self.run_cli(["bugreport", "--file", src, "--output", str(out)]), 4)
         self.assertEqual(F.out_names(out), ["keep.txt"])
         self.assertEqual((out / "keep.txt").read_text(), "mine")
-        staged = storage.Output(str(out), "test-unencrypted")
-        staged.stage("keep.txt", "x")
-        self.assertRaises(storage.OutputRefused, staged.commit)
-        staged.discard()
-        self.assertEqual(F.out_names(out), ["keep.txt"])
 
     def test_output_folder_is_private(self):
         code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())

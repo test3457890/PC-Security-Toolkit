@@ -80,6 +80,7 @@ class OwnerModeTests(unittest.TestCase):
         self.assertIn(b"Three separate USB roles", page)
         self.assertEqual(self.request(port, "/api/execute", token, '{"script":"never run this"}')[0], 403)
         self.assertEqual(self.request(port, "/api/my-scripts", token)[0], 403)
+        self.assertEqual(self.request(port, "/api/privacy-open", token, '{"what":"camera"}')[0], 403)
         self.assertEqual(json.loads(self.request(port, "/api/session", token)[1])["mode"], "guest")
         self.stop(port, token)
         self.assertFalse((self.folder / "Logs").exists(), "Guest Mode must not create logs")
@@ -92,6 +93,10 @@ class OwnerModeTests(unittest.TestCase):
         self.assertNotIn(b"%%TOOLKIT-TOKEN%%", page)
         session = json.loads(self.request(port, "/api/session", token)[1])
         self.assertEqual((session["mode"], session["modification"], session["verifiedRun"]), ("owner", True, True))
+        # Safe negative cases: never start a Windows settings page or other tool in CI.
+        self.assertEqual(self.request(port, "/api/privacy-open", token)[0], 405)
+        self.assertEqual(self.request(port, "/api/privacy-open", token, '{"what":"unknown"}')[0], 400)
+        self.assertEqual(self.request(port, "/api/privacy-open", token, '{"what":"camera","extra":true}')[0], 400)
         # Read-only Owner routes work.
         status, data = self.request(port, "/api/my-scripts", token)
         self.assertEqual(status, 200)

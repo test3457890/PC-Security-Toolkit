@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "PC Security Toolkit - Browser Privacy",
+  "version": "0.1.0",
+  "description": "Local cookie review and opt-in periodic tracker counts. No automatic deletion.",
+  "minimum_chrome_version": "132",
+  "permissions": ["cookies", "storage", "alarms"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "incognito": "not_allowed",
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "Review browser privacy"}
+}

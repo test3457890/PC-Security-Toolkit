@@ -15,10 +15,11 @@ param([switch]$NoBrowser, [ValidateRange(1,65535)][int]$Port = 8765, [ValidateSe
 # A missing safety policy or dashboard must stop startup before any listener is created.
 $ErrorActionPreference = 'Stop'
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
+. (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -619,15 +620,15 @@ function Invoke-FastScan {
     if ($null -ne $sigAge -and $sigAge -gt 7) { $score -= 8; $findings += @{ severity = "HIGH"; title = "Virus definitions are $sigAge days old"; fix = "Open Windows Security > Virus & threat protection > Check for updates." } }
     if ($null -ne $patchDays -and $patchDays -gt 45) { $score -= 10; $findings += @{ severity = "HIGH"; title = "No Windows updates installed for $patchDays days"; fix = "Open Settings > Windows Update and install everything." } }
     if ($wifi.connected -and $wifi.auth -eq 'Open') { $score -= 10; $findings += @{ severity = "HIGH"; title = "Connected to an OPEN Wi-Fi network with no password ($($wifi.ssid))"; fix = "Anyone nearby can see unencrypted traffic. Use a VPN or phone hotspot, and run Travel Mode." } }
-    if ($llmnr -ne 0) { $score -= 10; $findings += @{ severity = "HIGH"; title = "LLMNR poisoning enabled"; fix = "Disable LLMNR (EnableMulticast = 0) for safe public Wi-Fi." } }
+    if ($null -ne $llmnr -and $llmnr -ne 0) { $score -= 10; $findings += @{ severity = "HIGH"; title = "LLMNR poisoning enabled"; fix = "Disable LLMNR (EnableMulticast = 0) for safe public Wi-Fi." } }
     if ($wifiNB -ne 2 -and $null -ne $wifiNB) { $score -= 10; $findings += @{ severity = "HIGH"; title = "NetBIOS enabled on Wi-Fi (port 139)"; fix = "Set TcpipNetbiosOptions = 2 on the Wi-Fi adapter." } }
     if ($bitlockerKnown -and -not $bitlockerOn) { $score -= 8; $findings += @{ severity = "MEDIUM"; title = "Drive C: is not encrypted (BitLocker / Device Encryption off)"; fix = "If this laptop is stolen, files can be read. Turn on BitLocker or Device Encryption in Settings." } }
     if ($null -ne $secureBoot -and -not $secureBoot) { $score -= 5; $findings += @{ severity = "MEDIUM"; title = "Secure Boot registry state is off"; fix = "Confirm firmware compatibility and recovery arrangements with the device administrator before changing firmware." } }
     if ($guestOn) { $score -= 8; $findings += @{ severity = "MEDIUM"; title = "The Guest account is enabled"; fix = "Disable it: net user Guest /active:no" } }
-    if ($ntlm -ne 5) { $score -= 5; $findings += @{ severity = "MEDIUM"; title = "NTLMv1 downgrade allowed"; fix = "Enforce NTLMv2 only (LmCompatibilityLevel = 5)." } }
-    if ($autorun -ne 255) { $score -= 8; $findings += @{ severity = "MEDIUM"; title = "USB AutoRun not disabled"; fix = "Set NoDriveTypeAutoRun = 255." } }
-    if ($recall -ne 1) { $score -= 7; $findings += @{ severity = "MEDIUM"; title = "Windows Recall screenshot policy open"; fix = "Block DisableAIDataAnalysis = 1." } }
-    if ($typing -ne 1) { $score -= 5; $findings += @{ severity = "MEDIUM"; title = "Windows typing harvesting active"; fix = "Set RestrictImplicitTextCollection = 1." } }
+    if ($null -ne $ntlm -and $ntlm -ne 5) { $score -= 5; $findings += @{ severity = "MEDIUM"; title = "NTLMv1 downgrade allowed"; fix = "Enforce NTLMv2 only (LmCompatibilityLevel = 5)." } }
+    if ($null -ne $autorun -and $autorun -ne 255) { $score -= 8; $findings += @{ severity = "MEDIUM"; title = "USB AutoRun not disabled"; fix = "Set NoDriveTypeAutoRun = 255." } }
+    if ($null -ne $recall -and $recall -ne 1) { $score -= 7; $findings += @{ severity = "MEDIUM"; title = "Windows Recall screenshot policy open"; fix = "Block DisableAIDataAnalysis = 1." } }
+    if ($null -ne $typing -and $typing -ne 1) { $score -= 5; $findings += @{ severity = "MEDIUM"; title = "Windows typing harvesting active"; fix = "Set RestrictImplicitTextCollection = 1." } }
     if ($ra -eq 1) { $score -= 5; $findings += @{ severity = "LOW"; title = "Windows Remote Assistance enabled"; fix = "Set fAllowToGetHelp = 0." } }
     if ($pendingReboot) { $score -= 3; $findings += @{ severity = "LOW"; title = "A restart is waiting to finish installing updates"; fix = "Restart the PC so security updates take effect." } }
     if ($dailyAdmin) { $findings += @{ severity = "LOW"; title = "You use an administrator account every day"; fix = "Safer: a Standard account for daily use and a separate admin account. (Kids should always be Standard - see Family Plan.)" } }
@@ -656,6 +657,7 @@ function Invoke-FastScan {
         largeDownloads = $largeDownloads
         caches = $caches
         riskyExts = $riskyExts
+        browserInventory = @(Get-ToolkitBrowserInventory)
         ifeoHijacks = $ifeoHijacks
         stickyKeysClean = ($sethcValid -and $utilmanValid)
         hitmanProAvailable = $hasHmp
@@ -671,17 +673,17 @@ function Invoke-FastScan {
             uacOn = $uacOn
             bitlockerOn = $(if ($bitlockerKnown) { $bitlockerOn } else { $null })
             secureBootOn = $secureBoot
-            llmnrOff = ($llmnr -eq 0)
-            wifiNetbiosOff = ($wifiNB -eq 2)
-            ntlmv2Only = ($ntlm -eq 5)
-            usbAutorunOff = ($autorun -eq 255)
-            remoteAssistOff = ($ra -eq 0)
-            recallBlocked = ($recall -eq 1)
-            typingBlocked = ($typing -eq 1)
-            bingSearchOff = ($bingOff -eq 1)
-            clipboardOff = ($clipHist -eq 0)
-            adIdOff = ($adId -eq 0)
-            doSvcHttpOnly = ($doMode -eq 0)
+            llmnrOff = Get-ObservedFlag $llmnr 0
+            wifiNetbiosOff = Get-ObservedFlag $wifiNB 2
+            ntlmv2Only = Get-ObservedFlag $ntlm 5
+            usbAutorunOff = Get-ObservedFlag $autorun 255
+            remoteAssistOff = Get-ObservedFlag $ra 0
+            recallBlocked = Get-ObservedFlag $recall 1
+            typingBlocked = Get-ObservedFlag $typing 1
+            bingSearchOff = Get-ObservedFlag $bingOff 1
+            clipboardOff = Get-ObservedFlag $clipHist 0
+            adIdOff = Get-ObservedFlag $adId 0
+            doSvcHttpOnly = Get-ObservedFlag $doMode 0
         }
         findings = $findings
     }
@@ -1252,6 +1254,56 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     $file = Join-Path $reportsDir ("{0} report {1}.html" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyy-MM-dd HH-mm'))
                     Set-Content -LiteralPath $file -Value $html -Encoding UTF8
                     Send-Json $res @{ ok = $true; message = "Report saved to the USB: Reports\$([IO.Path]::GetFileName($file))" }
+                }
+
+                '/api/privacy-open' {
+                    if ($method -cne 'POST') { Send-Json $res @{ ok = $false; message = 'POST required.' } 405; break }
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
+                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
+                    try {
+                        $resultMessage = 'Launch requested. Review the opened application or Windows settings.'
+                        switch -CaseSensitive ($body.what) {
+                            'camera' { Start-Process 'ms-settings:privacy-webcam' -ErrorAction Stop }
+                            'microphone' { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop }
+                            'location' { Start-Process 'ms-settings:privacy-location' -ErrorAction Stop }
+                            'firewall' { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\control.exe') -ArgumentList '/name Microsoft.WindowsFirewall' -ErrorAction Stop }
+                            'security' { Start-Process 'windowsdefender:' -ErrorAction Stop }
+                            'browser-folder' {
+                                $folder = Join-Path $rootDir 'Browser Privacy'
+                                if (-not (Test-Path -LiteralPath (Join-Path $folder 'manifest.json') -PathType Leaf)) { throw 'Browser companion missing.' }
+                                Start-Process explorer.exe -ArgumentList ('"' + $folder + '"') -ErrorAction Stop
+                            }
+                            'malwarebytes-site' { Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop }
+                            'malwarebytes' {
+                                $exe = Join-Path $env:ProgramFiles 'Malwarebytes\Anti-Malware\mbam.exe'
+                                $verified = $false
+                                if (Test-Path -LiteralPath $exe -PathType Leaf) {
+                                    $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
+                                    $verified = ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '(?:^|,\s*)O=Malwarebytes(?: Inc\.?| Corporation)?(?:,|$)')
+                                }
+                                if ($verified) {
+                                    Start-Process -FilePath $exe -ErrorAction Stop
+                                } else {
+                                    Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop
+                                    $resultMessage = 'No verified installation found; opened the official Malwarebytes page.'
+                                }
+                            }
+                            'owner-review' {
+                                $script = Join-Path $engineDir 'Owner Security Review.ps1'
+                                if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { throw 'Owner review unavailable.' }
+                                Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList ('-NoProfile -File "' + $script + '"') -ErrorAction Stop
+                            }
+                            'sandbox' {
+                                $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
+                                $profile = Join-Path $engineDir 'Isolated Workspace.wsb'
+                                if (-not (Test-Path -LiteralPath $sandbox -PathType Leaf) -or -not (Test-Path -LiteralPath $profile -PathType Leaf)) { throw 'Sandbox unavailable.' }
+                                Start-Process -FilePath $sandbox -ArgumentList ('"' + $profile + '"') -ErrorAction Stop
+                            }
+                            default { throw 'Unknown target.' }
+                        }
+                        Send-Json $res @{ ok = $true; message = $resultMessage }
+                    } catch { Send-Json $res @{ ok = $false; message = 'This tool or settings page is unavailable. Check Windows edition, installation and device policy.' } 409 }
                 }
 
                 '/api/open' {

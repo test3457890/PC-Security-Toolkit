@@ -40,17 +40,20 @@
 :is([data-theme=graphite],[data-theme=graphitelight]) pre{padding:10px;background:var(--g-well);border:1px solid var(--g-line);font:13px/1.5 Consolas,"Cascadia Mono",ui-monospace,monospace}
 @media(max-width:600px){#usbRoles,#usbRoles tbody,#usbRoles tr,#usbRoles td{display:block;width:100%}#usbRoles thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}#usbRoles tr{padding:10px 0;border-bottom:1px solid var(--muted)}#usbRoles td{border:0;padding:3px 0}#usbRoles td:first-child{font-weight:700}#usbRoles td:nth-child(2)::before{content:"How it starts: ";font-weight:700}#usbRoles td:nth-child(3)::before{content:"Status: ";font-weight:700}}
 @media(max-width:600px){:is([data-theme=graphite],[data-theme=graphitelight]) main{padding:12px 10px}:is([data-theme=graphite],[data-theme=graphitelight]) header h1{font-size:20px}:is([data-theme=graphite],[data-theme=graphitelight]) #usbRoles tr{border-bottom-color:var(--g-line)}:is([data-theme=graphite],[data-theme=graphitelight]) #usbRoles td{background:none}}
+@media(max-width:600px){#browserInventory,#browserInventory tbody,#browserInventory tr,#browserInventory td{display:block;width:100%}#browserInventory thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}#browserInventory tr{padding:8px 0;border-bottom:1px solid var(--muted)}#browserInventory td{border:0;padding:3px 0}#browserInventory td:first-child{font-weight:700}#browserInventory td:nth-child(2)::before{content:"Profiles: "}#browserInventory td:nth-child(3)::before{content:"Cookie stores: "}#browserInventory td:nth-child(4)::before{content:"Cache folders: "}#browserInventory td:nth-child(5)::before{content:"Coverage: "}}
 </style></head><body><main>
 <header><p class="muted">Portable assessment preview</p><h1>PC Security Toolkit</h1><p>Understand this computer before changing anything.</p>
 <label for="theme">Theme</label> <select id="theme"><option value="graphite">Graphite</option><option value="graphitelight">Graphite Light</option><option value="midnight">Classic Midnight</option><option value="hacker">Hacker Terminal</option><option value="cyberpunk">Cyberpunk Neon</option><option value="amber">Retro Amber</option><option value="ocean">Deep Ocean</option><option value="light">Daylight</option><option value="contrast">High Contrast</option></select></header>
 <section aria-labelledby="scanHeading"><h2 id="scanHeading">Scan only</h2>
 <p>This preview does not change OS controls, run elevated actions, launch external tools, or save toolkit reports and logs automatically. Browser and OS activity records may remain.</p>
-<p>A scan may read device and user names, security settings, processes, ports, startup entries, browser extension metadata, and file names and sizes. It does not inspect document contents or request encryption recovery keys. Some checks require privileges and may be unavailable.</p>
+<p>A scan may read device and user names, security settings, processes, ports, startup entries, browser extension and browser profile/cache presence metadata, and file names and sizes. It does not inspect document contents or request encryption recovery keys. Some checks require privileges and may be unavailable.</p>
 <label><input id="permission" type="checkbox"> I own this device or have permission to inspect it, and its policies permit this software.</label>
 <div class="row" style="margin-top:16px"><button id="scan">Scan this PC</button><button id="stop">End session</button></div>
 <p id="status" role="status" aria-live="polite">Ready. No scan has started.</p></section>
 <section id="results" hidden><h2>Observed findings</h2><p class="muted">These are heuristic checks, not a security grade. Unknown means unavailable, inconclusive or not assessed. A returned value does not prove effective protection. Other legacy evidence may still be incomplete. A listening port may be intentional.</p>
 <table><caption>Selected control observations</caption><thead><tr><th scope="col">Check</th><th scope="col">Result</th></tr></thead><tbody id="controls"></tbody></table>
+<h3>Browser privacy inventory</h3><p class="muted">Conventional current-user locations only. Counts indicate observed folders or cookie database presence, not malware. No cookie values, browser contents or cache contents read.</p>
+<table id="browserInventory"><thead><tr><th scope="col">Browser</th><th scope="col">Profiles</th><th scope="col">Cookie stores</th><th scope="col">Cache folders</th><th scope="col">Coverage</th></tr></thead><tbody id="browsers"></tbody></table>
 <ul id="findings"></ul>
 <details><summary>Show collected evidence</summary><pre id="evidence"></pre></details>
 <p>Export only if you want a file. Review it before sharing. Browser downloads may leave local records.</p>
@@ -75,7 +78,7 @@ const controlLabels = {
   gatekeeper:'Gatekeeper',stealth:'Firewall stealth mode',filevault:'FileVault',sip:'System Integrity Protection'
 };
 function clearResults() {
-  scan=null;byId('evidence').textContent='';byId('findings').replaceChildren();byId('controls').replaceChildren();byId('results').hidden=true;
+  scan=null;byId('evidence').textContent='';byId('findings').replaceChildren();byId('controls').replaceChildren();byId('browsers').replaceChildren();byId('results').hidden=true;
 }
 async function request(path, body) {
   const options = {method:body === undefined?'GET':'POST',headers:{...headers}};
@@ -103,6 +106,14 @@ byId('scan').addEventListener('click',async()=>{
       name.textContent=label;
       value.textContent=scan.controls[key]===true?'Observed true':scan.controls[key]===false?'Observed false':'Unknown';
       row.append(name,value);byId('controls').append(row);
+    }
+    for (const browser of Array.isArray(scan.browserInventory) ? scan.browserInventory : []) {
+      const row=document.createElement('tr');
+      for (const value of [browser.browser,browser.profiles,browser.cookieStores,browser.cacheFolders,
+        ({observed:'Observed locations',partial:'Partial',not_observed:'Not observed',unknown:'Unknown'})[browser.status] || 'Unknown']) {
+        const cell=document.createElement('td');cell.textContent=String(value ?? 'Unknown');row.append(cell);
+      }
+      byId('browsers').append(row);
     }
     byId('findings').replaceChildren();
     for (const finding of scan.findings || []) {

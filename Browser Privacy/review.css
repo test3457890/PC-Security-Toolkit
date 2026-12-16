@@ -1,0 +1,10 @@
+:root { color-scheme: dark; font: 16px system-ui,sans-serif; background:#181a1e; color:#f2f4f7; }
+body {margin:0} main {max-width:1100px;margin:auto;padding:24px}
+h1 {font-size:2rem;margin:0 0 8px} h2 {font-size:1.2rem;margin:0}
+p {color:#c8cdd5;line-height:1.5} section {background:#23262c;border:1px solid #373c46;border-radius:10px;padding:20px;margin:20px 0}
+button,select {font:inherit;color:inherit;background:#323c4d;border:1px solid #64748b;border-radius:6px;padding:8px 12px;cursor:pointer}
+button:focus-visible,select:focus-visible {outline:3px solid #8cc5ff;outline-offset:2px}
+button:disabled {opacity:.5;cursor:not-allowed}
+.actions {display:flex;gap:8px;flex-wrap:wrap}.tablewrap {overflow-x:auto}
+table {width:100%;border-collapse:collapse} th,td {text-align:left;padding:10px;border-bottom:1px solid #454b55;overflow-wrap:anywhere} td button {margin:3px}
+li {overflow-wrap:anywhere;margin-bottom:10px}

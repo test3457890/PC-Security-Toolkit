@@ -4,6 +4,12 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-15 (unreleased prototype)
+- Owner Mode Browser Privacy & Tools tab: optional local browser companion, Windows privacy/security settings links, Malwarebytes launcher with vendor fallback, empty isolated Sandbox profile, and official security-tool and secure-disposal guidance.
+- Guest Mode browser presence inventory on Windows/macOS/Linux; no cookie database content or new Guest permissions. Missing registry observations remain unknown.
+- Windows Owner Security Review: selected Defender cache scan, visible opt-in limited Task Scheduler review/optional Defender QuickScan, Defender history, Hyper-V audit, persistent local hash-only cases and secure file disposal preflight (erase disabled).
+- Companion: limited tracker matching, exact-cookie allowlist, explicit selective deletion, optional periodic review. No automatic deletion or whole-PC antivirus. See [scope, limitations and next steps](Docs/Browser%20Privacy%20and%20Security%20Expansion.md). Windows and installed-browser validation pending.
+
 ## 2026-12-11 (unreleased)
 
 - Added Watch Mode (`WATCH MODE Windows.bat`, `Engine/Watch Mode.ps1`), a visible, read-only guard with a tray icon:

@@ -25,6 +25,25 @@ jobs:
       - name: Watch Mode logic tests (fake data, no OS changes)
         shell: powershell
         run: '& "./Tests/Watch Mode Tests.ps1"'
+      - name: Owner disposal decision tests (no destructive actions)
+        shell: powershell
+        run: '& "./Tests/Owner Review Policy Tests.ps1"'
+  chromium-extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned browser fixture dependency
+        run: npm install --no-save --ignore-scripts playwright@1.65.1
+      - name: Install Chromium fixture browser
+        run: npx playwright install --with-deps chromium
+      - name: Isolated Chromium synthetic cookie smoke test
+        run: node Tests/browser_privacy_chromium.cjs
   preview-package:
     needs: [guest-http, powershell-policy]
     runs-on: ubuntu-latest

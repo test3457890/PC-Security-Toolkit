@@ -95,6 +95,14 @@ Every program's connections are shown with the **country and network owner**, lo
 
 [Read Watch Mode](Docs/Watch%20Mode.md). Option 2, "Who is my PC talking to right now?", is a one-time look.
 
+## Browser privacy and security tools (unreleased prototype)
+
+The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab. The optional
+Chromium companion reviews cookie metadata, offers individual tracker removal and
+an exact-cookie allowlist, and supports opt-in periodic count-only review. It is
+not a malware scanner. Windows settings, Malwarebytes and an empty isolated Sandbox
+are optional launch targets. The Windows Owner Security Review console adds a selected-cache Defender scan, optional limited periodic review or Defender QuickScan, detection history and Hyper-V audit, hash-only persistent case records, and read-only secure-disposal preflight. Actual file erasure, custom quarantine and VM provisioning remain gated; Windows/browser validation is pending. See [the expansion scope and test plan](Docs/Browser%20Privacy%20and%20Security%20Expansion.md).
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |
@@ -159,7 +167,7 @@ extracted ZIP, with spaces/non-English paths, without invoking host security sca
 ## Privacy and dependencies
 
 Scans read system settings, identifiers, processes, ports, startup entries, extension
-metadata and file names/sizes. They do not request document contents or BitLocker
+metadata, conventional browser profile/cache/cookie-store presence counts, and file names/sizes. No browser database or cache contents are read in Guest Mode. They do not request document contents or BitLocker
 recovery keys. Results stay in the running page unless explicitly exported. OS and
 browser caches/logs are outside that promise. Do not clear logs to conceal activity.
 This preview does not invoke optional Ollama/mobile/proprietary utilities through

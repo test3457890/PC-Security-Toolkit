@@ -21,6 +21,8 @@ import json
 import os
 import platform as pyplatform
 import re
+from pathlib import Path
+import stat
 import secrets
 import shutil
 import socket
@@ -156,6 +158,77 @@ def risky_extensions(paths):
     return found
 
 
+def browser_inventory(home=None, is_mac=None):
+    """Bounded current-user directory metadata only, never read browser databases."""
+    home = Path(home or os.path.expanduser("~"))
+    is_mac = IS_MAC if is_mac is None else is_mac
+    if is_mac:
+        data, cache = home / "Library/Application Support", home / "Library/Caches"
+        specs = [("Chrome", "Google/Chrome"), ("Edge", "Microsoft Edge"),
+                 ("Brave", "BraveSoftware/Brave-Browser"), ("Chromium", "Chromium")]
+        firefox_data, firefox_cache = data / "Firefox/Profiles", cache / "Firefox/Profiles"
+    else:
+        data, cache = home / ".config", home / ".cache"
+        specs = [("Chrome", "google-chrome"), ("Edge", "microsoft-edge"),
+                 ("Brave", "BraveSoftware/Brave-Browser"), ("Chromium", "chromium")]
+        firefox_data, firefox_cache = home / ".mozilla/firefox", cache / "mozilla/firefox"
+
+    def kind(path):
+        # Check every component below the user's home without following symlinks.
+        try:
+            relative = path.relative_to(home)
+            current = home
+            for part in relative.parts:
+                current /= part
+                mode = current.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    return None
+            mode = current.lstat().st_mode
+            return "dir" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else None
+        except (OSError, ValueError):
+            return None
+
+    results = []
+    for name, folder in specs + [("Firefox", None)]:
+        base = data / folder if folder else firefox_data
+        cache_base = cache / folder if folder else firefox_cache
+        row = dict(browser=name, status="not_observed", profiles=0, cookieStores=0,
+                   cacheFolders=0, extensionFolders=0)
+        if kind(base) == "dir":
+            row["status"] = "observed"
+            try:
+                with os.scandir(base) as entries:
+                    count = 0
+                    for entry in entries:
+                        # Limit work even for a large non-profile directory.
+                        count += 1
+                        if count > 256 or row["profiles"] >= 32:
+                            row["status"] = "partial"
+                            break
+                        if folder and not re.fullmatch(r"Default|Profile [0-9]+", entry.name):
+                            continue
+                        if not folder and not entry.is_dir(follow_symlinks=False):
+                            continue
+                        profile = base / entry.name
+                        if kind(profile) != "dir":
+                            row["status"] = "partial"
+                            continue
+                        row["profiles"] += 1
+                        cookie_names = ("Network/Cookies", "Cookies") if folder else ("cookies.sqlite",)
+                        if any(kind(profile / x) == "file" for x in cookie_names):
+                            row["cookieStores"] += 1
+                        if kind(profile / ("Extensions" if folder else "extensions")) == "dir":
+                            row["extensionFolders"] += 1
+                        for cache_name in ("Cache", "Code Cache", "GPUCache") if folder else ("cache2",):
+                            # A cache can be under the separate OS cache root or data profile.
+                            if any(kind(p / entry.name / cache_name) == "dir" for p in (cache_base, base)):
+                                row["cacheFolders"] += 1
+            except OSError:
+                row["status"] = "partial"
+        results.append(row)
+    return results
+
+
 def lsof_ports():
     listening, seen = [], set()
     for line in run_cmd("lsof -nP -iTCP -sTCP:LISTEN").splitlines()[1:]:
@@ -211,7 +284,7 @@ def result(os_name, score, findings, controls, startup, listening, outbound, cac
         "score": max(0, score), "freeGB": free_gb, "totalGB": total_gb, "freePct": free_pct,
         "freeRAM": free_ram, "totalRAM": total_ram, "startupItems": startup,
         "listeningPorts": listening, "outboundConns": outbound, "largeDownloads": large_downloads(),
-        "caches": caches, "riskyExts": exts, "ifeoHijacks": [], "stickyKeysClean": integrity_ok,
+        "caches": caches, "riskyExts": exts, "browserInventory": browser_inventory(), "ifeoHijacks": [], "stickyKeysClean": integrity_ok,
         "hitmanProAvailable": False, "ollamaAvailable": False, "wifi": None, "patchDays": None,
         "controls": controls, "findings": findings,
     }

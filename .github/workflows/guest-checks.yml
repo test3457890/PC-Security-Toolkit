@@ -19,6 +19,9 @@ jobs:
       - name: Parse and test request policy without OS changes
         shell: powershell
         run: '& "./Tests/Guest Policy Tests.ps1"'
+      - name: Owner disposal decision tests (no destructive actions)
+        shell: powershell
+        run: '& "./Tests/Owner Review Policy Tests.ps1"'
   preview-package:
     needs: [guest-http, powershell-policy]
     runs-on: ubuntu-latest

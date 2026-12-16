@@ -13,6 +13,9 @@ class BrowserPrivacyTests(unittest.TestCase):
         for name in ["rules.js", "background.js", "review.js"]:
             subprocess.run(["node", "--check", str(ROOT / "Browser Privacy" / name)], check=True)
 
+    def test_ui_workflow(self):
+        subprocess.run(["node", str(ROOT / "Tests/browser_privacy_ui.cjs")], check=True)
+
     def test_minimal_permissions(self):
         manifest = json.loads((ROOT / "Browser Privacy/manifest.json").read_text())
         self.assertEqual(manifest["incognito"], "not_allowed")

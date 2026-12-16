@@ -626,6 +626,8 @@
         <div class="row"><button class="btn btn-primary" onclick="privacyOpen('browser-folder')">Open companion folder</button></div>
         <p class="small muted">Open your browser's extensions page, choose Load unpacked, select the Browser Privacy folder, then click the toolbar icon. The extension asks for website access when you first scan. Keep unknown and session cookies; matches are not proof of malware.</p>
         <h3>Browser cache & downloads</h3>
+        <p>Owner Security Review can scan a selected observed browser cache without requesting remediation, register or remove a visible periodic status review or optional Defender QuickScan, and inspect Defender detection records and Hyper-V configuration.</p>
+        <button class="btn btn-primary" onclick="privacyOpen('owner-review')">Open Owner Security Review</button>
         <p>Use a Defender custom scan on browser cache or download folders to inspect their contents for actual threats. The cookie companion does not scan files, programs or extensions for malware.</p>
         <button class="btn btn-sec" onclick="privacyOpen('security')">Open Windows Security</button>
         <a href="https://support.microsoft.com/en-us/windows/experience/scan-an-item-with-windows-security" target="_blank" rel="noopener noreferrer">Scan a file or folder</a>
@@ -649,7 +651,7 @@
         <h2>Isolated workspace</h2>
         <p>Optional Windows Sandbox starts a disposable, empty workspace without network, clipboard, host folder mappings, camera or microphone. Closing it destroys its session. Do not open malware on the host.</p>
         <button class="btn btn-sec" onclick="if(confirm('Launch an empty isolated Windows Sandbox? Its session is disposable.')) privacyOpen('sandbox')">Launch empty sandbox</button>
-        <p>Persistent quarantine and a dedicated analysis VM are planned separately. Use Defender Protection history for existing detected threats. Do not restore a suspicious item simply to inspect it.</p>
+        <p>Owner Security Review can inspect Defender detection records and existing Hyper-V VM isolation observations, open Hyper-V Manager, and save persistent hash-only case records. A custom quarantine vault and VM provisioning remain separate work. Use Defender Protection history for existing detected threats. Do not restore a suspicious item simply to inspect it.</p>
         <div class="row">
           <button class="btn btn-sec" onclick="privacyOpen('security')">Protection history</button>
           <a href="https://learn.microsoft.com/en-us/sysinternals/downloads/procmon" target="_blank" rel="noopener noreferrer">Process Monitor</a>
@@ -661,8 +663,8 @@
       <div class="card">
         <h2>Secure file disposal</h2>
         <p>File overwrite is not the same as complete media sanitization. SSD wear leveling, snapshots, backups, cloud sync, page files and other copies may survive deletion. This preview does not claim to erase them or clear arbitrary RAM.</p>
-        <p>Use the official Microsoft SDelete documentation for owner-selected files and NIST media sanitization guidance when retiring a drive. The integrated shredder requires separate review and destructive-operation testing before enablement.</p>
-        <div class="row"><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete" target="_blank" rel="noopener noreferrer">Microsoft SDelete</a><a href="https://csrc.nist.gov/pubs/sp/800/88/r2/final" target="_blank" rel="noopener noreferrer">NIST sanitization guidance</a></div>
+        <p>Use the official Microsoft SDelete documentation for owner-selected files and NIST media sanitization guidance when retiring a drive. Open Owner Security Review and choose Secure disposal preflight to inspect a selected file. An integrated erase action remains disabled until destructive-operation testing is complete.</p>
+        <div class="row"><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete" target="_blank" rel="noopener noreferrer">Microsoft SDelete</a><button class="btn btn-sec" onclick="privacyOpen('owner-review')">Open disposal preflight</button><a href="https://csrc.nist.gov/pubs/sp/800/88/r2/final" target="_blank" rel="noopener noreferrer">NIST sanitization guidance</a></div>
       </div>
     </div>
   </section>

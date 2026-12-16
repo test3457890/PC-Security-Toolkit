@@ -1,6 +1,6 @@
 # Browser privacy and security expansion
 
-Unreleased Owner Mode prototype. Windows runtime and real browser integration tests
+Unreleased Owner Mode and Guest Mode prototype. Windows runtime and real browser integration tests
 are still required. Do not merge or publish until the owner reviews the PR.
 
 ## Implemented in this branch
@@ -23,6 +23,42 @@ are still required. Do not merge or publish until the owner reviews the PR.
 - Official links for Defender file/folder scans, Malwarebytes, Process Monitor, TCPView,
   Wireshark, SDelete and NIST sanitization guidance. Downloads/installations remain
   user's decision. Guest routes, package allowlist and default behavior are unchanged.
+
+## Active follow-up prototypes
+
+- Guest Mode (Windows/macOS/Linux) now reports bounded counts of conventional current-user
+  Chrome, Edge, Brave, Chromium and Firefox profile folders, cookie-store presence,
+  cache and extension folders. No browser database or cache content is read. No paths
+  are returned in the inventory. Restricted exports still omit evidence. No new HTTP
+  route, external launch, persistence, automatic Guest scan or cleanup is introduced.
+  Missing/inaccessible/nonstandard locations are not proof of browser absence.
+- Windows Owner Security Review is available via the dashboard or
+  `START HERE Security Review Windows.bat`. It requires an owned-PC confirmation.
+  No Python dependency. It provides status/metadata review, single observed browser
+  cache scan via signature-validated Microsoft Defender MpCmdRun with explicit
+  DisableRemediation, and an optional limited Task Scheduler job. Defender real-time
+  protection remains independent and can act; output/exit codes do not certify absence.
+- Schedule review only or optionally request Defender QuickScan under Defender's existing
+  remediation policy every 1, 7 or 30 days at noon, when the user is logged on. Explicit
+  confirmation, fixed local installation path, visible per-user task, status and remove
+  controls. No silent installation, elevation, credentials, automatic cache removal or
+  whole-disk wipe. The scan may fail under local permissions, policies or power state;
+  check last task result and local aggregate report. Reports are created only in the
+  owner-requested schedule or case workflow, under LocalAppData/PC Security Toolkit Reviews.
+  Keep or remove reports manually according to your retention needs.
+- Persistent analysis: inspect historical Defender detection metadata, open Windows
+  Security Protection history and review existing Hyper-V VMs and connected network
+  adapters/guest file-copy/automatic start observations. Hyper-V Manager can be opened
+  explicitly. Create an optional hash-only local case for a user-selected personal file
+  (up to 100 MiB); SHA-256, size and UTC time survive restart. It is not a quarantine
+  vault, does not move or execute samples, and does not create/start a VM. Never infer
+  complete VM isolation from an inventory.
+- Secure disposal preflight: owner-selected individual personal file, local path and
+  reparse-point checks, fixed/NTFS storage, hard-link and alternate stream observations,
+  attributes, exclusive read access and unambiguous HDD identity. Refuse uncertain
+  or unsupported evidence. No file overwrite or deletion is enabled until Windows VM
+  destructive-operation tests and owner review. Open official Microsoft SDelete docs
+  if desired, not an unverified bundled binary. No claim of total irrecoverability.
 
 ## Browser companion: operation and privacy
 
@@ -56,10 +92,10 @@ Example: for Google, _ga and _ga_* may be analytics candidates. SID and other li
 auth cookies are protected. Keeping sessions is a best-effort feature, not a guarantee.
 Do not treat a site/domain as entirely safe or malicious.
 
-## Subsequent work (not implemented)
+## Remaining work and Windows test gates (not implemented or not validated)
 
 ### Browser/PC threat detection
-- Dedicated cache/download file scan using approved installed Defender (signature and
+- Extend the existing one-cache Defender scan to explicitly approved download folders (signature and
   availability checks, user-selected browser profiles and bounded file scope); scan-only
   first, no forced cleanup, no dumping browser passwords, token values, browsing history
   or raw cache contents. Differentiate malware detections from tracker/privacy findings.
@@ -67,13 +103,10 @@ Do not treat a site/domain as entirely safe or malicious.
   explain risk evidence and false positives. Support Firefox separately using reviewed
   WebExtensions permissions. Add tracker blocking via browser-native protections; do not
   remove all cookies for a site. Test Chrome, Edge and Brave with disposable profiles.
-- Visible optional Windows Task Scheduler job in an owned PC, default off, scan-only,
-  least privilege, explicit install/remove and schedule/last-run status. No startup
-  persistence or task creation in the current branch. Prevent duplicate jobs, log only
-  counts and errors, respect battery/idle/timeouts, and leave all remediation manual.
+- Verify the implemented visible limited Windows Task Scheduler job on owned disposable Windows VMs, task duplicate and conflict handling, current-user permissions, battery/sleep behavior and execution timeouts. Verify QuickScan follows Defender policy only when expressly selected.
 
 ### Secure file disposal
-- A separate Owner-only module, no blanket drive wipe, no log clearing, no recursion or
+- Complete review and Windows VM tests of the active preflight before adding any destructive Owner-only operation. No blanket drive wipe, no log clearing, no recursion or
   unattended deletion. File picker, dry-run showing selected file/volume/size, ownership
   and device type, explicit irreversible confirmation. Reject Windows/system locations,
   paths outside selected scope, reparse points, hard links, inaccessible files and
@@ -89,7 +122,7 @@ Do not treat a site/domain as entirely safe or malicious.
   Windows VMs. Require owner approval before destructive operations are enabled.
 
 ### Persistent quarantine and analysis
-- Keep quarantined items separate from executable analysis environments. Use existing
+- Keep quarantined items separate from executable analysis environments. Extend the active historical Defender detection review and hash-only case record with existing
   endpoint protection quarantine where possible. For a future vault, design durable
   access-controlled non-executable storage, validated metadata, hashes, evidence review,
   restore only after explicit false-positive verification, and retention controls. No
@@ -112,7 +145,9 @@ false positives, authentication preservation, ambiguous same-name cookies, parti
 cookies, cancellation, removal/recreation, allowlist persistence, alarms and revocation,
 browser compatibility, settings launches, signed app launch/fallback, and Sandbox
 isolation. Do not run destructive actions on CI hosts. No Windows VM or live browser
-integration evidence is claimed by this branch.
+integration evidence is claimed by this branch. The local environment has no functioning
+Chromium executable or Windows PowerShell; synthetic extension UI/service-worker and real
+Linux HTTP/package tests are available. Windows CI parses scripts and runs safe fixtures only.
 
 ## Primary references
 
@@ -123,3 +158,7 @@ integration evidence is claimed by this branch.
 - Windows Sandbox: https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file
 - NIST SP 800-88 Rev. 2: https://csrc.nist.gov/pubs/sp/800/88/r2/final
 - Microsoft SDelete: https://learn.microsoft.com/en-us/sysinternals/downloads/sdelete
+
+- Defender CLI: https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus
+- Scheduled tasks: https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtasktrigger
+- Hyper-V integration services: https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/manage/Manage-Hyper-V-integration-services

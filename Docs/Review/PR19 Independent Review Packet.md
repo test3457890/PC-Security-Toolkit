@@ -16,6 +16,7 @@ Passing CI shows only the behaviours the tests check, on synthetic data. It does
 | Android analysis | `bugreport.py`, `analysis.py` | Only an exact package or domain match is classed as Known, at high confidence. Behaviour findings are Suspicious at low confidence. A missing section or a missing indicator list makes the result "Scan incomplete". |
 | iPhone/iPad reader | `ios_backup.py` | Opens only Info.plist, Manifest.plist and Status.plist: no Manifest.db, no backed-up files, no password, no decryption, no writes. Size limits apply, links are refused, and the files are hashed before and after. Device identifiers are masked. |
 | Reports | `report.py`, `redact.py`, `storage.py` | Six classifications. Wording that overstates the result is blocked. Personal details are redacted. The output folder must be new or empty: 0700 on POSIX, `icacls /inheritance:r` (current user and SYSTEM) on Windows. Files are written with O_EXCL. Each report ends with "When you are done (remove or protect the files)". |
+| Scan log | `runlog.py`, `cli.py` (`_Run`, `_internal_error`) | `scan.log` records steps, counts and errors with no personal data. Paths, the user name and redactor patterns are scrubbed, and absolute paths in error messages are masked. An unexpected error still leaves a log and a "Scan incomplete" report, and exits with code 5. |
 | Indicators | `indicators.py` | Local STIX 2 files only, never downloaded. `app:id` and `domain-name:value` patterns. CC BY 4.0 attribution for Echap. |
 | Guided menu | `cli.py` (`guided`) | Lists backups and asks for paths and optional indicator files. Reports go to `Reports\Phone check <date>`. |
 | Dashboard | `Engine/Toolkit Server.ps1` (`/api/privacy-open` target `phone-check`, `/api/open` target `itunes`), `Engine/Live Toolkit.html` (📱 tab card) | Starts an existing Python 3 (the `py` launcher or a real `python.exe`, never the Microsoft Store shortcut), or opens python.org and installs nothing. Guest Mode is refused. |
@@ -25,7 +26,7 @@ Passing CI shows only the behaviours the tests check, on synthetic data. It does
 ## 2. Evidence
 
 - Tests:
-  - `Tests/test_mobile_scanner.py` (46 tests)
+  - `Tests/test_mobile_scanner.py` (51 tests)
   - `Tests/test_mobile_ios_backup.py` (15 tests)
   - fixtures in `Tests/mobile_fixtures.py`
 
@@ -63,7 +64,7 @@ Passing CI shows only the behaviours the tests check, on synthetic data. It does
 >    - reading files other than those claimed
 >    - a misleading "No known indicators detected"
 > 2. Check that no disabled method can be reached, and that nothing is read before consent.
-> 3. Check that no personal identifier from the input can reach report.json, report.txt or console output.
+> 3. Check that no personal identifier from the input can reach report.json, report.txt, scan.log or console output.
 > 4. Check the dashboard launch path for command injection, a wrong Python being run, or reachability from Guest Mode.
 > 5. Check the docs and the report wording for claims beyond what the code does, especially any implication that a device is clean.
 > 6. Give an opinion on the open questions in section 4.

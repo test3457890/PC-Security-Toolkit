@@ -140,8 +140,11 @@ class IOSBackupTests(unittest.TestCase):
         folder = F.write_ios_backup(str(self.dir / "b"), spy=True)
         code, data, text = self.scan(folder)
         console = "\n".join(self.lines)
+        log = (self.dir / "out" / "scan.log").read_text(encoding="utf-8")
+        self.assertIn("backup_read", log)
+        self.assertIn("product_type='iPhone8,1'", log)
         for label, value in F.IOS_PII.items():
-            for blob, where in ((text, "txt"), (json.dumps(data), "json"), (console, "console")):
+            for blob, where in ((text, "txt"), (json.dumps(data), "json"), (console, "console"), (log, "scan.log")):
                 self.assertNotIn(value, blob, f"{label} in {where}")
 
     def test_never_asks_for_a_password_and_needs_none(self):

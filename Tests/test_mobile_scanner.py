@@ -233,7 +233,7 @@ class PrivacyTests(Workspace):
         before = set(os.listdir(tempfile.gettempdir()))
         code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["bugreport.zip", "ioc.stix2", "out"])
-        self.assertEqual(sorted(p.name for p in out.iterdir()), ["report.json", "report.txt"])
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["report.json", "report.txt", "scan.log"])
         self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
 
     def test_no_network_access(self):
@@ -386,7 +386,7 @@ class OutputFolderTests(Workspace):
             self.assertNotIn("(I)", acl)
         else:
             self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o700)
-            for name in ("report.json", "report.txt"):
+            for name in ("report.json", "report.txt", "scan.log"):
                 self.assertEqual(stat.S_IMODE(os.stat(out / name).st_mode), 0o600)
 
 
@@ -473,7 +473,9 @@ class GuidedModeTests(Workspace):
         self.assertEqual(self.run_guided(["3", "2"]), 0)
         self.assertEqual(json.loads((self.dir / "out" / "report.json").read_text())["overall"], R.UNSUPPORTED)
         self.out_lines.clear()
-        (self.dir / "out" / "report.json").unlink(); (self.dir / "out" / "report.txt").unlink(); (self.dir / "out").rmdir()
+        for p in (self.dir / "out").iterdir():
+            p.unlink()
+        (self.dir / "out").rmdir()
         self.assertEqual(self.run_guided(["Q"]), 0)
         self.assertFalse((self.dir / "out").exists())
 
@@ -498,3 +500,49 @@ class GuidedModeTests(Workspace):
             with on:
                 self.assertEqual(self.run_guided(["1", ""]), 0)
         self.assertIn("support.apple.com/en-us/108967", "\n".join(self.out_lines))
+
+
+class RunLogTests(Workspace):
+    def test_log_records_steps_without_personal_data(self):
+        code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
+        log = (out / "scan.log").read_text(encoding="utf-8")
+        for step in ("start", "consent", "indicators", "source", "output_ready", "parsed", "source_unchanged", "report_written"):
+            self.assertRegex(log, rf"\b{step}\b", step)
+        self.assertIn("packages=4", log)
+        self.assertIn("overall='Known indicator detected'", log)
+        for label, value in F.PII.items():
+            self.assertNotIn(value, log, label)
+        self.assertNotIn(str(self.dir), log)
+        self.assertIn("scan.log", "\n".join(self.out_lines))
+
+    def test_internal_error_leaves_log_and_incomplete_report(self):
+        secret_path = str(self.dir / "jane-private-folder")
+        with mock.patch.object(cli.bugreport, "parse", side_effect=RuntimeError(f"boom in {secret_path} for {F.PII['email']}")):
+            code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
+        self.assertEqual(code, 5)
+        self.assertEqual(data["overall"], R.INCOMPLETE)
+        self.assertIn("internal error", data["findings"][0]["title"])
+        log = (out / "scan.log").read_text(encoding="utf-8")
+        self.assertIn("error where='unexpected' type='RuntimeError'", log)
+        self.assertIn("Traceback", log)
+        self.assertNotIn(F.PII["email"], log)
+        self.assertNotIn(str(self.dir), log)
+        self.assertIn("internal error (RuntimeError)", "\n".join(self.out_lines))
+
+    def test_error_before_output_folder_does_not_crash(self):
+        src = self.write("bugreport.zip", F.bugreport_zip())
+        with mock.patch.object(cli.safeinput, "describe_source", side_effect=ValueError("odd")):
+            code = self.run_cli(["bugreport", "--file", src, "--output", str(self.dir / "o")])
+        self.assertEqual(code, 5)
+        self.assertFalse((self.dir / "o").exists())
+
+    def test_verbose_prints_log_lines(self):
+        src = self.write("bugreport.zip", F.bugreport_zip())
+        code = self.run_cli(["bugreport", "--file", src, "--output", str(self.dir / "o"), "--verbose"])
+        self.assertEqual(code, 0)
+        self.assertTrue(any(l.startswith("[log]") and "parsed" in l for l in self.out_lines))
+
+    def test_refusal_writes_no_log(self):
+        code = self.run_cli(["bugreport", "--file", "x", "--output", str(self.dir / "o")], ["no"])
+        self.assertEqual(code, 2)
+        self.assertFalse((self.dir / "o").exists())

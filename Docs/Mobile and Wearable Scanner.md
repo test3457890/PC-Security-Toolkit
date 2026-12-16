@@ -81,6 +81,26 @@ Owner Mode > 📱 tab > **🛡️ Phone & Watch Check** opens `python -m mobile_
 
 Python 3 must already be installed: the server looks for the `py` launcher or a real `python.exe`, and ignores the Microsoft Store shortcut. If Python is missing, the server opens python.org and says so; it never installs anything. Guest Mode refuses the endpoint (403), and Guest builds do not contain the scanner.
 
+## Scan log (`scan.log`)
+
+Every scan writes `scan.log` next to `report.json` and `report.txt`, in the same folder that only your account can open. `--verbose` (on `bugreport`, `ios-backup` and `guided`) also prints the log lines to the console.
+
+- **What it records:**
+  - the start: version, Python, OS and command
+  - consent given (yes/no only)
+  - each indicator list: source, counts, date, hash prefix
+  - the source: size and hash prefix
+  - parse statistics: lines, sections found, package, permission and admin counts, device class, skipped entries
+  - for iPhone/iPad: model code, iOS version, encrypted, passcode set, finished, app count
+  - whether the source was unchanged
+  - the overall result and counts per classification
+  - timings for every step
+- **What it never records:** paths, names, serial numbers, phone numbers, e-mail addresses, package lists or file contents. Strings pass through the same redactor as the report. Input and output paths, the home folder and the user name are masked. Absolute paths in error messages become `[path]`.
+- **Errors:** an unexpected error is caught. The log keeps the error type and a scrubbed traceback that shows where in the toolkit it failed. A "Scan incomplete" report, "The scanner stopped because of an internal error", is still written, and the exit code is 5.
+- **Refusals:** a consent refusal writes nothing, not even a log.
+
+For the live test, `scan.log` is the file to send back to the developer when something looks wrong.
+
 ## After a check: remove or protect the files
 
 Every report ends with a "When you are done (remove or protect the files)" section. The guided menu prints it too, and the dashboard card repeats it. It covers:
@@ -112,7 +132,8 @@ The iOS reader is approved. This test still needs the independent review and the
 2. Plug in the iPhone, tap **Trust**, tick **Encrypt local backup**, choose a password, then **Back Up Now** (https://support.apple.com/en-us/108967). The password goes into Apple's app only.
 3. Optional: download `ioc.stix2` from https://github.com/AssoEchap/stalkerware-indicators.
 4. Start the toolkit in Owner Mode, open the 📱 tab and click **Start phone check**. Choose 1, pick the backup, give the indicator file, and answer the consent questions.
-5. Expected for an iPhone 6s: model `iPhone8,1`, iOS 15.x, "encrypted: yes", and the report's "Checks to do on the device yourself" section. Record what happened, including anything misread, in `Docs/Integration Test Report.md`.
+5. If anything goes wrong, or the result looks wrong, keep `scan.log` from the report folder. It holds no personal data and shows each step and any error.
+6. Expected for an iPhone 6s: model `iPhone8,1`, iOS 15.x, "encrypted: yes", and the report's "Checks to do on the device yourself" section. Record what happened, including anything misread, in `Docs/Integration Test Report.md`.
 
 ## Security architecture
 

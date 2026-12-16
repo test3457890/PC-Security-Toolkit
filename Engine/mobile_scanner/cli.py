@@ -5,7 +5,7 @@
   python -m mobile_scanner unsupported --device <garmin|fitbit|apple-watch|...> --output <new folder>
 
 Run from the toolkit's Engine folder. Exit codes: 0 report written, 2 consent refused,
-3 method disabled, 4 input or output refused.
+3 method disabled, 4 input or output refused, 5 internal error (scan.log explains).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from . import __version__, analysis, bugreport, consent, indicators, ios_backup, methods, safeinput, storage
+from . import __version__, analysis, bugreport, consent, indicators, ios_backup, methods, runlog, safeinput, storage
 from . import report as R
 from .redact import Redactor
 
@@ -44,14 +44,69 @@ def _now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class _Run:
+    """State of the current scan, so an unexpected error can still leave a log and a report."""
+    log = None
+    folder = None
+    written = False
+    method = "unknown"
+
+
+def _start(command, args, out):
+    _Run.log = runlog.RunLog(command, verbose=bool(getattr(args, "verbose", False)), out=out)
+    _Run.folder, _Run.written = None, False
+    for attr in ("file", "backup", "output", "root"):
+        _Run.log.scrub_path(getattr(args, attr, None))
+    for attr in ("stalkerware_indicators", "mvt_indicators", "indicators"):
+        for p in getattr(args, attr, None) or []:
+            _Run.log.scrub_path(p)
+    return _Run.log
+
+
 def _write(folder, rep: R.Report, out):
     text, data = rep.to_text(), rep.to_json()
     R.assert_not_overstated(text)
     R.assert_not_overstated(data)
     storage.write_new(folder, "report.json", data)
     storage.write_new(folder, "report.txt", text)
+    counts = {}
+    for f in rep.findings:
+        counts[f.classification] = counts.get(f.classification, 0) + 1
+    if _Run.log is not None:
+        _Run.log.step("report_written", overall=rep.overall, findings=len(rep.findings),
+                      **{c.split()[0].lower() + "_" + c.split()[1].lower(): n for c, n in counts.items()})
+        storage.write_new(folder, "scan.log", _Run.log.text())
+    _Run.written = True
     out(f"Overall result: {rep.overall}")
     out(f"Report written to {folder} (readable only by your account). Nothing was uploaded.")
+    if _Run.log is not None:
+        out("A step-by-step log (no personal data) was saved as scan.log in the same folder.")
+
+
+def _internal_error(exc, out):
+    log = _Run.log
+    if log is not None:
+        log.error("unexpected", exc)
+    if log is not None and _Run.folder and not _Run.written:
+        try:
+            rep = R.Report(device={"type": "unknown", "label": "unknown"}, method=_Run.method, consent={},
+                           source_file={"unchanged": None}, created=_now())
+            rep.findings.append(R.Finding(R.INCOMPLETE, "The scanner stopped because of an internal error",
+                                          [f"Error type: {type(exc).__name__} (details in scan.log)"], "Scanner", "n/a",
+                                          "Nothing after the error was analysed. This says nothing about the device.",
+                                          ["Send scan.log to the toolkit developer; it contains no personal data.",
+                                           "Do not rely on this scan. Try again with a new export or backup."]))
+            rep.limitations = ["The scan did not finish."]
+            _write(_Run.folder, rep, out)
+        except Exception as inner:  # last resort: at least keep the log
+            log.error("writing error report", inner)
+            try:
+                storage.write_new(_Run.folder, "scan.log", log.text())
+            except OSError:
+                pass
+    out(f"The scanner hit an internal error ({type(exc).__name__}). Nothing on the device or the source file was changed."
+        + (" Details are in scan.log." if _Run.folder else " Run again with --verbose to see the log."))
+    return 5
 
 
 def cmd_methods(args, out):
@@ -68,7 +123,10 @@ def cmd_unsupported(args, out):
     if methods.enabled_methods_for(device):
         out("This device type has an enabled method. Use the 'bugreport' command instead.")
         return 4
+    log = _start("unsupported", args, out)
     folder = storage.prepare_output(args.output)
+    _Run.folder = folder
+    log.step("guidance", device=device)
     disabled = [m for m in methods.METHODS.values() if device in m.devices]
     rep = R.Report(device={"type": device, "label": methods.DEVICES[device]}, method="none (no approved method)",
                    consent={"required": False, "reason": "Nothing was read from any device or file."},
@@ -86,30 +144,43 @@ def cmd_unsupported(args, out):
 def cmd_bugreport(args, ask, out):
     method_key = "android-bugreport-file"
     methods.require(method_key)
+    log = _start("bugreport", args, out)
+    _Run.method = methods.METHODS[method_key].title
     try:
         record = consent.obtain(ask, out)
     except consent.ConsentRefused as exc:
         out(f"Stopped: {exc} Nothing was read or written.")
         return 2
+    log.step("consent", given=True, other_data_owners=record["other_data_owners"])
     try:
         sets = _load_indicator_sets(args)
+        _log_sets(log, sets)
         info = safeinput.describe_source(args.file)
     except (indicators.IndicatorError, safeinput.InputRejected) as exc:
         out(f"Stopped: {exc} Nothing was written.")
         return 4
+    log.step("source", size=info.size, sha256_prefix=info.sha256[:12])
     try:
         folder = storage.prepare_output(args.output)
     except (storage.OutputRefused, OSError) as exc:
         out(f"Stopped: {exc}")
         return 4
+    _Run.folder = folder
+    log.step("output_ready", restricted=True)
     redact = Redactor()
+    log.redact = redact
     findings, br, problem = [], None, None
     try:
         with safeinput.open_report_lines(info) as lines:
             br = bugreport.parse(lines)
     except safeinput.InputRejected as exc:
         problem = str(exc)
+        log.step("input_rejected", reason=problem)
     if br is not None:
+        log.step("parsed", kind=info.kind, lines=br.lines, sections=",".join(sorted(br.sections))[:MAX_SECTIONS_LOG],
+                 properties=len(br.props), packages=len(br.packages), system_packages=sum(p.system for p in br.packages.values()),
+                 accessibility=len(br.accessibility), admins=len(br.device_admins), domains=len(br.domains),
+                 device_class=br.device_class, skipped_entries=len(info.skipped), notes=len(info.notes))
         for key in SECRET_PROPS:
             redact.add_secret(br.props.get(key, ""))
         device_type = br.device_class
@@ -133,6 +204,7 @@ def cmd_bugreport(args, ask, out):
     else:
         extra_limits = []
     unchanged = safeinput.verify_unchanged(info)
+    log.step("source_unchanged", value=unchanged)
     if not unchanged:
         findings.append(R.Finding(R.INCOMPLETE, "The bug report file changed while it was being scanned", ["SHA-256 or size differs after the scan"],
                                   "Source file check", "n/a", "Results may not match the file now on disk.", ["Scan again with a copy that is not being written to."]))
@@ -158,6 +230,15 @@ def cmd_bugreport(args, ask, out):
         rep.limitations.append("Wear OS: no indicator lists target watches specifically, and watch bug reports may omit sections.")
     _write(folder, rep, out)
     return 0
+
+
+MAX_SECTIONS_LOG = 100
+
+
+def _log_sets(log, sets):
+    for s_ in sets:
+        log.step("indicators", source=s_.source, apps=len(s_.apps), domains=len(s_.domains),
+                 not_applicable=s_.unsupported, newest=s_.modified or "unknown", sha256_prefix=s_.sha256[:12])
 
 
 def _load_indicator_sets(args):
@@ -193,13 +274,17 @@ def cmd_ios_list(args, out):
 def cmd_ios_backup(args, ask, out):
     method_key = "ios-backup-metadata"
     methods.require(method_key)
+    log = _start("ios-backup", args, out)
+    _Run.method = methods.METHODS[method_key].title
     try:
         record = consent.obtain(ask, out, kind="ios-backup")
     except consent.ConsentRefused as exc:
         out(f"Stopped: {exc} Nothing was read or written.")
         return 2
+    log.step("consent", given=True, other_data_owners=record["other_data_owners"])
     try:
         sets = _load_indicator_sets(args)
+        _log_sets(log, sets)
         b = ios_backup.read(args.backup)
     except (indicators.IndicatorError, ios_backup.BackupRejected) as exc:
         out(f"Stopped: {exc} Nothing was written.")
@@ -212,14 +297,20 @@ def cmd_ios_backup(args, ask, out):
     if os.path.commonpath([os.path.abspath(folder), b.folder]) == b.folder:
         out("Stopped: the output folder must not be inside the backup folder.")
         return 4
+    _Run.folder = folder
     redact = Redactor()
     for value in b.secrets:
         redact.add_secret(value)
+    log.redact = redact
+    log.step("backup_read", files=",".join(sorted(b.hashes)), product_type=b.product_type[:20], ios_version=b.version,
+             encrypted=b.encrypted, passcode_set=b.passcode_set, finished=b.finished, app_list=b.app_list_found,
+             apps=len(b.apps), notes=len(b.notes))
     findings = ios_backup.analyse(b, sets, redact)
     if b.notes:
         findings.append(R.Finding(R.INCOMPLETE, "Some backup description files were missing", b.notes,
                                   "Backup description files", "n/a", "Results may be incomplete.", ["Make a new backup and scan it again."]))
     unchanged = ios_backup.verify_unchanged(b)
+    log.step("backup_unchanged", value=unchanged)
     if not unchanged:
         findings.append(R.Finding(R.INCOMPLETE, "The backup changed while it was being scanned", ["A description file differs after the scan"],
                                   "Backup check", "n/a", "Results may not match the backup now on disk.", ["Wait for any backup to finish, then scan again."]))
@@ -288,7 +379,11 @@ def _ask_indicators(ask, out):
     return echap, other
 
 
+_GUIDED_VERBOSE = [False]
+
+
 def cmd_guided(args, ask, out):
+    _GUIDED_VERBOSE[0] = bool(getattr(args, "verbose", False))
     out("PC Security Toolkit - phone and watch check (offline, read-only)\n"
         "Nothing is installed, nothing on the device is changed, and no password is ever asked for.\n")
     choice = ask("What do you want to check?\n"
@@ -330,7 +425,7 @@ def _guided_choice(choice, output, ask, out):
             if not folder:
                 return 0
         echap, other = _ask_indicators(ask, out)
-        ns = argparse.Namespace(backup=folder, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other)
+        ns = argparse.Namespace(backup=folder, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other, verbose=_GUIDED_VERBOSE[0])
         return cmd_ios_backup(ns, ask, out)
     if choice == "2":
         out(f"Export a bug report on the device first (Developer options > Take bug report). How: {LINKS['android-bugreport']}")
@@ -338,7 +433,7 @@ def _guided_choice(choice, output, ask, out):
         if not path:
             return 0
         echap, other = _ask_indicators(ask, out)
-        ns = argparse.Namespace(file=path, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other)
+        ns = argparse.Namespace(file=path, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other, verbose=_GUIDED_VERBOSE[0])
         return cmd_bugreport(ns, ask, out)
     if choice == "3":
         options = ["apple-watch", "garmin", "fitbit", "galaxy-watch-tizen"]
@@ -363,6 +458,7 @@ def main(argv=None, ask=input, out=print) -> int:
     b.add_argument("--stalkerware-indicators", action="append", help="Echap stalkerware-indicators STIX2 file (CC BY 4.0).")
     b.add_argument("--mvt-indicators", action="append", help="mvt-indicators STIX2 file.")
     b.add_argument("--indicators", action="append", help="Another STIX2 indicator file you supply.")
+    b.add_argument("--verbose", action="store_true", help="Also print the scan log to the console.")
     u = sub.add_parser("unsupported", help="Guidance report for a device type with no approved method.")
     u.add_argument("--device", required=True)
     u.add_argument("--output", required=True)
@@ -372,10 +468,12 @@ def main(argv=None, ask=input, out=print) -> int:
     i.add_argument("--stalkerware-indicators", action="append")
     i.add_argument("--mvt-indicators", action="append")
     i.add_argument("--indicators", action="append")
+    i.add_argument("--verbose", action="store_true", help="Also print the scan log to the console.")
     il = sub.add_parser("ios-list", help="List iPhone/iPad backups on this computer (disabled until approved).")
     il.add_argument("--root", help="Look in this folder instead of the standard backup locations.")
     g = sub.add_parser("guided", help="Step-by-step menu (used by the dashboard's phone check button).")
     g.add_argument("--pause", action="store_true", help="Wait for Enter before closing.")
+    g.add_argument("--verbose", action="store_true", help="Also print the scan log to the console.")
     for name in ("ios-mvt", "adb", "androidqf", "wearos-adb"):
         sub.add_parser(name, help="Disabled in this release.")
     args = parser.parse_args(argv)
@@ -397,6 +495,10 @@ def main(argv=None, ask=input, out=print) -> int:
             except (EOFError, KeyboardInterrupt):
                 out("Stopped. Nothing more was read or written.")
                 return 2
+            except methods.MethodDisabled:
+                raise
+            except Exception as exc:
+                return _internal_error(exc, out)
             finally:
                 if args.pause:
                     try:
@@ -408,8 +510,12 @@ def main(argv=None, ask=input, out=print) -> int:
         out(str(exc))
         return 3
     except (storage.OutputRefused, OSError) as exc:
+        if _Run.folder and not _Run.written:
+            return _internal_error(exc, out)
         out(f"Stopped: {exc}")
         return 4
+    except Exception as exc:  # never crash without leaving a log
+        return _internal_error(exc, out)
 
 
 if __name__ == "__main__":

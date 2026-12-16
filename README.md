@@ -84,6 +84,17 @@ school or work computer.
 
 [Read Network Rescue and Rescue Link](Docs/Network%20Rescue%20and%20Rescue%20Link.md). It covers the incident, the lessons learned and 20 scenarios where a second PC is the way out. Rescue Link has been checked for syntax and its read-only parts have been run. The cable link itself still needs testing on two real PCs.
 
+## Watch Mode (Windows, your own PC)
+
+`WATCH MODE Windows.bat` starts a visible, read-only guard with a shield icon near the clock. It alerts when:
+- the **camera or microphone** is turned on by an app you did not approve, or by an unsigned program
+- a computer on the internet connects **in** to your PC, remote-control software is connected, or an unsigned program (or one in Temp/Downloads) talks to the internet
+- Defender or the firewall is turned off, a new admin account or startup program appears, Remote Desktop is turned on, or a Wi-Fi/network service is disabled
+
+Every program's connections are shown with the **country and network owner**, looked up offline from free DB-IP Lite data, never online. Country is shown as context, not as proof. Watch Mode never blocks, deletes or uploads anything.
+
+[Read Watch Mode](Docs/Watch%20Mode.md). Option 2, "Who is my PC talking to right now?", is a one-time look.
+
 ## Three separate USB roles
 
 | USB | Intended experience | Status |

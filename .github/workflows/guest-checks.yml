@@ -22,6 +22,9 @@ jobs:
       - name: Network Rescue guard and logic tests (fake data, no OS changes)
         shell: powershell
         run: '& "./Tests/Network Rescue Tests.ps1"'
+      - name: Watch Mode logic tests (fake data, no OS changes)
+        shell: powershell
+        run: '& "./Tests/Watch Mode Tests.ps1"'
   preview-package:
     needs: [guest-http, powershell-policy]
     runs-on: ubuntu-latest

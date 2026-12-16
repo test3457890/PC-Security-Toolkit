@@ -18,6 +18,12 @@ This record summarizes verified repository development milestones, not necessari
 - Tests: 42 synthetic-data tests (`Tests/test_mobile_scanner.py`). The Guest package test now fails if any mobile scanner file appears in the Guest ZIP.
 - iPhone/iPad backup description-file reader (`ios-backup`, `ios-list`). It reads Info.plist, Manifest.plist and Status.plist only. It needs no password, does not use MVT and never decrypts anything. It is tested on synthetic backups (15 tests). After the licence review in assessment 5.4, the owner approved enabling it on 2026-12-16. The MVT method is now the `ios-mvt` command and is still disabled.
 - Owner dashboard: a new **🛡️ Phone & Watch Check** card in the 📱 tab, with official Apple, Android and Echap links. It starts the scanner's new `guided` menu in a console window, through the `phone-check` target of `/api/privacy-open`. It needs Python 3 to be installed already and never installs it.
+- Reports, the guided menu and the dashboard card now end with **"When you are done (remove or protect the files)"**:
+  - delete the backup in Apple's app, or archive it as evidence; delete the bug report and report folder
+  - turn on BitLocker or Device encryption; deleting cannot guarantee removal on SSDs and flash drives
+  - keep evidence on an encrypted USB drive
+
+  The toolkit itself still deletes nothing. The card also gained Microsoft Store buttons and links for Apple Devices and iTunes (new `itunes` target in `/api/open`), plus Apple's iTunes for Windows page.
 - Assessment revision 4: Apple's backup pages and the iTunes for Windows and macOS licences were read directly. 5.4(c) is resolved and 5.4(a) is mostly resolved (the Apple Devices app licence was not found). The owner then approved switching on the iOS reader.
 - New `Docs/Phone Emergency Quick Card.md`: a printable card covering travel preparation, phone versus carrier faults, keeping a number reachable legally, emergency calling, SIM-swap protection and privacy settings. Section 7 lists official links: Apple and Google links were checked; FCC links are marked as not checked.
 - Limitation: validated on synthetic bug reports and backups only. Not reviewed, merged or released.

@@ -98,6 +98,9 @@ class IOSBackupTests(unittest.TestCase):
         self.assertIn("CC BY 4.0", text)
         self.assertIn("Checks to do on the device yourself", text)
         self.assertIn("VPN & Device Management", text)
+        self.assertIn("When you are done (remove or protect the files)", text)
+        self.assertIn("Manage Backups", text)
+        self.assertIn("BitLocker", text)
         self.assertEqual(data["source_file"]["files_read"], ["Info.plist", "Manifest.plist", "Status.plist"])
         self.assertTrue(data["source_file"]["unchanged"])
 

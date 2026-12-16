@@ -1353,6 +1353,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         'logs'          { New-Item -ItemType Directory -Path $logDir -Force | Out-Null; Start-Process explorer.exe "`"$logDir`"" }
                         'family-web'    { Start-Process 'https://account.microsoft.com/family' }
                         'apple-devices' { Start-Process 'ms-windows-store://search/?query=Apple%20Devices' }
+                        'itunes'        { Start-Process 'ms-windows-store://search/?query=iTunes' }
                         'accounts'      { Start-Process 'ms-settings:otherusers' }
                         'platform-tools' { Start-Process 'https://developer.android.com/tools/releases/platform-tools' }
                         'androidqf'     { Start-Process 'https://github.com/mvt-project/androidqf/releases/latest' }

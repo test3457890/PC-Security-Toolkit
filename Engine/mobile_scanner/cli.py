@@ -153,6 +153,7 @@ def cmd_bugreport(args, ask, out):
                        "Indicator lists cover only known threats, up to the list date shown.",
                        "Behaviour-based items are prompts for review, not proof of infection.",
                        f"Scanner {__version__}; parser validated on synthetic reports only."] + extra_limits
+    rep.cleanup = CLEANUP_ANDROID
     if device.get("type") == "wear-os":
         rep.limitations.append("Wear OS: no indicator lists target watches specifically, and watch bug reports may omit sections.")
     _write(folder, rep, out)
@@ -237,6 +238,7 @@ def cmd_ios_backup(args, ask, out):
                        "Indicator lists cover only known apps, up to the list date shown; few lists include iPhone apps.",
                        f"Scanner {__version__}; validated on synthetic backups only."]
     rep.device_checks = ios_backup.IOS_NEXT_STEPS
+    rep.cleanup = CLEANUP_IOS
     _write(folder, rep, out)
     return 0
 
@@ -249,6 +251,16 @@ LINKS = {
     "android-bugreport": "https://developer.android.com/studio/debug/bug-report",
     "echap": "https://github.com/AssoEchap/stalkerware-indicators",
 }
+
+
+CLEANUP_COMMON = [
+    "If you may need this as evidence (for example for the police or a support organisation), keep the file and report on an encrypted USB drive (BitLocker To Go) and unplug it, instead of deleting them.",
+    "Otherwise delete this report folder when you no longer need it, and empty the Recycle Bin. The toolkit keeps no other copy.",
+    "Turn on BitLocker or Device encryption for this PC (Settings > Privacy & security > Device encryption, or Control Panel > BitLocker). On SSDs and USB flash drives, deleting or overwriting does not guarantee removal; encryption with a strong password is what keeps leftovers unreadable.",
+]
+CLEANUP_IOS = ["Delete the iPhone/iPad backup in Apple's app when you are finished: General > Manage Backups > right-click the backup > Delete "
+               "(https://support.apple.com/en-us/108809). Or choose Archive if you are keeping it as evidence. A deleted backup cannot be recovered."] + CLEANUP_COMMON
+CLEANUP_ANDROID = ["Delete the bug report .zip from this PC and from the device's Downloads/bug report list when you are finished: it contains a detailed snapshot of the device."] + CLEANUP_COMMON
 
 
 def default_output():
@@ -285,6 +297,15 @@ def cmd_guided(args, ask, out):
                  "  3  Another device (Apple Watch, Garmin, Fitbit, older Galaxy Watch)\n"
                  "  Q  Quit\nType 1, 2, 3 or Q: ").strip().upper()
     output = default_output()
+    result = _guided_choice(choice, output, ask, out)
+    if result == 0 and os.path.isdir(output):
+        out("\nWhen you are done, remove or protect the files (also listed at the end of report.txt):")
+        for step in (CLEANUP_IOS if choice == "1" else CLEANUP_ANDROID if choice == "2" else CLEANUP_COMMON[1:]):
+            out("  - " + step)
+    return result
+
+
+def _guided_choice(choice, output, ask, out):
     if choice == "1":
         methods.require("ios-backup-metadata")
         backups = []

@@ -81,6 +81,29 @@ Owner Mode > 📱 tab > **🛡️ Phone & Watch Check** opens `python -m mobile_
 
 Python 3 must already be installed: the server looks for the `py` launcher or a real `python.exe`, and ignores the Microsoft Store shortcut. If Python is missing, the server opens python.org and says so; it never installs anything. Guest Mode refuses the endpoint (403), and Guest builds do not contain the scanner.
 
+## After a check: remove or protect the files
+
+Every report ends with a "When you are done (remove or protect the files)" section. The guided menu prints it too, and the dashboard card repeats it. It covers:
+
+1. **iPhone/iPad backup:** delete it in Apple's app (General > Manage Backups > right-click > Delete; https://support.apple.com/en-us/108809), or **Archive** it if it is evidence. **Android:** delete the bug report .zip from the PC and the device.
+2. **Report folder:** delete it from `Reports\Phone check …` and empty the Recycle Bin. The dashboard's **Open Reports** button opens the folder.
+3. **Encryption:** turn on BitLocker or Device encryption. **On SSDs and USB flash drives, deleting or overwriting cannot guarantee removal**; strong encryption is what keeps leftovers unreadable.
+4. **Evidence:** keep it on an encrypted USB drive (BitLocker To Go) and unplug it.
+
+The toolkit itself never deletes the backup, the bug report or the report, because the scanner must preserve source files. It does not overwrite either: the secure-disposal lab in PR #18 stays a synthetic-file test, and production erasure stays disabled.
+
+## Getting Apple's backup app
+
+The card has two **Microsoft Store** buttons. **Apple Devices** uses the existing `apple-devices` target; **iTunes** uses a new `itunes` target in `/api/open`. Both open a Microsoft Store search.
+
+There are also web links:
+
+- the Microsoft Store web searches for Apple Devices and iTunes
+- Apple's iTunes page with the Windows download: https://www.apple.com/itunes/ (checked)
+- the Apple Devices User Guide for Windows (checked)
+
+Search links are used because the exact Store product pages could not be confirmed from the build environment.
+
 ## Live test on an iPhone 6s (not yet run)
 
 The iOS reader is approved. This test still needs the independent review and the owner's approval to run this test version on their PC:

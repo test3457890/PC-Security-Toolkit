@@ -24,7 +24,7 @@ BANNER = ("This scan cannot prove that a device is free of malware or spyware. I
 GENERAL_NEXT_STEPS = [
     "If you believe you are being monitored, consider your safety before changing anything on the device: removing a monitoring app can alert the person who installed it.",
     "For help, contact a digital-security helpline (for example Access Now's Digital Security Helpline) or a local support organisation.",
-    "Keep the bug report file and this report. Do not share them with anyone you do not trust: they describe your device.",
+    "Do not share the source file or this report with anyone you do not trust: they describe your device. See 'When you are done' for keeping or removing them.",
 ]
 
 # Phrases a report must never contain, because they would overstate what was checked.
@@ -63,6 +63,7 @@ class Report:
     attributions: list = field(default_factory=list)
     limitations: list = field(default_factory=list)
     device_checks: list = field(default_factory=list)   # manual checks for what the scan cannot see
+    cleanup: list = field(default_factory=list)         # what to do with the source file and report afterwards
     created: str = ""
     schema: int = 1
     banner: str = BANNER
@@ -102,6 +103,8 @@ class Report:
         out += ["", "Limitations:"] + [f"  - {l}" for l in self.limitations]
         if self.device_checks:
             out += ["", "Checks to do on the device yourself (this scan cannot see these):"] + [f"  - {c}" for c in self.device_checks]
+        if self.cleanup:
+            out += ["", "When you are done (remove or protect the files):"] + [f"  - {c}" for c in self.cleanup]
         out += ["", "General next steps:"] + [f"  - {s}" for s in GENERAL_NEXT_STEPS]
         if self.attributions:
             out += ["", "Attributions:"] + [f"  - {a}" for a in self.attributions]

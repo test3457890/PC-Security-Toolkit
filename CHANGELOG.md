@@ -4,6 +4,34 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-09 (unreleased)
+
+- Added Network Rescue (`NETWORK RESCUE Windows.bat`, `Engine/Network Rescue.ps1`):
+  - offline Diagnose, Check and Fix for a PC that lost Wi-Fi or internet
+  - Diagnose walks the real service dependency chain (WlanSvc -> Wcmsvc -> WinHttpAutoProxySvc ...), flags disabled network-critical services, adapter, radio, proxy and firewall problems, and Service Control Manager errors since boot
+  - Fix restores only Disabled services, after timestamped registry backups. It falls back to the registry Start value when a service refuses `sc config` by design, and reports when a restart is needed. It never restarts the PC.
+- Added `Engine/Network Guard.ps1`: the shared list of network-critical services, script scanning, the dependency walk, the subnet picker and tweak-tool trace detection.
+- Verified Run now refuses scripts that would disable a network-critical service (Set-Service, sc.exe, or a registry Start value of 4). It fails closed if the guard file is missing.
+- Recovery Mode:
+  - snapshots now include network-critical services
+  - restoring a start type falls back to the registry when `sc.exe config` is denied (previously it reported success without checking)
+  - Defaults repairs Disabled network-critical services
+- Added Tweak Tool Audit (`Engine/Tweak Tool Audit.ps1`):
+  - detects traces of Win11Debloat, WinUtil and O&O ShutUp10, plus start-type changes from event 7040
+  - `-Mode Launch` takes a snapshot and a restore point, then opens the official page only (nothing is bundled or downloaded)
+- Added Rescue Link (`Engine/Rescue Link.ps1`), a two-PC repair over a direct Ethernet cable:
+  - WinRM bound to the cable address, with the firewall scoped to the helper's IP and TrustedHosts limited to one IP
+  - state recorded before every change, auto-close after 4 hours, and verified undo on both PCs
+  - helper menu: Diagnose, Check, Fix, Collect, send file, install driver, run command
+  - JSON actions for AI assistants (read-only unattended; changes need a typed confirmation)
+  - USB-only Collect mode
+- Docs:
+  - `Docs/Network Rescue and Rescue Link.md` (incident, lessons learned, 20 scenarios)
+  - `Docs/AI Rescue Guide.md`
+  - both Master Prompts now say never to disable WinHttpAutoProxySvc and other network-critical services (WPAD is turned off with WpadOverride/AutoDetect only)
+- Added `Tests/Network Rescue Tests.ps1`: guard detection, the dependency walk and the subnet picker, using fake data and no system changes.
+- Known limitation: the Rescue Link cable mode has not yet been tested end to end on two PCs.
+
 ## 2026-12-04 (unreleased)
 
 - Added Owner Mode for Windows: `START HERE Owner Mode Windows.bat` starts the full v3.1 toolkit (`-Mode Owner`) after the user confirms the PC is theirs. Guest Mode remains the default and the curated preview stays Guest-only.

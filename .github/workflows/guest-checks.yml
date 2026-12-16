@@ -19,6 +19,9 @@ jobs:
       - name: Parse and test request policy without OS changes
         shell: powershell
         run: '& "./Tests/Guest Policy Tests.ps1"'
+      - name: Network Rescue guard and logic tests (fake data, no OS changes)
+        shell: powershell
+        run: '& "./Tests/Network Rescue Tests.ps1"'
   preview-package:
     needs: [guest-http, powershell-policy]
     runs-on: ubuntu-latest

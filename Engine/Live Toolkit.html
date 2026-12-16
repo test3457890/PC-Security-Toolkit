@@ -540,8 +540,8 @@
     <div class="grid-2">
       <div>
         <div class="card" id="appleCard" data-mgroup="apple">
-          <h2>🍎 iPad & iPhone</h2>
-          <div id="appleBox" class="muted small">No scan yet.</div>
+          <h2><span>🍎 iPad &amp; iPhone Local Backup Check</span><button class="btn btn-primary btn-sm" onclick="inspectLocalIosBackup()">📱 Inspect Local iPhone Backup</button></h2>
+          <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to read your local Windows Apple Devices / iTunes backup metadata offline and cross-check installed apps against the Echap stalkerware indicator list (no upload, no password needed).</div>
         </div>
         <div class="card" data-mgroup="android">
           <h2>🤖 Android Security Check over USB (no root needed)</h2>
@@ -1686,6 +1686,38 @@ renderChecklist('apple'); renderChecklist('google');
 function startPhoneCheck() {
   if (!confirm('Start the phone & watch check?\n\nA new window opens with a short menu. It asks for your consent before reading anything, never asks for a password, and changes nothing on the device.')) return;
   privacyOpen('phone-check');
+}
+async function inspectLocalIosBackup() {
+  const box = $('appleBox');
+  if (box) box.innerHTML = '<div class="muted small">Reading local Apple Devices / iTunes backup metadata...</div>';
+  try {
+    const r = await api('/api/ios-backup-info', {});
+    if (!r || !r.ok) {
+      if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect local iPhone backups.')}</div>`;
+      return;
+    }
+    if (!r.backups || !r.backups.length) {
+      if (box) box.innerHTML = '<div class="finding LOW">No local iPhone/iPad backups were found in <code>%USERPROFILE%\\Apple\\MobileSync\\Backup</code> or <code>%APPDATA%\\Apple Computer\\MobileSync\\Backup</code>.</div>';
+      return;
+    }
+    const iocNote = r.iocLoaded ? `<span class="badge badge-on">Echap IOC list loaded (${r.iocCount} indicators)</span>` : '<span class="badge badge-info">Echap IOC list not in Config\\ioc.stix2</span>';
+    let html = `<div style="margin-bottom:8px;">${iocNote}</div>`;
+    for (const b of r.backups) {
+      if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.folder)}</b>: ${esc(b.error)}</div>`; continue; }
+      const hitCount = (b.iocMatches || []).length;
+      const cls = hitCount > 0 ? 'CRITICAL' : 'LOW';
+      html += `<div class="finding ${cls}">
+        <b>${esc(b.deviceName)}</b> (${esc(b.productType)}) &mdash; iOS <b>${esc(b.iosVersion)}</b> (Build ${esc(b.buildVersion)})<br>
+        <span class="small">Encrypted: <b>${b.encrypted ? 'Yes' : 'No'}</b> · Status: <b>${esc(b.snapshotState || 'unknown')}</b> · Apps: <b>${b.appCount}</b> · Last backup: ${esc(b.lastBackup)}</span><br>
+        <span class="small"><b>Stalkerware IOC matches:</b> ${hitCount === 0 ? '0 matches found in installed app IDs' : esc(b.iocMatches.join(', '))}</span><br>
+        <span class="small muted">Folder: <code>${esc(b.folder)}</code></span>
+        <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Show all ${b.appCount} installed app bundle IDs</summary><pre style="max-height:180px;overflow:auto;font-size:.78rem;margin-top:6px;">${esc((b.apps || []).join('\n'))}</pre></details>
+      </div>`;
+    }
+    if (box) box.innerHTML = html;
+  } catch (e) {
+    if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting backup: ${esc(String(e))}</div>`;
+  }
 }
 function startSpywareCheck() {
   if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();

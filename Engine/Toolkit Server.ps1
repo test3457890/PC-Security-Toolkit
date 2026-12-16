@@ -1230,6 +1230,77 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         Send-Json $res @{ ok = $true; model = $model; answer = $aiRes.response }
                     } catch { Send-Json $res @{ ok = $false; answer = "" } }
                 }
+                '/api/ios-backup-info' {
+                    $py = Get-Command python -ErrorAction SilentlyContinue
+                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read iPhone backup metadata.' } 400; break }
+                    $iocFile = Join-Path $configDir 'ioc.stix2'
+                    $pyScript = @'
+import json, os, pathlib, plistlib, sys
+roots = [
+    pathlib.Path(os.path.expandvars(r"%USERPROFILE%\Apple\MobileSync\Backup")),
+    pathlib.Path(os.path.expandvars(r"%APPDATA%\Apple Computer\MobileSync\Backup")),
+]
+ioc_path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+ioc_tokens = set()
+ioc_count = 0
+if ioc_path and ioc_path.is_file():
+    try:
+        stix = json.loads(ioc_path.read_text(encoding="utf-8", errors="ignore"))
+        objs = stix.get("objects", [])
+        ioc_count = len(objs)
+        for o in objs:
+            pat = str(o.get("pattern", "")).lower()
+            if pat:
+                ioc_tokens.add(pat)
+    except Exception:
+        pass
+backups = []
+for root in roots:
+    if not root.is_dir():
+        continue
+    for d in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not d.is_dir():
+            continue
+        info_p, man_p, st_p = d / "Info.plist", d / "Manifest.plist", d / "Status.plist"
+        if not info_p.is_file():
+            continue
+        try:
+            info = plistlib.loads(info_p.read_bytes())
+            man = plistlib.loads(man_p.read_bytes()) if man_p.is_file() else {}
+            st = plistlib.loads(st_p.read_bytes()) if st_p.is_file() else {}
+            apps = [str(a) for a in info.get("Installed Applications", [])]
+            hits = []
+            if ioc_tokens:
+                for app in apps:
+                    al = app.lower()
+                    if any(al in tok for tok in ioc_tokens):
+                        hits.append(app)
+            lbd = info.get("Last Backup Date")
+            backups.append({
+                "folder": str(d),
+                "deviceName": str(info.get("Device Name", "Unknown")),
+                "productType": str(info.get("Product Type", "")),
+                "iosVersion": str(info.get("Product Version", "")),
+                "buildVersion": str(info.get("Build Version", "")),
+                "lastBackup": lbd.isoformat() if hasattr(lbd, "isoformat") else str(lbd or ""),
+                "encrypted": bool(man.get("IsEncrypted", False)),
+                "snapshotState": str(st.get("SnapshotState", "")),
+                "appCount": len(apps),
+                "apps": apps,
+                "iocMatches": hits,
+            })
+        except Exception as exc:
+            backups.append({"folder": str(d), "error": str(exc)})
+print(json.dumps({"ok": True, "iocLoaded": ioc_count > 0, "iocCount": ioc_count, "backups": backups}))
+'@
+                    try {
+                        $raw = & $py.Source -I -c $pyScript $iocFile 2>&1 | Out-String
+                        $parsed = $raw | ConvertFrom-Json
+                        Send-Json $res $parsed
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = ("Could not read backup metadata: " + $_.Exception.Message) } 500
+                    }
+                }
 
                 '/api/ai-settings' {
                     $s = Get-AiSettings

@@ -26,6 +26,34 @@ have real-time protection off, no camera or microphone, no Windows Sandbox and n
 | Owner settings shortcuts | Response now says `launch: requested`, `windowVerified: false`, and that the toolkit cannot confirm a window opened | Windows: for camera, microphone, location, firewall and Windows Security the **API** returned HTTP 200 with `ok: true`, meaning the server accepted the request and Windows' launch call raised no error. **No settings window was observed or verified**: the runner is a non-interactive Windows Server session, and some of these pages do not exist on Server |
 | Owner menu | Exits at end of input instead of looping | Windows runtime test |
 
+### Review follow-up (independent review of 716f923): Windows evidence
+
+Run on GitHub's disposable Windows Server runner, commit 431cfb0, all nine CI jobs green.
+
+- **Scheduled task, verify before load:** a supporting module was given a top-level payload
+  after registration. The scheduled run exited with an error saying no supporting module was
+  loaded, and the payload's marker file was **not** created. The same tampered install started
+  through Task Scheduler returned **0x3**, again with no marker. The untampered task still
+  returned **0x0** (both review-only and Defender QuickScan).
+- **Lock while loading:** with the bootstrap's read-only-sharing handle open, writing the
+  module, renaming it and renaming the Engine folder were all **denied**; reading was allowed.
+- **Permissions at run time:** Users granted Modify *after* registration made the next
+  scheduled run refuse ("will not run", "writable by"), with no report written. A newly
+  created specific local account given Write on one module was refused at registration
+  (not a broad group). Before the fix, OWNER RIGHTS (S-1-3-4) was flagged on the runner; it is
+  now accepted only because the owner of each item is separately required to be trusted.
+- **Disposal lab identity:** refused an unregistered byte-identical copy
+  (`not_a_registered_fixture`), a same-name replacement with a new NTFS file ID
+  (`fixture_identity_mismatch`), a copied header followed by other data and a changed last byte
+  (`not_synthetic_content`), and a grown file. Each was left unchanged. A genuine fixture was
+  still overwritten and removed (runner disk: NVMe SSD, so capability `not_effective`;
+  `physicalRemovalVerified` false). Production erasure remains disabled.
+- **Settings shortcuts:** the API answered HTTP 200, `ok: true`, `launch: requested`,
+  `windowVerified: false` for all five targets. No window was observed; none is claimed.
+- **Defender ambiguity and preliminary VM checks:** fixture tests only (`Owner Review Policy
+  Tests.ps1`). Real Defender still gave `no_detections_reported` for the harmless file and
+  `detections_reported` for EICAR. No Hyper-V VM was available.
+
 ### CI bugs found and fixed during this work
 
 - Windows PowerShell started by the tests inherited PowerShell 7's module path. Windows

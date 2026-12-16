@@ -296,6 +296,8 @@
     </div>
     <div class="head-actions">
       <span id="toast" class="toast" role="status"></span>
+      <button class="btn btn-sec" id="navBackBtn" onclick="goBackTab()" disabled title="Go back to previous tab">&larr; Back</button>
+      <button class="btn btn-sec" onclick="goTab('tab1')" title="Go to Overview & Advisor home">🏠 Home</button>
       <button class="btn btn-sec" onclick="openThemes()">🎨 Themes</button>
       <button class="btn btn-primary" onclick="runLiveScan()">🔍 Rescan PC</button>
       <button class="btn btn-amber" onclick="launchHitmanPro()" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Run HitmanPro</button>
@@ -748,11 +750,30 @@ function privacyOpen(what) { return runAction('/api/privacy-open', { what }); }
 // ============================================================================
 // Tabs
 // ============================================================================
+const tabHistory = [];
+let currentTabId = 'tab1';
+function updateBackBtn() {
+  const b = $('navBackBtn');
+  if (b) b.disabled = tabHistory.length === 0;
+}
+function goBackTab() {
+  if (!tabHistory.length) return;
+  const prev = tabHistory.pop();
+  updateBackBtn();
+  goTab(prev, true);
+}
 document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => goTab(b.dataset.tab)));
-function goTab(id) {
+function goTab(id, fromBack) {
+  if (!fromBack && id && id !== currentTabId) {
+    tabHistory.push(currentTabId);
+    if (tabHistory.length > 30) tabHistory.shift();
+  }
+  currentTabId = id || 'tab1';
+  updateBackBtn();
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   if (id === 'tab7') loadFamily();
   if (id === 'tab8') loadSnapshots();
   if (id === 'tab9') { renderProtection(); loadLogs(); }

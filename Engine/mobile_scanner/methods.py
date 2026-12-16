@@ -39,6 +39,10 @@ METHODS = {
         Method("wearos-adb", "Wear OS inspection over wireless debugging", False,
                "Roadmap. Depends on an approved, licence-reviewed adb (AOSP alternative under research).",
                ("wear-os",)),
+        Method("ios-backup-metadata", "iPhone/iPad backup description files read by the toolkit (no password, no MVT)", False,
+               "Built and tested on synthetic backups only. Disabled until the owner resolves assessment section 5.4 "
+               "(a)-(c): whether Apple's terms allow a third-party tool to read the backup files the user created.",
+               ("iphone", "ipad")),
         Method("ios-encrypted-backup-mvt", "iPhone/iPad encrypted local backup analysed with MVT", False,
                "Blocked until the Apple licensing questions in the assessment (section 5.4) are resolved.",
                ("iphone", "ipad")),

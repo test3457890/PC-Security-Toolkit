@@ -118,3 +118,54 @@ def stix_bundle(apps=(SPY_APP,), domains=(SPY_DOMAIN,), name="FakeSpy (synthetic
     objects.append({"type": "indicator", "id": "indicator--00000000-0000-4000-8000-000000000999", "pattern_type": "stix",
                     "pattern": "[file:hashes.sha256 = 'aa']"})
     return json.dumps({"type": "bundle", "id": "bundle--00000000-0000-4000-8000-000000000000", "objects": objects})
+
+
+# ---- Synthetic iPhone / iPad backup description files ------------------------------------
+import datetime as _dt
+import plistlib as _plistlib
+
+IOS_PII = {
+    "device_name": "Janes Fixture iPhone",
+    "serial": "FXSERIAL6S01",
+    "imei": "359999000012345",
+    "phone": "+44 7700 900123",
+    "iccid": "8944000000000000001",
+    "udid": "00008000-0123456789ABCDEF",
+    "guid": "AB12CD34EF56AB12CD34EF56AB12CD34",
+}
+IOS_SPY_APP = "com.example.fakespy.ios"
+
+
+def write_ios_backup(root, *, product="iPhone8,1", version="15.8.3", apps=("com.apple.mobilesafari", "com.example.notes"),
+                     encrypted=True, passcode=True, state="finished", spy=False, jailbreak=False,
+                     skip=(), manifest_apps=True, info_apps=True):
+    import os
+    folder = os.path.join(root, IOS_PII["udid"])
+    os.makedirs(folder)
+    apps = list(apps) + ([IOS_SPY_APP] if spy else []) + (["com.saurik.Cydia"] if jailbreak else [])
+    info = {"Device Name": IOS_PII["device_name"], "Display Name": IOS_PII["device_name"], "Serial Number": IOS_PII["serial"],
+            "IMEI": IOS_PII["imei"], "Phone Number": IOS_PII["phone"], "ICCID": IOS_PII["iccid"], "GUID": IOS_PII["guid"],
+            "Target Identifier": IOS_PII["udid"], "Unique Identifier": IOS_PII["udid"], "Product Type": product,
+            "Product Version": version, "Build Version": "19H384", "iTunes Version": "12.13",
+            "Last Backup Date": _dt.datetime(2026, 12, 15, 20, 0, 0)}
+    if info_apps:
+        info["Installed Applications"] = apps
+    manifest = {"IsEncrypted": encrypted, "WasPasscodeSet": passcode, "Version": "10.0",
+                "Lockdown": {"DeviceName": IOS_PII["device_name"], "SerialNumber": IOS_PII["serial"],
+                             "UniqueDeviceID": IOS_PII["udid"], "ProductType": product, "ProductVersion": version, "BuildVersion": "19H384"}}
+    if manifest_apps:
+        manifest["Applications"] = {a: {"CFBundleIdentifier": a} for a in apps}
+    status = {"SnapshotState": state, "IsFullBackup": False, "Version": "3.3", "BackupState": "new",
+              "Date": _dt.datetime(2026, 12, 15, 20, 5, 0), "UUID": IOS_PII["guid"]}
+    for name, value, fmt in (("Info.plist", info, _plistlib.FMT_XML), ("Manifest.plist", manifest, _plistlib.FMT_BINARY),
+                             ("Status.plist", status, _plistlib.FMT_BINARY)):
+        if name not in skip:
+            with open(os.path.join(folder, name), "wb") as h:
+                h.write(_plistlib.dumps(value, fmt=fmt))
+    # Contents the scanner must never open.
+    with open(os.path.join(folder, "Manifest.db"), "wb") as h:
+        h.write(b"SQLite format 3\x00 synthetic, must not be read")
+    os.makedirs(os.path.join(folder, "3d"))
+    with open(os.path.join(folder, "3d", "3d0d7e5fb2ce288813306e4d4636395e047a3d28"), "wb") as h:
+        h.write(b"synthetic encrypted blob")
+    return folder

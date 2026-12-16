@@ -62,6 +62,7 @@ class Report:
     indicator_sets: list = field(default_factory=list)
     attributions: list = field(default_factory=list)
     limitations: list = field(default_factory=list)
+    device_checks: list = field(default_factory=list)   # manual checks for what the scan cannot see
     created: str = ""
     schema: int = 1
     banner: str = BANNER
@@ -99,6 +100,8 @@ class Report:
         out += ["What was checked:"] + [f"  - {c}" for c in self.coverage.get("checked", [])]
         out += ["What was NOT checked:"] + [f"  - {c}" for c in self.coverage.get("not_checked", [])]
         out += ["", "Limitations:"] + [f"  - {l}" for l in self.limitations]
+        if self.device_checks:
+            out += ["", "Checks to do on the device yourself (this scan cannot see these):"] + [f"  - {c}" for c in self.device_checks]
         out += ["", "General next steps:"] + [f"  - {s}" for s in GENERAL_NEXT_STEPS]
         if self.attributions:
             out += ["", "Attributions:"] + [f"  - {a}" for a in self.attributions]

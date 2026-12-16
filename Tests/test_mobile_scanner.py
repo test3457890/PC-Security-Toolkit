@@ -78,7 +78,7 @@ class MethodRegistryTests(Workspace):
                 methods.require(key)
 
     def test_disabled_commands_exit_3_and_write_nothing(self):
-        for command in ("ios-backup", "adb", "androidqf", "wearos-adb"):
+        for command in ("ios-mvt", "adb", "androidqf", "wearos-adb"):
             self.out_lines.clear()
             code = cli.main([command], ask=lambda p: self.fail("consent must not be asked"), out=self.out_lines.append)
             self.assertEqual(code, 3, command)

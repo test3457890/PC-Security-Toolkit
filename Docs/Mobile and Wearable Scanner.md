@@ -33,11 +33,37 @@ It needs Python 3.9 or later and uses only the standard library. Nothing is inst
 | Live Android inspection over ADB | Disabled | Roadmap, Option C (D2). The Android SDK licence purpose question is still open |
 | AndroidQF collection | Disabled | Roadmap (D2). It writes and runs a collector on the device |
 | Wear OS over wireless debugging | Disabled | Depends on a reviewed AOSP adb (D3, research only) |
-| iPhone/iPad encrypted backup with MVT | Disabled | Apple licensing questions are open (D5) |
+| iPhone/iPad backup description files (`ios-backup`, `ios-list`) | **Built, disabled** | Reads only Info.plist, Manifest.plist and Status.plist, with no password, no MVT and no decryption. Tested on synthetic backups. It stays off until the owner resolves assessment 5.4 (a)–(c), because those questions ask exactly whether a third-party tool may read backup files the user created |
+| iPhone/iPad encrypted backup with MVT | Disabled | Apple licensing questions (D5) and the open MVT licence questions |
 | Apple Watch via the iPhone backup | Disabled | Depends on the iOS method |
 | Garmin / Fitbit account export review | Disabled | Not researched. The `unsupported` command gives a manual checklist |
 
 A disabled method raises `MethodDisabled` in code (`methods.require`). Its commands exit 3 before they ask for consent or touch any file.
+
+## iPhone and iPad (built, disabled)
+
+`ios_backup.py` reads the three description files at the top of one backup folder. Finder, the Apple Devices app or iTunes creates these. They are not encrypted even in an encrypted backup, so **no backup password is needed, asked for or accepted**. The device passcode is never involved either.
+
+- **What it reads:** model (for example `iPhone8,1` = iPhone 6s), iOS version, the installed app identifiers, whether the backup is encrypted, whether a passcode was set, and whether the backup finished.
+- **What it never opens:** `Manifest.db` or any backed-up file. Messages, photos, browsing, passwords and Health data are never read. A test confirms that only the three files are opened and that the backup folder is unchanged byte-for-byte.
+- **Results:**
+
+  | Classification | When |
+  |---|---|
+  | Known indicator detected | an exact app-identifier match |
+  | Suspicious finding requiring review | jailbreak tools listed (Cydia, Sileo, unc0ver, TrollStore and others) |
+  | Security configuration concern | the backup is unencrypted, or no passcode was set |
+  | Scan incomplete | no app list, the backup is unfinished, files are missing, or no indicator list was supplied |
+
+- **The report's "Checks to do on the device yourself" section** covers what backup metadata cannot show. Most iPhone monitoring works through iCloud account access or management profiles. The section points the user to:
+  - VPN & Device Management profiles
+  - the Apple Account device list, the password and two-factor authentication
+  - Safety Check on iOS 16 or later (an iPhone 6s cannot run iOS 16)
+  - updating iOS
+- The microphone and camera dots are not mentioned as proof either way. Malicious code with system-level access may avoid them.
+- Device identifiers (name, serial, IMEI, phone number, ICCID, UDID) are masked everywhere, including the console output of `ios-list`.
+
+**To enable it:** resolve 5.4 (a)–(c), either yourself or by allowing `support.apple.com` and `www.apple.com` so the terms can be read. Then set `enabled=True` for `ios-backup-metadata` in `methods.py`, after review.
 
 ## Security architecture
 
@@ -107,7 +133,7 @@ Every finding carries evidence, its source, a confidence level, limitations and 
 
 ## Testing (Phase 1)
 
-`Tests/test_mobile_scanner.py` contains 42 tests, with fixtures in `Tests/mobile_fixtures.py`. They run in the existing `guest-http` CI job on Ubuntu, Windows and macOS. They cover:
+`Tests/test_mobile_scanner.py` contains 42 tests and `Tests/test_mobile_ios_backup.py` contains 14 more, with fixtures in `Tests/mobile_fixtures.py`. They run in the existing `guest-http` CI job on Ubuntu, Windows and macOS. They cover:
 
 - the method registry and the disabled commands
 - every consent refusal, end of input and interrupt

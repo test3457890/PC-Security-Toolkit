@@ -10,10 +10,11 @@ Run from the toolkit's Engine folder. Exit codes: 0 report written, 2 consent re
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import datetime, timezone
 
-from . import __version__, analysis, bugreport, consent, indicators, methods, safeinput, storage
+from . import __version__, analysis, bugreport, consent, indicators, ios_backup, methods, safeinput, storage
 from . import report as R
 from .redact import Redactor
 
@@ -90,11 +91,8 @@ def cmd_bugreport(args, ask, out):
     except consent.ConsentRefused as exc:
         out(f"Stopped: {exc} Nothing was read or written.")
         return 2
-    sets = []
     try:
-        for path, source in ((args.stalkerware_indicators, "echap-stalkerware"), (args.mvt_indicators, "mvt-indicators"), (args.indicators, "owner-supplied")):
-            for p in path or []:
-                sets.append(indicators.load(p, source))
+        sets = _load_indicator_sets(args)
         info = safeinput.describe_source(args.file)
     except (indicators.IndicatorError, safeinput.InputRejected) as exc:
         out(f"Stopped: {exc} Nothing was written.")
@@ -161,6 +159,88 @@ def cmd_bugreport(args, ask, out):
     return 0
 
 
+def _load_indicator_sets(args):
+    sets = []
+    for path, source in ((args.stalkerware_indicators, "echap-stalkerware"), (args.mvt_indicators, "mvt-indicators"), (args.indicators, "owner-supplied")):
+        for p in path or []:
+            sets.append(indicators.load(p, source))
+    return sets
+
+
+def cmd_ios_list(args, out):
+    methods.require("ios-backup-metadata")
+    roots = [args.root] if args.root else ios_backup.default_backup_roots()
+    found = 0
+    for root in roots:
+        if not os.path.isdir(root) or os.path.islink(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            try:
+                b = ios_backup.read(folder)
+            except (ios_backup.BackupRejected, OSError):
+                continue
+            found += 1
+            out(f"{found}. {b.product_type or 'unknown model'}, iOS {b.version or '?'}, backup {b.backup_date or 'date unknown'}, "
+                f"encrypted: {'yes' if b.encrypted else 'no' if b.encrypted is False else 'unknown'}\n   {folder}")
+    if not found:
+        out("No iPhone or iPad backups were found in: " + "; ".join(roots) +
+            "\nMake an encrypted backup with iTunes, the Apple Devices app or Finder first, or pass --root.")
+    return 0
+
+
+def cmd_ios_backup(args, ask, out):
+    method_key = "ios-backup-metadata"
+    methods.require(method_key)
+    try:
+        record = consent.obtain(ask, out, kind="ios-backup")
+    except consent.ConsentRefused as exc:
+        out(f"Stopped: {exc} Nothing was read or written.")
+        return 2
+    try:
+        sets = _load_indicator_sets(args)
+        b = ios_backup.read(args.backup)
+    except (indicators.IndicatorError, ios_backup.BackupRejected) as exc:
+        out(f"Stopped: {exc} Nothing was written.")
+        return 4
+    try:
+        folder = storage.prepare_output(args.output)
+    except (storage.OutputRefused, OSError) as exc:
+        out(f"Stopped: {exc}")
+        return 4
+    if os.path.commonpath([os.path.abspath(folder), b.folder]) == b.folder:
+        out("Stopped: the output folder must not be inside the backup folder.")
+        return 4
+    redact = Redactor()
+    for value in b.secrets:
+        redact.add_secret(value)
+    findings = ios_backup.analyse(b, sets, redact)
+    if b.notes:
+        findings.append(R.Finding(R.INCOMPLETE, "Some backup description files were missing", b.notes,
+                                  "Backup description files", "n/a", "Results may be incomplete.", ["Make a new backup and scan it again."]))
+    unchanged = ios_backup.verify_unchanged(b)
+    if not unchanged:
+        findings.append(R.Finding(R.INCOMPLETE, "The backup changed while it was being scanned", ["A description file differs after the scan"],
+                                  "Backup check", "n/a", "Results may not match the backup now on disk.", ["Wait for any backup to finish, then scan again."]))
+    label = {"iphone": "iPhone", "ipad": "iPad"}[b.device_type]
+    rep = R.Report(device={"type": b.device_type, "label": f"{label} ({b.product_type or 'model unknown'}, iOS {b.version or '?'})",
+                           "ios_version": b.version, "build": b.build, "backup_date": b.backup_date},
+                   method=methods.METHODS[method_key].title, consent=record,
+                   source_file={"sha256": b.hashes, "kind": "ios-backup-description-files", "unchanged": unchanged,
+                                "files_read": sorted(b.hashes)}, findings=findings, created=_now())
+    rep.indicator_sets = [{"source": s.source, "file": s.path_label, "sha256": s.sha256, "newest_entry": s.modified,
+                           "app_indicators": len(s.apps), "domain_indicators": len(s.domains), "not_applicable": s.unsupported} for s in sets]
+    rep.attributions = sorted({s.attribution for s in sets})
+    rep.coverage = ios_backup.COVERAGE
+    rep.limitations = ["Only the backup's description files were read; the backed-up contents were not opened.",
+                       "Most iPhone monitoring works through iCloud account access or management profiles, which this scan cannot see.",
+                       "Indicator lists cover only known apps, up to the list date shown; few lists include iPhone apps.",
+                       f"Scanner {__version__}; validated on synthetic backups only."]
+    rep.device_checks = ios_backup.IOS_NEXT_STEPS
+    _write(folder, rep, out)
+    return 0
+
+
 def main(argv=None, ask=input, out=print) -> int:
     parser = argparse.ArgumentParser(prog="mobile_scanner", description="PC Security Toolkit mobile and wearable scanner (phase 1, Owner-only).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -174,10 +254,18 @@ def main(argv=None, ask=input, out=print) -> int:
     u = sub.add_parser("unsupported", help="Guidance report for a device type with no approved method.")
     u.add_argument("--device", required=True)
     u.add_argument("--output", required=True)
-    for name in ("ios-backup", "adb", "androidqf", "wearos-adb"):
+    i = sub.add_parser("ios-backup", help="Read an iPhone/iPad backup's description files (disabled until approved).")
+    i.add_argument("--backup", required=True, help="The backup folder (see ios-list).")
+    i.add_argument("--output", required=True)
+    i.add_argument("--stalkerware-indicators", action="append")
+    i.add_argument("--mvt-indicators", action="append")
+    i.add_argument("--indicators", action="append")
+    il = sub.add_parser("ios-list", help="List iPhone/iPad backups on this computer (disabled until approved).")
+    il.add_argument("--root", help="Look in this folder instead of the standard backup locations.")
+    for name in ("ios-mvt", "adb", "androidqf", "wearos-adb"):
         sub.add_parser(name, help="Disabled in this release.")
     args = parser.parse_args(argv)
-    disabled = {"ios-backup": "ios-encrypted-backup-mvt", "adb": "android-adb-live", "androidqf": "androidqf-collection", "wearos-adb": "wearos-adb"}
+    disabled = {"ios-mvt": "ios-encrypted-backup-mvt", "adb": "android-adb-live", "androidqf": "androidqf-collection", "wearos-adb": "wearos-adb"}
     try:
         if args.command in disabled:
             methods.require(disabled[args.command])
@@ -185,6 +273,10 @@ def main(argv=None, ask=input, out=print) -> int:
             return cmd_methods(args, out)
         if args.command == "unsupported":
             return cmd_unsupported(args, out)
+        if args.command == "ios-list":
+            return cmd_ios_list(args, out)
+        if args.command == "ios-backup":
+            return cmd_ios_backup(args, ask, out)
         return cmd_bugreport(args, ask, out)
     except methods.MethodDisabled as exc:
         out(str(exc))

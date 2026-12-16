@@ -16,7 +16,9 @@ This record summarizes verified repository development milestones, not necessari
 - Indicator files are supplied by the owner, never downloaded. Reports carry the CC BY 4.0 attribution when the Echap stalkerware indicators are used.
 - ADB, AndroidQF, Wear OS over wireless debugging, iOS backup (MVT), the Apple Watch method and vendor export review stay disabled in code.
 - Tests: 42 synthetic-data tests (`Tests/test_mobile_scanner.py`). The Guest package test now fails if any mobile scanner file appears in the Guest ZIP.
-- Limitation: validated on synthetic bug reports only. Not reviewed, merged or released.
+- iPhone/iPad backup description-file reader (`ios-backup`, `ios-list`). It reads Info.plist, Manifest.plist and Status.plist only. It needs no password, does not use MVT and never decrypts anything. It is built and tested on synthetic backups (14 tests) but **disabled** until the Apple licensing questions in assessment 5.4 are resolved. The MVT method is now the `ios-mvt` command and is still disabled.
+- New `Docs/Phone Emergency Quick Card.md`: a printable card covering travel preparation, phone versus carrier faults, keeping a number reachable legally, emergency calling, SIM-swap protection and privacy settings.
+- Limitation: validated on synthetic bug reports and backups only. Not reviewed, merged or released.
 
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
 

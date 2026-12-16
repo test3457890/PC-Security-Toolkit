@@ -35,11 +35,43 @@ Safety
 """
 
 
+IOS_DISCLOSURE = """\
+Before you continue, please read this.
+
+What this does
+  - Reads ONLY three small description files at the top of ONE iPhone or iPad backup folder that you
+    made yourself with iTunes, the Apple Devices app or Finder: Info.plist, Manifest.plist, Status.plist.
+  - From them it learns: device model, iOS version, the list of installed app identifiers, whether the
+    backup is encrypted, whether a passcode was set, and whether the backup finished.
+  - It does NOT open messages, photos, browsing, passwords, Health data or anything else in the backup,
+    and it cannot decrypt anything. Nothing is written to the backup folder.
+  - Runs entirely on this computer. Nothing is uploaded. No device connection is used.
+
+Passwords
+  - No password is needed. Never type your device passcode or your backup password into this toolkit.
+    If anything here asks for one, stop.
+
+What the description files contain
+  - Your device name, serial number, phone number and similar identifiers. These are masked in the report.
+
+What is kept
+  - Only a redacted report in the output folder you choose, readable only by your user account.
+
+Limits
+  - The scan cannot prove a device is free of malware. Most iPhone monitoring uses iCloud account access
+    or management profiles, which this scan cannot see; the report lists manual checks for those.
+
+Safety
+  - If someone may be monitoring you, think about your safety first: changing settings or removing apps
+    can alert the person responsible. Consider contacting a support organisation before acting.
+"""
+
+
 class ConsentRefused(RuntimeError):
     pass
 
 
-def obtain(ask, say) -> dict:
+def obtain(ask, say, kind: str = "bugreport") -> dict:
     """ask(prompt) -> str, say(text) -> None. Raises ConsentRefused unless every answer is explicit."""
     raw_ask = ask
 
@@ -48,11 +80,16 @@ def obtain(ask, say) -> dict:
             return raw_ask(prompt)
         except (EOFError, KeyboardInterrupt):
             raise ConsentRefused("No answer was given.")
-    say(DISCLOSURE)
+    if kind not in ("bugreport", "ios-backup"):
+        raise ValueError("unknown consent kind")
+    say(IOS_DISCLOSURE if kind == "ios-backup" else DISCLOSURE)
     if ask("Are you the person who uses this device, and are you choosing to run this scan yourself? Type YES: ").strip() != "YES":
         raise ConsentRefused("The device user did not confirm.")
-    if ask("Did you export this bug report yourself from the device (no one else did it for you without your knowledge)? Type YES: ").strip() != "YES":
-        raise ConsentRefused("The bug report origin was not confirmed.")
+    origin = ("Did you make this backup yourself from your own device (no one else did it for you without your knowledge)? Type YES: "
+              if kind == "ios-backup" else
+              "Did you export this bug report yourself from the device (no one else did it for you without your knowledge)? Type YES: ")
+    if ask(origin).strip() != "YES":
+        raise ConsentRefused("The origin of the file was not confirmed.")
     others = ask("Does anyone else use this device or have their data on it (shared device, family member, work profile)? Type YES or NO: ").strip().upper()
     if others not in ("YES", "NO"):
         raise ConsentRefused("No clear answer about other data owners.")

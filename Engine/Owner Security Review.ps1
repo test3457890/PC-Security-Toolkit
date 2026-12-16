@@ -243,7 +243,7 @@ function Disable-ReviewSchedule {
     if (Get-ReviewTask) { throw 'Schedule removal not verified.' }
     Write-Host 'Schedule removed. Last review report is retained.'
 }
-function Get-ReviewReportPath([ValidateSet('review','case')][string]$Kind = 'review') {
+function Get-ReviewReportPath([ValidateSet('review','case','caseevent')][string]$Kind = 'review') {
     $parent = Get-ToolkitLocalItem $env:LOCALAPPDATA
     if (-not $parent -or -not $parent.PSIsContainer) { throw 'Local app data is unavailable.' }
     $folder = Join-Path $parent.FullName 'PC Security Toolkit Reviews'
@@ -428,7 +428,7 @@ function Add-AnalysisCaseEvent([string]$CaseId, [hashtable]$Event) {
     $Event.caseId = $CaseId
     $Event.time = (Get-Date).ToUniversalTime().ToString('o')
     $Event.schema = 1
-    Write-OwnerRecord -Path (Get-ReviewReportPath ('caseevent-' + $CaseId)) -Record $Event
+    Write-OwnerRecord -Path (Get-ReviewReportPath 'caseevent') -Record $Event
 }
 function Update-AnalysisCase {
     $cases = @(Read-AnalysisCases)

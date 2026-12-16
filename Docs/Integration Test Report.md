@@ -73,9 +73,13 @@ GitHub runner, which is deleted after the job. Results from the first run:
   returned `0x0`. Re-enabling refused to overwrite. Removal was verified. A foreign task
   with the same name was never changed or removed, and scheduled mode refused to run
   against it or with no task.
-- **Defender cache scan:** failed in the first run because of fix 3 above (the
-  scanner was refused, nothing was scanned). See the CI run for this commit for the
-  re-run of the harmless-file and EICAR checks.
+- **Defender cache scan:** the first run failed because of fix 3 above (the scanner
+  was refused and nothing was scanned). After the fix, a real `MpCmdRun` custom scan of a
+  synthetic Chrome cache folder reported `no_detections_reported` for a harmless file. With
+  the EICAR test string (written at runtime, never stored in the repository) it reported
+  `detections_reported`, and the file was still present afterwards: `-DisableRemediation`
+  was respected and the toolkit deleted nothing. The runner image has real-time
+  protection off, so real-time blocking was not exercised.
 
 ### Not tested (no suitable environment in this session)
 

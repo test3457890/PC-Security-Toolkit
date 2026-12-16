@@ -5,6 +5,14 @@ Branch: feat/browser-privacy-security-tools, draft PR #12. Do not merge alongsid
 overlapping Toolkit Server and Guest UI changes after review. No tool should disable
 Defender, firewall, network-critical services, UAC or application control to make this run.
 
+## Status after integration (December 2026)
+
+PRs #10, #11 and #12 were merged together on `integration/v3.3`. Steps 1-3, 6, 8 and 9 below
+now run automatically: on Windows/macOS/Linux CI, and on a disposable Windows Server
+runner (`windows-integration` job). Steps 4 (Edge/Brave, native prompts), 5 (desktop Defender
+UX), 7 (Hyper-V VMs, Sandbox) and real Firefox still need a desktop Windows VM. Results are in
+[Integration Test Report](Integration%20Test%20Report.md).
+
 ## What to test first
 
 1. Run the source fixture suite: `python -m unittest discover -s Tests -p "test_*.py" -v`.

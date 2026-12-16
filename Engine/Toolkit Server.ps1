@@ -93,6 +93,23 @@ function Write-Log([string]$Level, [string]$Message) {
 # Start the listener. Port 8765 normally; if something else has it, pick a random free
 # port (the address changes each time, and it is still only reachable from this PC).
 # ------------------------------------------------------------------------------
+function Open-ToolkitAppWindow([string]$url) {
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+        (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+        (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
+    )
+    foreach ($browserExe in $candidates) {
+        if ($browserExe -and (Test-Path -LiteralPath $browserExe -PathType Leaf)) {
+            Start-Process -FilePath $browserExe -ArgumentList @("--app=$url", '--window-size=1280,860', '--new-window')
+            return
+        }
+    }
+    Start-Process $url
+}
+
 function Start-Listener([int]$p) {
     $l = New-Object System.Net.HttpListener
     $l.Prefixes.Add("http://127.0.0.1:$p/")
@@ -106,8 +123,8 @@ if (-not $listener) {
         $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0
         $observedMode = [string]$page.Headers['X-Toolkit-Mode']
         if (Test-ToolkitReuse -RequestedMode $requestedMode -ObservedMode $observedMode -StatusCode ([int]$page.StatusCode)) {
-            Write-Host "The toolkit is already running in the same mode - opening it in your browser." -ForegroundColor Green
-            if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$port/" }
+            Write-Host "The toolkit is already running in the same mode - opening it in app mode." -ForegroundColor Green
+            if (-not $NoBrowser) { Open-ToolkitAppWindow "http://127.0.0.1:$port/" }
             exit
         }
         if ($observedMode) {
@@ -142,7 +159,7 @@ if ($script:guestMode) {
 }
 Write-Host "==================================================================" -ForegroundColor Cyan
 
-if (-not $NoBrowser) { Start-Process $prefix }
+if (-not $NoBrowser) { Open-ToolkitAppWindow $prefix }
 
 # ------------------------------------------------------------------------------
 # Helpers

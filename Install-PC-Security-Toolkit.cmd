@@ -152,15 +152,22 @@ try {
         }
 
         if (-not $env:PCST_SKIP_SHORTCUT) {
+            $iconPath = Join-Path $appDir 'Engine\pcst-app.ico'
             $programs = [Environment]::GetFolderPath('Programs')
+            $desktop = [Environment]::GetFolderPath('Desktop')
             $shell = New-Object -ComObject WScript.Shell
-            $shortcutPath = Join-Path $programs 'PC Security Toolkit.lnk'
-            $shortcut = $shell.CreateShortcut($shortcutPath)
-            $shortcut.TargetPath = (Join-Path $appDir 'START HERE Windows.bat')
-            $shortcut.WorkingDirectory = $appDir
-            $shortcut.Description = 'PC Security Toolkit (Guest Mode - scan-only default)'
-            $shortcut.Save()
-            Write-Host "Start Menu shortcut ready: $shortcutPath"
+            foreach ($dir in @($programs, $desktop)) {
+                $shortcutPath = Join-Path $dir 'PC Security Toolkit.lnk'
+                $shortcut = $shell.CreateShortcut($shortcutPath)
+                $shortcut.TargetPath = (Join-Path $appDir 'START HERE Windows.bat')
+                $shortcut.WorkingDirectory = $appDir
+                $shortcut.Description = 'PC Security Toolkit (Guest Mode - scan-only default)'
+                if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
+                    $shortcut.IconLocation = "$iconPath,0"
+                }
+                $shortcut.Save()
+            }
+            Write-Host "Shortcuts ready in Start Menu and Desktop."
         }
 
         if (-not $noLaunch) {

@@ -203,7 +203,7 @@ Items marked ⚠ are **uncertain and must stop for your review** before implemen
     - **Open:** the *Apple Devices* app for Windows licence could not be located (it is not at the guessed `/legal/sla/docs/` addresses). It is distributed through the Microsoft Store.
   - **(b) No Apple terms on the backup data format were found** in these documents.
   - **What the toolkit's reader does:** it uses none of Apple's software or DLLs, decrypts nothing, and reads three unencrypted description files that the user's own backup contains.
-  - **On that basis I proposed enabling the reader on the feature branch.** The change was held for the owner's explicit approval and is **not enabled** in this revision. This is a reading of the licences, not legal advice. The independent reviewer should check it, together with the open Apple Devices item.
+  - **On that basis the owner approved enabling the reader on the feature branch (2026-12-16).** It is enabled in code; the MVT method stays disabled. This is a reading of the licences, not legal advice. The independent reviewer should check it, together with the open Apple Devices item.
 - No use of private Apple frameworks, no device pairing records, no lockdown-protocol tools.
 
 ### 5.5 Other dependencies

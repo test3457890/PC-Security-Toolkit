@@ -33,9 +33,9 @@ GUIDANCE = {
                "Review your Google account's security checkup and signed-in devices."],
     "galaxy-watch-tizen": ["Tizen-based Galaxy Watches (before 2021) are not supported.",
                            "In the Galaxy Wearable app, review installed watch apps and permissions."],
-    "iphone": ["iPhone analysis (encrypted local backup with MVT) is not enabled yet: licensing questions are under review.",
+    "iphone": ["Use the 'ios-backup' command (or option 1 of 'guided') on a backup you made yourself; deeper MVT analysis is not enabled.",
                "Check Settings > General > VPN & Device Management for unknown profiles, and keep iOS updated."],
-    "ipad": ["iPad analysis (encrypted local backup with MVT) is not enabled yet: licensing questions are under review.",
+    "ipad": ["Use the 'ios-backup' command (or option 1 of 'guided') on a backup you made yourself; deeper MVT analysis is not enabled.",
              "Check Settings > General > VPN & Device Management for unknown profiles, and keep iPadOS updated."],
 }
 

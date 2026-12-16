@@ -71,7 +71,7 @@ class Workspace(unittest.TestCase):
 class MethodRegistryTests(Workspace):
     def test_only_bugreport_file_methods_are_enabled(self):
         enabled = sorted(k for k, m in methods.METHODS.items() if m.enabled)
-        self.assertEqual(enabled, ["android-bugreport-file", "wearos-bugreport-file"])
+        self.assertEqual(enabled, ["android-bugreport-file", "ios-backup-metadata", "wearos-bugreport-file"])
         for key in ("android-adb-live", "androidqf-collection", "wearos-adb", "ios-encrypted-backup-mvt",
                     "apple-watch-via-iphone-backup", "vendor-account-export-review"):
             with self.assertRaises(methods.MethodDisabled):
@@ -424,7 +424,7 @@ class DeviceTypeTests(Workspace):
         self.assertTrue(any("Wear OS" in l for l in data["limitations"]))
 
     def test_unsupported_devices_get_guidance_only(self):
-        for device in ("apple-watch", "garmin", "fitbit", "iphone", "ipad", "galaxy-watch-tizen"):
+        for device in ("apple-watch", "garmin", "fitbit", "galaxy-watch-tizen"):
             out = self.dir / device
             code = cli.main(["unsupported", "--device", device, "--output", str(out)], ask=lambda p: self.fail(), out=self.out_lines.append)
             self.assertEqual(code, 0, device)
@@ -434,7 +434,7 @@ class DeviceTypeTests(Workspace):
             self.assertTrue(data["findings"][0]["next_steps"])
 
     def test_unsupported_refuses_devices_with_enabled_methods_and_unknown(self):
-        for device in ("android-phone", "toaster"):
+        for device in ("android-phone", "iphone", "ipad", "toaster"):
             code = cli.main(["unsupported", "--device", device, "--output", str(self.dir / "o")], out=self.out_lines.append)
             self.assertEqual(code, 4)
             self.assertFalse((self.dir / "o").exists())

@@ -33,14 +33,14 @@ It needs Python 3.9 or later and uses only the standard library. Nothing is inst
 | Live Android inspection over ADB | Disabled | Roadmap, Option C (D2). The Android SDK licence purpose question is still open |
 | AndroidQF collection | Disabled | Roadmap (D2). It writes and runs a collector on the device |
 | Wear OS over wireless debugging | Disabled | Depends on a reviewed AOSP adb (D3, research only) |
-| iPhone/iPad backup description files (`ios-backup`, `ios-list`) | **Built, disabled** | Reads only Info.plist, Manifest.plist and Status.plist, with no password, no MVT and no decryption. Tested on synthetic backups. It stays off until the owner resolves assessment 5.4 (a)–(c), because those questions ask exactly whether a third-party tool may read backup files the user created |
+| iPhone/iPad backup description files (`ios-backup`, `ios-list`) | **Enabled** (owner, 2026-12-16) | Reads only Info.plist, Manifest.plist and Status.plist, with no password, no MVT and no decryption. Tested on synthetic backups. It stays off until the owner resolves assessment 5.4 (a)–(c), because those questions ask exactly whether a third-party tool may read backup files the user created |
 | iPhone/iPad encrypted backup with MVT | Disabled | Apple licensing questions (D5) and the open MVT licence questions |
 | Apple Watch via the iPhone backup | Disabled | Depends on the iOS method |
 | Garmin / Fitbit account export review | Disabled | Not researched. The `unsupported` command gives a manual checklist |
 
 A disabled method raises `MethodDisabled` in code (`methods.require`). Its commands exit 3 before they ask for consent or touch any file.
 
-## iPhone and iPad (built, disabled)
+## iPhone and iPad (enabled 2026-12-16)
 
 `ios_backup.py` reads the three description files at the top of one backup folder. Finder, the Apple Devices app or iTunes creates these. They are not encrypted even in an encrypted backup, so **no backup password is needed, asked for or accepted**. The device passcode is never involved either.
 
@@ -67,7 +67,7 @@ A disabled method raises `MethodDisabled` in code (`methods.require`). Its comma
 
 - (c) is resolved from Apple's own pages.
 - (a): the iTunes for Windows and macOS licences restrict only Apple's software, not third-party reading of backup files the user created. The Apple Devices app licence was not found.
-- Switching the reader on (`enabled=True` for `ios-backup-metadata` in `methods.py`) is waiting for the owner's explicit approval and the independent review.
+- The owner approved switching the reader on (2026-12-16). The independent review should still check this licence reading and the open Apple Devices item.
 
 ## Dashboard button
 
@@ -83,7 +83,7 @@ Python 3 must already be installed: the server looks for the `py` launcher or a 
 
 ## Live test on an iPhone 6s (not yet run)
 
-Only after the owner approves the iOS reader and approves running this test version on their PC:
+The iOS reader is approved. This test still needs the independent review and the owner's approval to run this test version on their PC:
 
 1. Install iTunes (or the Apple Devices app) and Python 3 yourself.
 2. Plug in the iPhone, tap **Trust**, tick **Encrypt local backup**, choose a password, then **Back Up Now** (https://support.apple.com/en-us/108967). The password goes into Apple's app only.

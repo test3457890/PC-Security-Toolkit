@@ -74,12 +74,18 @@ class IOSBackupTests(unittest.TestCase):
         text = (out / "report.txt").read_text() if (out / "report.txt").exists() else None
         return code, data, text
 
-    def test_disabled_by_default(self):
-        self.assertFalse(methods.METHODS[KEY].enabled)
+    def test_metadata_enabled_mvt_disabled(self):
+        self.assertTrue(methods.METHODS[KEY].enabled)
         self.assertFalse(methods.METHODS["ios-encrypted-backup-mvt"].enabled)
+        self.assertEqual(cli.main(["ios-mvt"], ask=lambda p: self.fail("consent asked"), out=self.lines.append), 3)
+
+    def test_disabling_the_method_blocks_every_ios_command(self):
         folder = F.write_ios_backup(str(self.dir / "b"))
-        for argv in (["ios-backup", "--backup", folder, "--output", str(self.dir / "o")], ["ios-list", "--root", str(self.dir / "b")], ["ios-mvt"]):
-            self.assertEqual(cli.main(argv, ask=lambda p: self.fail("consent asked"), out=self.lines.append), 3)
+        off = mock.patch.dict(methods.METHODS, {KEY: dataclasses.replace(methods.METHODS[KEY], enabled=False)})
+        with off:
+            for argv in (["ios-backup", "--backup", folder, "--output", str(self.dir / "o")], ["ios-list", "--root", str(self.dir / "b")]):
+                self.assertEqual(cli.main(argv, ask=lambda p: self.fail("consent asked"), out=self.lines.append), 3)
+            self.assertEqual(cli.main(["guided"], ask=self.ask(["1"]), out=self.lines.append), 3)
         self.assertFalse((self.dir / "o").exists())
 
     def test_known_app_on_iphone_6s(self):

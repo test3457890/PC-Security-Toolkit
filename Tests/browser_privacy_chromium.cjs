@@ -6,6 +6,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { spawn } = require("node:child_process");
 // PCST_BROWSER_EXECUTABLE runs the same checks in a branded Chromium browser (Chrome, Edge,
 // Brave). Branded builds may refuse --load-extension; that is reported as NOT TESTED (exit 3),
 // never as a pass.
@@ -14,7 +15,7 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
 
 (async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "pcst-browser-fixture-"));
-  let context;
+  let context, child, cdpBrowser;
   try {
     const extension = path.join(temp, "extension");
     await fs.cp(path.join(__dirname, "../Browser Privacy"), extension, {recursive:true});
@@ -23,18 +24,48 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
     manifest.host_permissions = manifest.optional_host_permissions;
     delete manifest.optional_host_permissions;
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
-    context = await chromium.launchPersistentContext(path.join(temp,"profile"), {
-      ...(executable ? {executablePath: executable} : {channel:"chromium"}), headless:true,
-      args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
-            "--disable-features=DisableLoadExtensionCommandLineSwitch"]
-    });
-    let [worker] = context.serviceWorkers();
-    if (!worker) worker = await context.waitForEvent("serviceworker",{timeout:30000}).catch(() => null);
+    let worker = null, loadedBy = "--load-extension";
+    if (process.env.PCST_FORCE_CDP_LOAD !== "1") {
+      context = await chromium.launchPersistentContext(path.join(temp,"profile"), {
+        ...(executable ? {executablePath: executable} : {channel:"chromium"}), headless:true,
+        args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
+              "--disable-features=DisableLoadExtensionCommandLineSwitch"]
+      });
+      [worker] = context.serviceWorkers();
+      if (!worker) worker = await context.waitForEvent("serviceworker",{timeout:30000}).catch(() => null);
+    }
     if (!worker) {
-      console.log(`NOT TESTED: ${label} did not load the unpacked fixture extension (branded builds may block --load-extension).`);
+      // Google Chrome 137+ ignores --load-extension. Its supported automation route is the
+      // DevTools Extensions.loadUnpacked command, which needs --enable-unsafe-extension-debugging.
+      if (context) { await context.close(); context = null; }
+      const exe = executable || chromium.executablePath();
+      child = spawn(exe, ["--headless=new", "--remote-debugging-port=0", "--enable-unsafe-extension-debugging",
+        "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.join(temp, "cdp-profile")}`,
+        ...(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []), "about:blank"],
+        {stdio: ["ignore", "ignore", "pipe"]});
+      const wsEndpoint = await new Promise((resolve, reject) => {
+        let buffer = "";
+        const timer = setTimeout(() => reject(new Error("no DevTools endpoint")), 30000);
+        child.stderr.on("data", d => { buffer += d; const m = buffer.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
+        child.on("exit", () => { clearTimeout(timer); reject(new Error("browser exited")); });
+      }).catch(e => { console.log(`${label}: ${e.message}`); return null; });
+      if (wsEndpoint) {
+        cdpBrowser = await chromium.connectOverCDP(wsEndpoint);
+        const session = await cdpBrowser.newBrowserCDPSession();
+        const loaded = await session.send("Extensions.loadUnpacked", {path: extension}).catch(e => ({error: String(e)}));
+        context = cdpBrowser.contexts()[0];
+        if (loaded && loaded.id) {
+          worker = context.serviceWorkers().find(w => w.url().includes(loaded.id)) ||
+            await context.waitForEvent("serviceworker", {timeout: 30000}).catch(() => null);
+          loadedBy = "DevTools Extensions.loadUnpacked";
+        } else console.log(`${label}: Extensions.loadUnpacked unavailable (${loaded && loaded.error})`);
+      }
+    }
+    if (!worker) {
+      console.log(`NOT TESTED: ${label} did not load the unpacked fixture extension by --load-extension or DevTools.`);
       process.exitCode = 3; return;
     }
-    const version = context.browser() ? context.browser().version() : (await worker.evaluate(() => navigator.userAgent));
+    const version = cdpBrowser ? cdpBrowser.version() : context.browser() ? context.browser().version() : (await worker.evaluate(() => navigator.userAgent));
     const extensionId = new URL(worker.url()).host;
     const expires = Math.floor(Date.now()/1000) + 86400;
     await context.addCookies([
@@ -78,7 +109,7 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
     assert(!JSON.stringify(result.data).includes("SYNTHETIC_"));
     assert.equal((await context.cookies()).length,4,"periodic review must not remove cookies");
     await worker.evaluate(async () => {await chrome.alarms.clear("pcst-cookie-review");await chrome.storage.local.clear();});
-    if (executable) { console.log(`PASS: ${label} ${version}: isolated cookie review, Strict/auth protection, site validation, selected removal, allowlist, alarms.`); return; }
+    if (executable) { console.log(`PASS: ${label} ${version} (extension loaded by ${loadedBy}): isolated cookie review, Strict/auth protection, site validation, selected removal, allowlist, alarms.`); return; }
     // Render Guest dashboard against a fixture server response, not the host scanner.
     const guest = await context.newPage();
     await guest.setViewportSize({width:390,height:844});
@@ -104,7 +135,9 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
     assert(await guest.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth + 1));
     console.log("PASS: real Chromium isolated cookie review, selected removal, allowlist, alarms and metadata-only storage; Guest dashboard desktop/mobile smoke test.");
   } finally {
-    if (context) await context.close();
+    if (cdpBrowser) await cdpBrowser.close().catch(() => {});
+    else if (context) await context.close();
+    if (child) { child.kill(); await new Promise(r => setTimeout(r, 500)); }
     await fs.rm(temp,{force:true,recursive:true});
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});

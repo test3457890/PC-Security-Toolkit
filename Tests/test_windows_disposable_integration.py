@@ -192,9 +192,14 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
 
     def test_broadly_writable_install_folder_is_refused(self):
         out = ps(f"""$acl = Get-Acl -LiteralPath {ps_quote(self.toolkit)}
-            $rule = New-Object Security.AccessControl.FileSystemAccessRule('*S-1-5-32-545', 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-            $acl.AddAccessRule($rule); Set-Acl -LiteralPath {ps_quote(self.toolkit)} -AclObject $acl -ErrorAction Stop""")
+            $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+            $rule = New-Object Security.AccessControl.FileSystemAccessRule($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+            $acl.AddAccessRule($rule); Set-Acl -LiteralPath {ps_quote(self.toolkit)} -AclObject $acl -ErrorAction Stop
+            @((Get-Acl -LiteralPath {ps_quote(self.toolkit)}).Access | Where-Object {{ $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and $_.AccessControlType -eq 'Allow' }} |
+                ForEach-Object {{ [string]$_.FileSystemRights }}) -join ';'""")
         self.assertEqual(out.returncode, 0, out.stderr)
+        print("Users rights on install folder:", out.stdout.strip())
+        self.assertIn("Modify", out.stdout)
         result = self.menu("3", "7", "", "ENABLE")
         self.assertIn("Other users could change this copy", result.stdout + result.stderr)
         self.assertFalse(self.task_exists())

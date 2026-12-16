@@ -63,6 +63,11 @@ It asks you to type YES to confirm the PC is yours, then runs
   `Live Toolkit.html`, and `-Mode Owner` refuses to start without them. Use `git clone`
   for Owner Mode.
 
+Guest and Owner sessions never share a server. Each dashboard declares its mode, and
+a launcher reopens an existing window only when the server already running on that
+port is a toolkit in the *same* mode. Otherwise it starts a separate session on a free
+port, so a Guest launch can never land in an Owner dashboard.
+
 Owner Mode is the restored v3.1 toolkit, not the planned Secure Session USB below, and
 the rollback limits in "What changed from v3.1" still apply. Never use it on a borrowed,
 school or work computer.
@@ -80,7 +85,7 @@ school or work computer.
   - closes itself automatically
   - prints PASS or FAIL for each undo step
 - **Collect** saves reports to the USB stick for a helper or an AI assistant ([AI Rescue Guide](Docs/AI%20Rescue%20Guide.md)).
-- **Verified Run** now refuses any script that would disable a service networking depends on.
+- **Verified Run** refuses scripts that would disable a service networking depends on. The check follows simple variables, line continuations and the common registry and service commands. It also warns when a script builds code at run time and so cannot be checked. It is a pattern check, so it cannot guarantee that every possible script is caught.
 
 [Read Network Rescue and Rescue Link](Docs/Network%20Rescue%20and%20Rescue%20Link.md). It covers the incident, the lessons learned and 20 scenarios where a second PC is the way out. Rescue Link has been checked for syntax and its read-only parts have been run. The cable link itself still needs testing on two real PCs.
 
@@ -97,11 +102,24 @@ Every program's connections are shown with the **country and network owner**, lo
 
 ## Browser privacy and security tools (unreleased prototype)
 
-The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab. The optional
-Chromium companion reviews cookie metadata, offers individual tracker removal and
-an exact-cookie allowlist, and supports opt-in periodic count-only review. It is
-not a malware scanner. Windows settings, Malwarebytes and an empty isolated Sandbox
-are optional launch targets. The Windows Owner Security Review console adds a selected-cache Defender scan, optional limited periodic review or Defender QuickScan, detection history and Hyper-V audit, hash-only persistent case records, and read-only secure-disposal preflight. Actual file erasure, custom quarantine and VM provisioning remain gated. The companion also loads in Firefox 128+ and can keep chosen sites signed in. Defender, firewall and Task Scheduler behaviour was verified on a disposable Windows runner; branded browsers, Hyper-V VMs and Windows Sandbox still need a desktop Windows VM. See [the expansion scope](Docs/Browser%20Privacy%20and%20Security%20Expansion.md) and the [integration test report](Docs/Integration%20Test%20Report.md).
+The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab:
+
+- **Browser companion** for Chrome, Edge, Brave and Firefox 128+.
+  - Reviews cookie metadata (never values) and lets you remove one suspected tracker at a time.
+  - Supports per-cookie and per-site "keep" lists and an opt-in periodic count-only review.
+  - Sign-in, session, CSRF, SameSite=Strict and partitioned or first-party-isolated cookies are always protected. Automatic deletion is off.
+  - It is not a malware scanner.
+- **Owner Security Review console** (`START HERE Security Review Windows.bat`):
+  - Defender scan of one browser cache folder: results are reported, never auto-cleaned, and a contradictory result is reported as ambiguous and an unusable one as incomplete, never as clean.
+  - Optional scheduled review or Defender QuickScan: a visible, limited task. Before each run it verifies its files against the hash recorded at registration (before loading any of them) and re-checks folder permissions, and it refuses to run if anything changed.
+  - Defender detection history.
+  - Hyper-V lab check: preliminary and fail-closed. Checkpoints are listed but never assumed clean, and a Private switch is not treated as isolation.
+  - Hash-only analysis cases with notes, status and linked detections, plus a printed offline-VM setup plan.
+  - Read-only secure-disposal preflight that resolves aliases and cloud-sync folders.
+- **Vendor tools.** HitmanPro, Malwarebytes and Microsoft Defender start only after their Authenticode signature is checked and the signer's organization is confirmed, with the file locked against replacement until it starts.
+- **Still gated.** File erasure stays disabled. A development-only disposal lab exists for synthetic test files and is not reachable from any menu. Custom quarantine and VM creation are not automated.
+
+Tested on disposable GitHub runners: Defender, Task Scheduler, the disposal checks, and the companion in Chrome, Edge, Brave and Firefox (including Firefox's own permission prompt). Not tested: Windows Sandbox, the Rescue Link two-PC mode, real camera and microphone hardware, and desktop Windows 10/11. See [the expansion scope](Docs/Browser%20Privacy%20and%20Security%20Expansion.md) and the [integration test report](Docs/Integration%20Test%20Report.md).
 
 ## Three separate USB roles
 

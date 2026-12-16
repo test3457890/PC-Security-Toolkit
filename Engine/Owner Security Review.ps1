@@ -9,9 +9,72 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     if ($userModules) { $userModules = Join-Path $userModules 'WindowsPowerShell\Modules' }
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
-. (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
-. (Join-Path $PSScriptRoot 'Owner Review Policy.ps1')
-. (Join-Path $PSScriptRoot 'Owner Disposal Policy.ps1')
+# Files the scheduled review runs. The order and format must match Get-ToolkitInstallIntegrity.
+$script:IntegrityFileNames = @('Owner Security Review.ps1', 'Browser Inventory.ps1', 'Guest Policy.ps1', 'Owner Review Policy.ps1', 'Owner Disposal Policy.ps1', 'Vendor Verification.ps1')
+$script:SupportingModules = @('Browser Inventory.ps1', 'Guest Policy.ps1', 'Owner Review Policy.ps1', 'Vendor Verification.ps1', 'Owner Disposal Policy.ps1')
+# Opens every integrity file read-only and keeps it open with read-only sharing, so nobody
+# can write, rename or delete it (or rename its folders) until the caller closes the handles.
+# Uses only built-in .NET; no supporting module is loaded yet. Returns the combined hash.
+function Open-ToolkitIntegrityLocks {
+    $locks = New-Object 'System.Collections.Generic.List[System.IO.FileStream]'
+    try {
+        $lines = foreach ($n in $script:IntegrityFileNames) {
+            $full = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $n))
+            if ($full -notmatch '^[A-Za-z]:\\' -or $full.Substring(2).Contains(':')) { throw "Unsupported path for $n." }
+            $current = [IO.Path]::GetPathRoot($full)
+            foreach ($part in ($full.Substring($current.Length) -split '\\' | Where-Object { $_ })) {
+                $current = Join-Path $current $part
+                $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$n is reached through a link or junction." }
+            }
+            if ($item.PSIsContainer) { throw "$n is not a file." }
+            $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            $locks.Add($stream)
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $digest = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            $stream.Position = 0
+            "{0}:{1}" -f $n, $digest
+        }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $combined = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        return @{ hash = $combined; locks = $locks }
+    } catch {
+        foreach ($l in $locks) { $l.Dispose() }
+        throw
+    }
+}
+# Scheduled runs: the hash of the files on disk must equal the hash recorded in the registered
+# task BEFORE any supporting module is loaded. The files stay locked from hashing until
+# loading has finished, so the bytes that were verified are the bytes that are loaded.
+$script:BootstrapLocks = $null
+try {
+    $bootstrap = $null
+    try { $bootstrap = Open-ToolkitIntegrityLocks } catch {
+        if ($Action -ne 'Menu') {
+            [Console]::Error.WriteLine('The toolkit files could not be verified (' + $_.Exception.Message + '). The scheduled review will not run; no supporting module was loaded.')
+            exit 3
+        }
+        # Interactive menu: keep working from unusual locations; scheduling itself re-checks
+        # the installation and refuses links, junctions and broad permissions.
+    }
+    if ($bootstrap) { $script:BootstrapLocks = $bootstrap.locks }
+    if ($Action -ne 'Menu') {
+        $recorded = $null
+        try {
+            $bootTask = Get-ScheduledTask -TaskName ('PCSecurityToolkit-Review-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -TaskPath '\' -ErrorAction Stop
+            $tag = [regex]::Match("$($bootTask.Description)", '\[pcst-integrity sha256=([0-9a-f]{64})\]')
+            if ($tag.Success) { $recorded = $tag.Groups[1].Value }
+        } catch {}
+        if (-not $recorded -or $recorded -cne $bootstrap.hash) {
+            [Console]::Error.WriteLine('The toolkit files do not match the integrity hash recorded in the registered task, or no task is registered. The scheduled review will not run; no supporting module was loaded.')
+            exit 3
+        }
+    }
+    foreach ($module in $script:SupportingModules) { . (Join-Path $PSScriptRoot $module) }
+} finally {
+    if ($script:BootstrapLocks) { foreach ($l in $script:BootstrapLocks) { $l.Dispose() } }
+    $script:BootstrapLocks = $null
+}
 
 function Get-OwnerHealth {
     $mp = $null
@@ -74,16 +137,22 @@ function Invoke-CacheReview {
     Write-Host 'Results can contain private paths. They are printed locally, not retained by this script.'
     if ((Read-Host 'Type SCAN to proceed') -cne 'SCAN') { return }
     if (-not (Get-ToolkitLocalItem $path) -or $path -match '["\r\n]') { throw 'Target is unavailable.' }
-    # Use the validated local path only; the native command receives fixed options.
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = $exe
-    $psi.Arguments = '-Scan -ScanType 3 -File "' + $path + '" -DisableRemediation'
-    $psi.UseShellExecute = $false
-    $process = [Diagnostics.Process]::Start($psi)
+    # Use the validated local path only; the native command receives fixed options. MpCmdRun
+    # is re-verified and held locked until it has started.
+    $launch = Start-VerifiedVendorProcess -Path $exe -Vendor 'Microsoft' -Arguments ('-Scan -ScanType 3 -File "' + $path + '" -DisableRemediation') -PassThru -RedirectStandardOutput
+    if (-not $launch.ok) { Write-Host ('Defender could not be started safely: ' + $launch.reason); return }
+    Write-Host ('Defender scanner verified: signed by {0}, SHA-256 {1}.' -f $launch.organization, $launch.sha256)
+    $process = $launch.process
     try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
         $timedOut = -not $process.WaitForExit(900000)
-        $outcome = Get-DefenderScanOutcome -TimedOut $timedOut -ExitCode $(if ($timedOut) { $null } else { $process.ExitCode })
-        if ($outcome.clean -eq $false) { Write-Warning $outcome.message } else { Write-Host $outcome.message }
+        $output = ''
+        if (-not $timedOut) { $process.WaitForExit(); $output = $stdout.Result + "`n" + $stderr.Result }
+        $outcome = Get-DefenderScanOutcome -TimedOut $timedOut -ExitCode $(if ($timedOut) { $null } else { $process.ExitCode }) -Output $output
+        if ($outcome.clean -eq $true) { Write-Host $outcome.message } else { Write-Warning $outcome.message }
+        foreach ($t in $outcome.threats) { Write-Host ('  Threat name: ' + $t) }
+        foreach ($t in $outcome.possibleThreats) { Write-Host ('  Possible threat name (unconfirmed, output was contradictory): ' + $t) }
         Write-Host ("Result state: {0}" -f $outcome.state)
     } finally { $process.Dispose() }
 }
@@ -94,31 +163,128 @@ function Get-ReviewTaskName {
 function Get-ReviewActionArgs([string]$Mode) {
     return '-NoProfile -NonInteractive -File "' + $PSCommandPath + '" -Action ' + $Mode
 }
-function Get-ReviewTask {
+# Hash of the files the scheduled review runs, recorded in the task when it is registered.
+function Get-ToolkitInstallIntegrity {
+    $lines = foreach ($n in $script:IntegrityFileNames) {
+        $f = Get-ToolkitLocalItem (Join-Path $PSScriptRoot $n)
+        if (-not $f -or $f.PSIsContainer) { return $null }
+        "{0}:{1}" -f $n, (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+function Get-ReviewTaskIntegrityTag([string]$Description) {
+    $m = [regex]::Match("$Description", '\[pcst-integrity sha256=([0-9a-f]{64})\]')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+# Anyone but the current user, SYSTEM, Administrators or TrustedInstaller who could modify the
+# installation (or any folder above it) makes a scheduled task unsafe. Checked when the task is
+# registered and again before every scheduled run. Anything that cannot be read fails closed.
+function Get-AclRuleSummary($Acl, [switch]$SkipInheritOnly) {
+    return @($Acl.Access | Where-Object { -not ($SkipInheritOnly -and ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)) } | ForEach-Object {
+        $sid = try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { "$($_.IdentityReference)" }
+        @{ Sid = $sid; Rights = [int64]$_.FileSystemRights; Type = "$($_.AccessControlType)" } })
+}
+function Get-AclOwnerSid($Acl) {
+    try { return ([Security.Principal.NTAccount]$Acl.Owner).Translate([Security.Principal.SecurityIdentifier]).Value } catch {}
+    try { return $Acl.GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { return $null }
+}
+function Get-InstallAclProblems {
+    $problems = @()
+    $trusted = Get-InstallTrustedSids @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $engine = Get-Item -LiteralPath $PSScriptRoot -Force
+    $root = $engine.Parent
+    $targets = @(Get-ChildItem -LiteralPath $engine.FullName -File -Force) + @($engine, $root)
+    foreach ($name in $script:IntegrityFileNames) {
+        if (-not (Test-Path -LiteralPath (Join-Path $engine.FullName $name) -PathType Leaf)) { $problems += "$name is missing" }
+    }
+    foreach ($t in $targets) {
+        try {
+            $acl = Get-Acl -LiteralPath $t.FullName -ErrorAction Stop
+            $bad = @(Test-InstallAclRules -Rules (Get-AclRuleSummary $acl) -TrustedSids $trusted)
+            if ($bad.Count) { $problems += ("{0} is writable by {1}" -f $t.Name, ($bad -join ', ')) }
+            $owner = Get-AclOwnerSid $acl
+            if (-not (Test-InstallOwner $owner $trusted)) { $problems += ("{0} is owned by {1}, who could change its permissions" -f $t.Name, $(if ($owner) { $owner } else { 'an unknown account' })) }
+        } catch { $problems += ("{0}: permissions could not be read" -f $t.Name) }
+    }
+    $parent = $root.Parent
+    while ($parent) {
+        try {
+            $acl = Get-Acl -LiteralPath $parent.FullName -ErrorAction Stop
+            # An inherit-only entry grants nothing on this folder itself; the folders and
+            # files it reaches are checked on their own.
+            $bad = @(Test-InstallAclRules -Rules (Get-AclRuleSummary $acl -SkipInheritOnly) -Ancestor -TrustedSids $trusted)
+            if ($bad.Count) { $problems += ("parent folder {0} lets {1} replace its contents" -f $parent.FullName, ($bad -join ', ')) }
+            $owner = Get-AclOwnerSid $acl
+            if (-not (Test-InstallOwner $owner $trusted)) { $problems += ("parent folder {0} is owned by {1}, who could change its permissions" -f $parent.FullName, $(if ($owner) { $owner } else { 'an unknown account' })) }
+        } catch { $problems += ("parent folder {0}: permissions could not be read" -f $parent.FullName) }
+        $parent = $parent.Parent
+    }
+    return $problems
+}
+# Reads the registered task and compares it with what this installation would register.
+function Get-ReviewTaskState {
     $task = Get-ScheduledTask -TaskName (Get-ReviewTaskName) -TaskPath '\' -ErrorAction SilentlyContinue
     if (-not $task) { return $null }
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $actions = @($task.Actions)
-    if ($actions.Count -ne 1 -or $actions[0].Execute -ine $exe -or
-        $actions[0].Arguments -notin @((Get-ReviewActionArgs 'ScheduledReview'),(Get-ReviewActionArgs 'ScheduledDefenderReview'))) {
-        throw 'A task with this name exists but does not match this installation. Review it manually in Task Scheduler.'
+    $triggers = @($task.Triggers)
+    $observed = @{
+        TaskPath = $task.TaskPath; ActionCount = $actions.Count
+        Execute = $(if ($actions.Count) { $actions[0].Execute }); Arguments = $(if ($actions.Count) { $actions[0].Arguments })
+        WorkingDirectory = $(if ($actions.Count) { $actions[0].WorkingDirectory })
+        UserId = $task.Principal.UserId; LogonType = [string]$task.Principal.LogonType; RunLevel = [string]$task.Principal.RunLevel
+        TriggerCount = $triggers.Count
+        TriggerKind = $(if ($triggers.Count) { $triggers[0].CimClass.CimClassName })
+        DaysInterval = $(if ($triggers.Count) { $triggers[0].DaysInterval })
+        Integrity = Get-ReviewTaskIntegrityTag $task.Description
     }
-    return $task
+    $expected = @{
+        Execute = $exe
+        Arguments = @((Get-ReviewActionArgs 'ScheduledReview'), (Get-ReviewActionArgs 'ScheduledDefenderReview'))
+        UserIds = @($identity.Name, $identity.User.Value, ($identity.Name -split '\\')[-1])
+        Integrity = Get-ToolkitInstallIntegrity
+    }
+    $issues = @(Test-ReviewTaskDefinition -Observed $observed -Expected $expected)
+    $ours = ($actions.Count -ge 1 -and "$($observed.Execute)" -ieq $exe -and @($expected.Arguments) -ccontains "$($observed.Arguments)")
+    return @{ task = $task; issues = $issues; ours = $ours }
+}
+# Returns the task only when every field matches; otherwise refuses.
+function Get-ReviewTask {
+    $state = Get-ReviewTaskState
+    if (-not $state) { return $null }
+    if (-not $state.ours) { throw 'A task with this name exists but does not match this installation. Review it manually in Task Scheduler.' }
+    if ($state.issues.Count) { throw ('The registered task was changed after the toolkit created it (' + ($state.issues -join ', ') + '). It will not run. Remove it with option 5 and register it again if you trust this copy.') }
+    return $state.task
 }
 function Show-ReviewSchedule {
-    $task = Get-ReviewTask
-    if (-not $task) { Write-Host 'No registered schedule for this installation.'; return }
+    $state = Get-ReviewTaskState
+    if (-not $state) { Write-Host 'No registered schedule for this installation.'; return }
+    if (-not $state.ours) { throw 'A task with this name exists but does not match this installation. Review it manually in Task Scheduler.' }
+    $task = $state.task
     Write-Host ('Reports are saved locally under ' + (Join-Path $env:LOCALAPPDATA 'PC Security Toolkit Reviews'))
+    if ($state.issues.Count) { Write-Warning ('Task definition check FAILED: ' + ($state.issues -join ', ') + '. Scheduled runs will refuse to start.') }
+    else { Write-Host 'Task definition check passed: current user, Limited, Interactive, fixed action, daily trigger, unchanged installation.' }
     $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
     $task | Select-Object TaskName,State | Format-List | Out-Host
     $info | Select-Object LastRunTime,LastTaskResult,NextRunTime | Format-List | Out-Host
+    Write-Host ('Last result: ' + (Get-TaskResultMeaning ([int64]$info.LastTaskResult)).text)
 }
 function Enable-ReviewSchedule {
-    if (Get-ReviewTask) { Write-Host 'Remove the existing schedule before changing it.'; return }
+    if (Get-ReviewTaskState) { Write-Host 'Remove the existing schedule before changing it.'; return }
     $scriptItem = Get-ToolkitLocalItem $PSCommandPath
     if (-not $scriptItem -or $PSCommandPath -match '["\r\n]') { throw 'Unsupported installation path.' }
     $drive = New-Object -TypeName System.IO.DriveInfo -ArgumentList ([IO.Path]::GetPathRoot($scriptItem.FullName))
     if ($drive.DriveType -ne [IO.DriveType]::Fixed) { throw 'Install in a stable local folder, not on a removable drive.' }
+    $aclProblems = @(Get-InstallAclProblems)
+    if ($aclProblems.Count) {
+        foreach ($p in $aclProblems) { Write-Warning $p }
+        throw 'Other users could change this copy of the toolkit, so a scheduled task would run code they control. Move the toolkit into a folder only you can write to (for example under your user profile) and try again.'
+    }
+    $integrity = Get-ToolkitInstallIntegrity
+    if (-not $integrity) { throw 'The toolkit files needed by the schedule are incomplete.' }
     $days = 0
     if (-not [int]::TryParse((Read-Host 'Review interval in days (1, 7, 30)'), [ref]$days) -or $days -notin @(1,7,30)) { return }
     $mode = 'ScheduledReview'
@@ -133,19 +299,26 @@ function Enable-ReviewSchedule {
     $trigger = New-ScheduledTaskTrigger -Daily -DaysInterval $days -At ([datetime]::Today.AddHours(12))
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
-    Register-ScheduledTask -TaskName (Get-ReviewTaskName) -TaskPath '\' -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description 'PC Security Toolkit owner opt-in review; visible, current user only.' -ErrorAction Stop | Out-Null
+    Register-ScheduledTask -TaskName (Get-ReviewTaskName) -TaskPath '\' -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description "PC Security Toolkit owner opt-in review; visible, current user only. [pcst-integrity sha256=$integrity]" -ErrorAction Stop | Out-Null
+    $state = Get-ReviewTaskState
+    if (-not $state -or $state.issues.Count) { throw ('The registered task does not match what was requested: ' + $(if ($state) { $state.issues -join ', ' } else { 'missing' })) }
     Show-ReviewSchedule
 }
 function Disable-ReviewSchedule {
-    $task = Get-ReviewTask
-    if (-not $task) { Write-Host 'No registered schedule.'; return }
+    # Removal is allowed for a task whose action is this installation even if other fields
+    # drifted (removing it can only reduce risk). A foreign task is never touched.
+    $state = Get-ReviewTaskState
+    if (-not $state) { Write-Host 'No registered schedule.'; return }
+    if (-not $state.ours) { throw 'A task with this name exists but does not match this installation. Review it manually in Task Scheduler.' }
+    $task = $state.task
+    if ($state.issues.Count) { Write-Warning ('The registered task differs from what the toolkit created: ' + ($state.issues -join ', ')) }
     if ($task.State -eq 'Running') { Write-Warning 'A review is running. Wait for it to finish before removing the schedule.'; return }
     if ((Read-Host 'Remove this toolkit schedule? Type REMOVE') -cne 'REMOVE') { return }
     Unregister-ScheduledTask -InputObject $task -Confirm:$false -ErrorAction Stop
     if (Get-ReviewTask) { throw 'Schedule removal not verified.' }
     Write-Host 'Schedule removed. Last review report is retained.'
 }
-function Get-ReviewReportPath([ValidateSet('review','case')][string]$Kind = 'review') {
+function Get-ReviewReportPath([ValidateSet('review','case','caseevent')][string]$Kind = 'review') {
     $parent = Get-ToolkitLocalItem $env:LOCALAPPDATA
     if (-not $parent -or -not $parent.PSIsContainer) { throw 'Local app data is unavailable.' }
     $folder = Join-Path $parent.FullName 'PC Security Toolkit Reviews'
@@ -165,6 +338,13 @@ function Invoke-ScheduledReview([bool]$WithDefender) {
     if (-not $task) { throw 'No registered owner schedule. No scan was started.' }
     $expected = if ($WithDefender) { 'ScheduledDefenderReview' } else { 'ScheduledReview' }
     if ($task.Actions[0].Arguments -cne (Get-ReviewActionArgs $expected)) { throw 'Registered schedule mode mismatch.' }
+    # Permissions can be widened after registration without changing any file, so they are
+    # checked again before every run.
+    $aclProblems = @(Get-InstallAclProblems)
+    if ($aclProblems.Count) {
+        foreach ($p in $aclProblems) { [Console]::Error.WriteLine($p) }
+        throw 'Other accounts could now change this copy of the toolkit. The scheduled review will not run. Fix the folder permissions, then remove and register the schedule again.'
+    }
     $report = Get-OwnerHealth
     $report.defenderQuickScan = 'not_requested'
     if ($WithDefender) {
@@ -188,8 +368,14 @@ function Show-QuarantineReview {
     if ($exe) {
         # Read-only listing of Defender's own quarantine. Usually needs an elevated prompt.
         try {
-            $listing = @(& $exe -Restore -ListAll 2>&1 | Select-Object -First 200)
-            if ($LASTEXITCODE -eq 0) { Write-Host 'Defender quarantine (read-only list):'; $listing | Out-Host }
+            $launch = Start-VerifiedVendorProcess -Path $exe -Vendor 'Microsoft' -Arguments '-Restore -ListAll' -PassThru -RedirectStandardOutput
+            if (-not $launch.ok) { throw 'unverified' }
+            $p = $launch.process
+            $text = $p.StandardOutput.ReadToEndAsync()
+            $null = $p.StandardError.ReadToEndAsync()
+            if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch {}; throw 'timeout' }
+            $listing = @(($text.Result -split "`r?`n") | Select-Object -First 200)
+            if ($p.ExitCode -eq 0) { Write-Host 'Defender quarantine (read-only list):'; $listing | Out-Host }
             else { Write-Host 'Defender quarantine list unavailable without administrator rights. Use Windows Security > Protection history.' }
         } catch { Write-Host 'Defender quarantine list unavailable.' }
     }
@@ -215,16 +401,29 @@ function Show-PersistentLabReview {
             $guestCopy = if ($guestFileCopy.Count -eq 1) { [bool]$guestFileCopy[0].Enabled } else { $null }
             $checkpoints = $null
             try { $checkpoints = @(Get-VMSnapshot -VM $vm -ErrorAction Stop) } catch {}
+            # Host hardware handed to the VM. Each category is recorded as checked only if it was read;
+            # anything that cannot be read (including a missing cmdlet) is reported as unknown, never as a pass.
+            $shared = @(); $checks = @()
+            try { $shared += @(Get-VMHardDiskDrive -VM $vm -ErrorAction Stop | Where-Object { $null -ne $_.DiskNumber } | ForEach-Object { 'pass-through disk' }) } catch { $shared += 'disk passthrough unknown' }
+            $checks += 'disk'
+            try { $shared += @(Get-VMDvdDrive -VM $vm -ErrorAction Stop | Where-Object { $_.DvdMediaType -eq 'PassThrough' } | ForEach-Object { 'host optical drive' }) } catch { $shared += 'optical drive unknown' }
+            $checks += 'optical'
+            if (Get-Command Get-VMAssignableDevice -ErrorAction SilentlyContinue) {
+                try { $shared += @(Get-VMAssignableDevice -VM $vm -ErrorAction Stop | ForEach-Object { 'assigned PCI device' }) } catch { $shared += 'assigned devices unknown' }
+            } else { $shared += 'assigned devices unknown' }
+            $checks += 'assigned'
             $assessment = Get-LabIsolationAssessment @{
                 Name = $vm.Name; ConnectedAdapters = $connected.Count; SwitchTypes = $switchTypes
                 GuestServiceInterface = $guestCopy; AutomaticStart = [string]$vm.AutomaticStartAction
-                EnhancedSession = $enhanced; CheckpointCount = $(if ($null -ne $checkpoints) { $checkpoints.Count } else { $null })
+                EnhancedSession = $enhanced; SharedDevices = $shared; SharedDeviceChecks = $checks
+                CheckpointCount = $(if ($null -ne $checkpoints) { $checkpoints.Count } else { $null })
             }
             Write-Host ''
-            Write-Host ("VM: {0}  State: {1}  Lab-ready: {2}" -f $vm.Name, $vm.State, $(if ($assessment.ready) { 'yes' } else { 'no' }))
+            Write-Host ("VM: {0}  State: {1}  Preliminary minimum configuration checks passed: {2}" -f $vm.Name, $vm.State, $(if ($assessment.meetsMinimum) { 'yes (preliminary; isolation is NOT verified)' } else { 'no' }))
             foreach ($issue in $assessment.issues) { Write-Host ('  - ' + $issue) }
+            foreach ($note in $assessment.notes) { Write-Host ('  note: ' + $note) }
             if ($checkpoints) {
-                Write-Host '  Checkpoints (restore them in Hyper-V Manager > Checkpoints > Apply):'
+                Write-Host '  Checkpoints (listed only; contents NOT verified clean. Restore in Hyper-V Manager > Checkpoints > Apply):'
                 $checkpoints | Sort-Object CreationTime | ForEach-Object { Write-Host ("    {0}  {1}" -f $_.CreationTime, $_.Name) }
             }
         }
@@ -239,8 +438,11 @@ function New-AnalysisCase {
     Write-Host 'Create a persistent local hash-only case for an explicitly selected personal file. No sample is moved, copied, executed, or uploaded.'
     $path = (Read-Host 'Absolute file path in your Desktop, Documents or Downloads (Enter cancels)').Trim('"')
     if (-not $path) { return }
-    if ($path -notmatch '^[A-Za-z]:\\' -or $path.Substring(2).Contains(':')) { throw 'Only local absolute file paths are supported.' }
+    $syntax = @(Test-DisposalPathSyntax $path)
+    if ($syntax.Count) { throw ('Path not accepted (' + ($syntax -join ', ') + ').') }
     $full = [IO.Path]::GetFullPath($path)
+    $final = Get-FinalFilesystemPath $full
+    if (-not $final -or -not [string]::Equals($final, $full, [StringComparison]::OrdinalIgnoreCase)) { throw 'The path is an alias of another location or could not be resolved.' }
     $allowed = $false
     foreach ($folder in @([Environment]::GetFolderPath('DesktopDirectory'),[Environment]::GetFolderPath('MyDocuments'),(Join-Path $env:USERPROFILE 'Downloads'))) {
         if ($folder) {
@@ -262,24 +464,103 @@ function New-AnalysisCase {
         $size = $handle.Length
         $hash = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-','').ToLowerInvariant()
     } finally { $sha.Dispose(); $handle.Dispose() }
+    $title = (Read-Host 'Short case title (optional, stored locally)')
+    if (Test-CaseEventText $title 120) { $title = '' }
+    $caseId = [guid]::NewGuid().ToString('N').Substring(0, 12)
     $output = Get-ReviewReportPath 'case'
-    Write-OwnerRecord -Path $output -Record @{schema=1;time=(Get-Date).ToUniversalTime().ToString('o');sha256=$hash;sizeBytes=$size;note='Hash-only record; not a malware verdict or quarantine.'}
-    Write-Host "Case saved: $output"
+    Write-OwnerRecord -Path $output -Record @{schema=2;id=$caseId;title=$title;time=(Get-Date).ToUniversalTime().ToString('o');sha256=$hash;sizeBytes=$size;note='Hash-only record; not a malware verdict or quarantine.'}
+    Write-Host "Case $caseId saved: $output"
     $lookup = Get-HashLookupUrl $hash
-    Write-Host 'Optional: look up this SHA-256 on VirusTotal. Only the hash is sent; the file is never uploaded.'
-    if ($lookup -and (Read-Host 'Type LOOKUP to open the hash page, or press Enter to skip') -ceq 'LOOKUP') { Start-Process $lookup }
+    Write-Host 'Optional: look up this SHA-256 on VirusTotal. Only the hash is sent; the file is never uploaded. Nothing is sent unless you type LOOKUP.'
+    if ($lookup -and (Read-Host 'Type LOOKUP to open the hash page, or press Enter to skip') -ceq 'LOOKUP') {
+        Add-AnalysisCaseEvent $caseId @{ type = 'lookup_authorized'; service = 'VirusTotal hash page' }
+        Start-Process $lookup
+    }
 }
 function Show-AnalysisCases {
-    $folder = Join-Path $env:LOCALAPPDATA 'PC Security Toolkit Reviews'
-    $item = Get-ToolkitLocalItem $folder
-    if (-not $item -or -not $item.PSIsContainer) { Write-Host 'No saved cases.'; return }
-    $cases = @(Get-ChildItem -LiteralPath $item.FullName -Filter 'case-*.json' -File -ErrorAction Stop | Sort-Object LastWriteTime | Select-Object -Last 50)
+    $cases = @(Read-AnalysisCases)
     if (-not $cases.Count) { Write-Host 'No saved cases.'; return }
     foreach ($c in $cases) {
-        try { $d = Get-Content -LiteralPath $c.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; Write-Host ("{0}  {1}  {2} bytes" -f $d.time, $d.sha256, $d.sizeBytes) }
-        catch { Write-Host ("{0}: unreadable record" -f $c.Name) }
+        Write-Host ('[{0}] {1}  {2}  {3}  {4} bytes  {5}' -f $c.status, $c.id, $c.created, $c.sha256, $c.sizeBytes, $c.title)
+        foreach ($n in $c.notes) { Write-Host ('    note: ' + $n) }
+        foreach ($d in $c.detections) { Write-Host ('    Defender detection: ' + $d) }
+        foreach ($t in $c.tools) { Write-Host ('    manual tool: ' + $t) }
+        foreach ($l in $c.lookups) { Write-Host ('    hash lookup authorized: ' + $l) }
+        if ($c.ignored) { Write-Host ('    {0} unreadable or invalid event record(s) ignored' -f $c.ignored) }
     }
     Write-Host 'Analysis tools (open manually inside your isolated VM, never on this PC): Sysinternals Sigcheck, Autoruns and Process Monitor; Microsoft Defender submission portal for false positives or missed detections.'
+}
+function Get-CaseFolder {
+    $folder = Join-Path $env:LOCALAPPDATA 'PC Security Toolkit Reviews'
+    $item = Get-ToolkitLocalItem $folder
+    if (-not $item -or -not $item.PSIsContainer) { return $null }
+    return $item.FullName
+}
+function Read-AnalysisCases {
+    $folder = Get-CaseFolder
+    if (-not $folder) { return @() }
+    $events = @(Get-ChildItem -LiteralPath $folder -Filter 'caseevent-*.json' -File -ErrorAction SilentlyContinue | ForEach-Object {
+        try { Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } })
+    $cases = @(Get-ChildItem -LiteralPath $folder -Filter 'case-*.json' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 200 | ForEach-Object {
+        try {
+            $c = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            # Schema 1 records have no id: use the file name so they can still take events.
+            if (-not $c.id) { $c | Add-Member -NotePropertyName id -NotePropertyValue ($_.BaseName.Substring(5)) -Force }
+            Merge-AnalysisCase -Case $c -Events $events
+        } catch { $null } })
+    return @($cases | Where-Object { $_ })
+}
+function Add-AnalysisCaseEvent([string]$CaseId, [hashtable]$Event) {
+    $Event.caseId = $CaseId
+    $Event.time = (Get-Date).ToUniversalTime().ToString('o')
+    $Event.schema = 1
+    Write-OwnerRecord -Path (Get-ReviewReportPath 'caseevent') -Record $Event
+}
+function Update-AnalysisCase {
+    $cases = @(Read-AnalysisCases)
+    if (-not $cases.Count) { Write-Host 'No saved cases.'; return }
+    for ($i = 0; $i -lt $cases.Count; $i++) { Write-Host ('{0}: [{1}] {2} {3}' -f ($i + 1), $cases[$i].status, $cases[$i].id, $cases[$i].sha256) }
+    $n = 0
+    if (-not [int]::TryParse((Read-Host 'Case number (Enter cancels)'), [ref]$n) -or $n -lt 1 -or $n -gt $cases.Count) { return }
+    $case = $cases[$n - 1]
+    $choice = Read-Host 'N add note | S set status | D link a Defender detection | T record a manual tool result'
+    switch -CaseSensitive ($choice.ToUpperInvariant()) {
+        'N' {
+            $text = Read-Host 'Note (max 2000 characters; stored locally)'
+            $bad = Test-CaseEventText $text
+            if ($bad) { Write-Host "Note not saved ($bad)."; return }
+            Add-AnalysisCaseEvent $case.id @{ type = 'note'; text = $text }
+        }
+        'S' {
+            $status = (Read-Host ('Status: ' + ((Get-CaseStatusList) -join ', '))).Trim().ToLowerInvariant()
+            if (-not ((Get-CaseStatusList) -ccontains $status)) { Write-Host 'Unknown status; nothing saved.'; return }
+            Add-AnalysisCaseEvent $case.id @{ type = 'status'; status = $status }
+        }
+        'D' {
+            # Quarantine stays with Defender; this only records which detection relates to the case.
+            $threats = @()
+            try { $threats = @(Get-MpThreat -ErrorAction Stop | Select-Object -First 50) } catch { Write-Host 'Defender threat records unavailable.'; return }
+            if (-not $threats.Count) { Write-Host 'Defender reports no threat records.'; return }
+            for ($i = 0; $i -lt $threats.Count; $i++) { Write-Host ('{0}: {1} {2}' -f ($i + 1), $threats[$i].ThreatID, $threats[$i].ThreatName) }
+            $t = 0
+            if (-not [int]::TryParse((Read-Host 'Detection number'), [ref]$t) -or $t -lt 1 -or $t -gt $threats.Count) { return }
+            Add-AnalysisCaseEvent $case.id @{ type = 'detection'; threatId = [string]$threats[$t - 1].ThreatID; threatName = [string]$threats[$t - 1].ThreatName }
+        }
+        'T' {
+            $tool = Read-Host 'Tool you ran yourself inside the isolated VM (for example Sigcheck)'
+            $text = Read-Host 'What it showed (max 2000 characters)'
+            if ((Test-CaseEventText $tool 100) -or (Test-CaseEventText $text)) { Write-Host 'Not saved (empty, too long or control characters).'; return }
+            Add-AnalysisCaseEvent $case.id @{ type = 'tool'; tool = $tool; text = $text }
+        }
+        default { return }
+    }
+    Write-Host 'Case updated (append-only record).'
+}
+function Show-AnalysisVmPlan {
+    Write-Host 'Commands to build a dedicated, offline analysis VM. Review them; the toolkit does not run them.'
+    Write-Host 'Run them yourself in an elevated PowerShell on a PC with Hyper-V, then use option 7 to check the VM.'
+    Get-AnalysisVmPlan | ForEach-Object { Write-Host ('  ' + $_) }
+    Write-Host 'Meeting these checks reduces risk; it does not make running malware safe. Never open samples on this PC.'
 }
 if ($Action -eq 'ScheduledReview') { Invoke-ScheduledReview $false; exit }
 if ($Action -eq 'ScheduledDefenderReview') { Invoke-ScheduledReview $true; exit }
@@ -290,9 +571,12 @@ while ($true) {
     Write-Host '1 Status and browser inventory | 2 Scan one browser cache with Defender'
     Write-Host '3 Schedule review/Defender QuickScan | 4 Schedule status | 5 Remove schedule'
     Write-Host '6 Defender detection history and quarantine | 7 Persistent VM isolation review | 8 Secure disposal preflight'
-    Write-Host '9 Create hash-only analysis case | 10 List analysis cases | 0 Exit'
+    Write-Host '9 Create hash-only analysis case | 10 List analysis cases | 11 Update a case | 12 Analysis VM setup commands | 0 Exit'
+    $choice = Read-Host 'Choose an action'
+    # End of input (closed console or piped input) exits instead of looping forever.
+    if ($null -eq $choice) { exit }
     try {
-        switch (Read-Host 'Choose an action') {
+        switch ($choice) {
             '1' { Get-OwnerHealth | ConvertTo-Json -Depth 6 | Out-Host }
             '2' { Invoke-CacheReview }
             '3' { Enable-ReviewSchedule }
@@ -303,6 +587,8 @@ while ($true) {
             '8' { Invoke-DisposalPreflight }
             '9' { New-AnalysisCase }
             '10' { Show-AnalysisCases }
+            '11' { Update-AnalysisCase }
+            '12' { Show-AnalysisVmPlan }
             '0' { exit }
             default { Write-Host 'Choose 0 through 10.' }
         }

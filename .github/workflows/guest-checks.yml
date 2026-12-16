@@ -47,6 +47,55 @@ jobs:
         run: node Tests/browser_privacy_chromium.cjs
       - name: Firefox manifest lint (Mozilla web-ext, pinned)
         run: npx --yes web-ext@8.10.0 lint --source-dir "Browser Privacy"
+  firefox-extension:
+    # Real Firefox (runner image) with first-party isolation on, plus the unmodified release
+    # manifest answering Firefox's own site-access prompt. Synthetic .test cookies only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Selenium
+        run: python -m pip install selenium==4.55.0
+      - name: Firefox first-party isolation and native permission prompt tests
+        run: |
+          firefox --version; geckodriver --version | head -1
+          python -m unittest -v Tests.test_browser_privacy_firefox 2>&1 | tee firefox.log
+          if grep -q "skipped" firefox.log; then echo "Firefox tests were skipped"; exit 1; fi
+  branded-chromium:
+    # Same extension checks in branded Chromium browsers. A browser that refuses to load an
+    # unpacked extension is reported as NOT TESTED in the job summary, never as passed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned browser fixture dependency
+        run: npm install --no-save --ignore-scripts playwright@1.65.1
+      - name: Install Brave from its signed apt repository
+        run: |
+          sudo curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave-browser-release.list
+          sudo apt-get update -q && sudo apt-get install -y -q brave-browser
+      - name: Google Chrome, Microsoft Edge and Brave
+        run: |
+          status=0
+          for pair in "Google Chrome:$(command -v google-chrome || true)" "Microsoft Edge:$(command -v microsoft-edge || command -v microsoft-edge-stable || true)" "Brave:$(command -v brave-browser || true)"; do
+            name="${pair%%:*}"; exe="${pair#*:}"
+            if [ -z "$exe" ]; then echo "| $name | NOT TESTED (not installed) |" >> "$GITHUB_STEP_SUMMARY"; continue; fi
+            set +e; PCST_BROWSER_EXECUTABLE="$exe" PCST_BROWSER_LABEL="$name" node Tests/browser_privacy_chromium.cjs; rc=$?; set -e
+            case $rc in
+              0) echo "| $name | PASS |" >> "$GITHUB_STEP_SUMMARY" ;;
+              3) echo "| $name | NOT TESTED (unpacked extension refused) |" >> "$GITHUB_STEP_SUMMARY" ;;
+              *) echo "| $name | FAIL ($rc) |" >> "$GITHUB_STEP_SUMMARY"; status=1 ;;
+            esac
+          done
+          exit $status
   windows-integration:
     # GitHub-hosted runners are discarded after each job, so this is the disposable VM
     # for Task Scheduler and Defender tests. Nothing disables Defender, firewall or UAC.
@@ -63,10 +112,20 @@ jobs:
         run: '& "./Tests/Windows Integration Probe.ps1"'
       - name: Disposal preflight with hostile synthetic files
         run: python -m unittest discover -v -s Tests -p "test_windows_disposal_preflight.py"
-      - name: Task Scheduler and Defender cache scan on the disposable runner
+      - name: Task Scheduler (incl. tamper and scheduled QuickScan), Defender scans, vendor signature locks
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -v -s Tests -p "test_windows_disposable_integration.py"
+      - name: Disposal lab - candidate overwrite on synthetic temp fixtures only
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -v -s Tests -p "test_windows_disposal_lab.py"
+      - name: Watch Mode camera/microphone detection (synthetic consent entry) and Owner settings shortcuts
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -v -s Tests -p "test_windows_owner_integrations.py"
+      - name: Guest/Owner server mode isolation
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -v -s Tests -p "test_windows_mode_isolation.py"
   preview-package:
-    needs: [guest-http, powershell-policy, chromium-extension, windows-integration]
+    needs: [guest-http, powershell-policy, chromium-extension, firefox-extension, branded-chromium, windows-integration]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

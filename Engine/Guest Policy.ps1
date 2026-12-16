@@ -22,17 +22,58 @@ function Get-ObservedFirewall($Profiles) {
     return (@($Profiles | Where-Object { "$($_.Enabled)" -eq 'False' }).Count -eq 0)
 }
 
-# Pure check of an Authenticode result for a known security vendor. The caller reads the
-# signature; this only decides whether the signer organisation is the expected one.
+# Organization (O=) values from a certificate subject. Accepts either the newline form from
+# X500DistinguishedName.Decode(UseNewLines) or the comma form of .Subject. Commas inside
+# double quotes or escaped with a backslash do not split, so "O=Evil, O=Sophos Ltd" yields
+# two organizations and 'O="Sophos Ltd, Fake"' yields one value that matches nothing.
+function Get-CertificateOrganizations([string]$Subject) {
+    if (-not $Subject) { return @() }
+    $parts = New-Object 'System.Collections.Generic.List[string]'
+    $current = New-Object Text.StringBuilder
+    $quoted = $false
+    for ($i = 0; $i -lt $Subject.Length; $i++) {
+        $c = $Subject[$i]
+        if ($c -eq '\' -and $i + 1 -lt $Subject.Length) { [void]$current.Append($c).Append($Subject[$i + 1]); $i++; continue }
+        if ($c -eq '"') { $quoted = -not $quoted; [void]$current.Append($c); continue }
+        if (-not $quoted -and ($c -eq ',' -or $c -eq ';' -or $c -eq "`n" -or $c -eq "`r")) { $parts.Add($current.ToString()); [void]$current.Clear(); continue }
+        [void]$current.Append($c)
+    }
+    $parts.Add($current.ToString())
+    $orgs = @()
+    foreach ($part in $parts) {
+        $t = $part.Trim()
+        if ($t -cmatch '^O=(.*)$') {
+            $v = $Matches[1].Trim()
+            if ($v.Length -ge 2 -and $v.StartsWith('"') -and $v.EndsWith('"')) { $v = $v.Substring(1, $v.Length - 2).Replace('""', '"') }
+            $v = [regex]::Replace($v, '\\(.)', '$1')
+            $orgs += $v
+        }
+    }
+    return $orgs
+}
+
+# Pure check of an Authenticode result for a known security vendor. Exactly one O= value
+# is allowed and it must equal a known vendor name; look-alikes and extra O= values fail.
 function Test-VendorSigner {
     param([string]$Vendor, [string]$Status, [string]$Subject)
-    $orgs = @{
-        'Malwarebytes' = '(?:^|,\s*)O=Malwarebytes(?: Inc\.?| Corporation)?(?:,|$)'
-        'HitmanPro' = '(?:^|,\s*)O=(?:Sophos Ltd|SurfRight B\.V\.)(?:,|$)'
-        'Microsoft' = '(?:^|,\s*)O=Microsoft Corporation(?:,|$)'
+    $known = @{
+        'Malwarebytes' = @('Malwarebytes Inc', 'Malwarebytes Inc.', 'Malwarebytes Corporation')
+        'HitmanPro' = @('Sophos Ltd', 'SurfRight B.V.')
+        'Microsoft' = @('Microsoft Corporation')
     }
-    if (-not $orgs.ContainsKey($Vendor) -or $Status -ne 'Valid' -or -not $Subject) { return $false }
-    return ($Subject -match $orgs[$Vendor])
+    if (-not $known.ContainsKey($Vendor) -or $Status -cne 'Valid' -or -not $Subject) { return $false }
+    $orgs = @(Get-CertificateOrganizations $Subject)
+    return ($orgs.Count -eq 1 -and ($known[$Vendor] -ccontains $orgs[0]))
+}
+
+# Decide whether an already-running local toolkit may be reopened. Only a server that
+# declares exactly the requested mode qualifies. A missing or different mode (an older
+# copy, or Owner Mode when Guest was asked for) is never reopened: start a new session.
+function Test-ToolkitReuse {
+    param([string]$RequestedMode, [string]$ObservedMode, [int]$StatusCode)
+    if ($StatusCode -ne 200) { return $false }
+    if ($RequestedMode -cnotin @('guest','owner')) { return $false }
+    return ($ObservedMode -ceq $RequestedMode)
 }
 
 function Get-GuestRequestDecision {

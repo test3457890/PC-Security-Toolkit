@@ -150,7 +150,19 @@ function Get-LabIsolationAssessment {
     if ($Vm.GuestServiceInterface -isnot [bool] -or $Vm.GuestServiceInterface) { $issues.Add('Guest Service Interface (host file copy) is enabled or unknown. Disable it.') }
     if ("$($Vm.AutomaticStart)" -cne 'Nothing') { $issues.Add('Automatic start is on or unknown. Set Automatic Start Action to Nothing.') }
     if ($Vm.EnhancedSession -isnot [bool] -or $Vm.EnhancedSession) { $issues.Add('Enhanced session (clipboard and drive redirection) is allowed or unknown. Disable it on the host and use a basic session.') }
-    if ($Vm.ContainsKey('SharedDevices') -and @($Vm.SharedDevices).Count -gt 0) { $issues.Add('Host devices or folders are passed through (' + (@($Vm.SharedDevices) -join ', ') + '). Remove them.') }
+    # Shared host hardware. Missing or unreadable information is unknown, never a pass. The collector
+    # reports each category it could not read as '<category> unknown'; all three categories must be read.
+    $checked = @(); if ($Vm.ContainsKey('SharedDeviceChecks') -and $null -ne $Vm.SharedDeviceChecks) { $checked = @($Vm.SharedDeviceChecks | ForEach-Object { "$_" }) }
+    $missingChecks = @(@('disk', 'optical', 'assigned') | Where-Object { $checked -cnotcontains $_ })
+    $sharedKnown = $Vm.ContainsKey('SharedDevices') -and $null -ne $Vm.SharedDevices -and $missingChecks.Count -eq 0
+    if (-not $sharedKnown) {
+        $issues.Add('Shared-device information is unavailable or incomplete (pass-through disks, host optical drives, assigned devices). Treating host devices as passed through until checked. Check them in Hyper-V Manager > Settings.')
+    } else {
+        $unknown = @($Vm.SharedDevices | Where-Object { "$_" -like '* unknown' })
+        $passed = @($Vm.SharedDevices | Where-Object { "$_" -notlike '* unknown' })
+        if ($unknown.Count) { $issues.Add('Shared-device information could not be read (' + ($unknown -join ', ') + '). Treating these as passed through until checked in Hyper-V Manager > Settings.') }
+        if ($passed.Count) { $issues.Add('Host devices or folders are passed through (' + ($passed -join ', ') + '). Remove them.') }
+    }
     if ($Vm.CheckpointCount -isnot [int] -or $Vm.CheckpointCount -lt 1) { $issues.Add('No checkpoint found (or unknown). Create one in Hyper-V Manager right after a fresh install, before handling samples, so you can restore.') }
     else { $notes.Add(("{0} checkpoint(s) exist. Their contents were not verified; do not assume any of them is clean." -f $Vm.CheckpointCount)) }
     foreach ($l in (Get-LabIsolationLimitations)) { $notes.Add($l) }
@@ -286,5 +298,5 @@ function Get-AnalysisVmPlan {
 # What applying the plan should produce, in the form Get-LabIsolationAssessment reads.
 function Get-AnalysisVmPlanExpectedState([string]$Name = 'PCST Analysis Lab') {
     return @{ Name = $Name; ConnectedAdapters = 0; GuestServiceInterface = $false; AutomaticStart = 'Nothing'
-        EnhancedSession = $false; SharedDevices = @(); CheckpointCount = 1 }
+        EnhancedSession = $false; SharedDevices = @(); SharedDeviceChecks = @('disk', 'optical', 'assigned'); CheckpointCount = 1 }
 }

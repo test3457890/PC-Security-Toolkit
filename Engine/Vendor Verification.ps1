@@ -4,7 +4,9 @@
 # Steps, all while one read handle that denies writes, renames and deletes is held open:
 #   1. the path must be a local regular file with no reparse point anywhere on the way
 #   2. SHA-256 of the exact bytes
-#   3. Authenticode status must be Valid and the signer certificate must allow code signing
+#   3. Authenticode status must be Valid and the signer certificate must carry an Enhanced Key
+#      Usage extension that includes Code Signing (1.3.6.1.5.5.7.3.3). A certificate with no EKU
+#      extension (which X.509 would allow for any purpose) or with only other usages is refused.
 #   4. the signer certificate's Organization (O=) attribute, read from the certificate's own
 #      subject fields, must exactly equal one of the vendor's known names
 #   5. the file must be unchanged (size, write time) since step 1, then it is launched
@@ -17,6 +19,21 @@ function Get-VendorOrganizationList([string]$Vendor) {
         'Microsoft' { return @('Microsoft Corporation') }
         default { return @() }
     }
+}
+
+# Pure decision: $EkuExtensionCount is the number of EKU extensions on the certificate and $Oids
+# the usages they list. Exactly one EKU extension, and it must include Code Signing.
+function Test-CodeSigningEku {
+    param([int]$EkuExtensionCount, [string[]]$Oids)
+    if ($EkuExtensionCount -ne 1) { return $false }
+    return (@($Oids) -ccontains '1.3.6.1.5.5.7.3.3')
+}
+
+function Get-CertificateEkuState {
+    param([Parameter(Mandatory)][Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $ekus = @($Certificate.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] })
+    $oids = @($ekus | ForEach-Object { $_.EnhancedKeyUsages } | ForEach-Object { [string]$_.Value })
+    return @{ count = $ekus.Count; oids = $oids }
 }
 
 function Open-VerifiedVendorExecutable {
@@ -36,10 +53,9 @@ function Open-VerifiedVendorExecutable {
         $sig = Get-AuthenticodeSignature -LiteralPath $full -ErrorAction Stop
         if ([string]$sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) { throw "signature_$([string]$sig.Status)" }
         $cert = $sig.SignerCertificate
-        $codeSigning = @($cert.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] } |
-            ForEach-Object { $_.EnhancedKeyUsages } | Where-Object { $_.Value -eq '1.3.6.1.5.5.7.3.3' })
-        $hasEku = @($cert.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] }).Count -gt 0
-        if ($hasEku -and -not $codeSigning.Count) { throw 'certificate_not_for_code_signing' }
+        $eku = Get-CertificateEkuState -Certificate $cert
+        if ($eku.count -eq 0) { throw 'certificate_without_code_signing_eku' }
+        if (-not (Test-CodeSigningEku -EkuExtensionCount $eku.count -Oids $eku.oids)) { throw 'certificate_not_for_code_signing' }
         $decoded = $cert.SubjectName.Decode([Security.Cryptography.X509Certificates.X500DistinguishedNameFlags]::UseNewLines)
         $orgs = @(Get-CertificateOrganizations $decoded)
         if ($orgs.Count -ne 1 -or -not ($allowed -ccontains $orgs[0])) { throw 'unexpected_signer_organization' }

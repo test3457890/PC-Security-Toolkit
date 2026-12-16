@@ -401,17 +401,21 @@ function Show-PersistentLabReview {
             $guestCopy = if ($guestFileCopy.Count -eq 1) { [bool]$guestFileCopy[0].Enabled } else { $null }
             $checkpoints = $null
             try { $checkpoints = @(Get-VMSnapshot -VM $vm -ErrorAction Stop) } catch {}
-            # Host hardware handed to the VM. If it cannot be read, fail closed.
-            $shared = @()
+            # Host hardware handed to the VM. Each category is recorded as checked only if it was read;
+            # anything that cannot be read (including a missing cmdlet) is reported as unknown, never as a pass.
+            $shared = @(); $checks = @()
             try { $shared += @(Get-VMHardDiskDrive -VM $vm -ErrorAction Stop | Where-Object { $null -ne $_.DiskNumber } | ForEach-Object { 'pass-through disk' }) } catch { $shared += 'disk passthrough unknown' }
+            $checks += 'disk'
             try { $shared += @(Get-VMDvdDrive -VM $vm -ErrorAction Stop | Where-Object { $_.DvdMediaType -eq 'PassThrough' } | ForEach-Object { 'host optical drive' }) } catch { $shared += 'optical drive unknown' }
+            $checks += 'optical'
             if (Get-Command Get-VMAssignableDevice -ErrorAction SilentlyContinue) {
                 try { $shared += @(Get-VMAssignableDevice -VM $vm -ErrorAction Stop | ForEach-Object { 'assigned PCI device' }) } catch { $shared += 'assigned devices unknown' }
-            }
+            } else { $shared += 'assigned devices unknown' }
+            $checks += 'assigned'
             $assessment = Get-LabIsolationAssessment @{
                 Name = $vm.Name; ConnectedAdapters = $connected.Count; SwitchTypes = $switchTypes
                 GuestServiceInterface = $guestCopy; AutomaticStart = [string]$vm.AutomaticStartAction
-                EnhancedSession = $enhanced; SharedDevices = $shared
+                EnhancedSession = $enhanced; SharedDevices = $shared; SharedDeviceChecks = $checks
                 CheckpointCount = $(if ($null -ne $checkpoints) { $checkpoints.Count } else { $null })
             }
             Write-Host ''

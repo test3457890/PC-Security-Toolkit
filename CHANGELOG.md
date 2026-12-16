@@ -8,6 +8,11 @@ This record summarizes verified repository development milestones, not necessari
 
 Builds on the merged integration (#16); nothing was reverted. Test evidence and limits are in `Docs/Integration Test Report.md`.
 
+**Follow-up from the independent review of 833b8e3:**
+
+- `Engine/Vendor Verification.ps1` now requires the signer certificate to carry exactly one Enhanced Key Usage extension that includes Code Signing (1.3.6.1.5.5.7.3.3). A certificate with no EKU extension is refused (`certificate_without_code_signing_eku`) instead of being treated as valid for any purpose, matching the documented condition. New policy tests cover the pure decision and real in-memory synthetic certificates (no EKU, server-auth only, code signing).
+- The Hyper-V lab assessment treats missing or unreadable shared-device information as unknown, not as passed. The collector records which categories it read (pass-through disks, host optical drives, assigned devices); a missing `Get-VMAssignableDevice` cmdlet is now reported as `assigned devices unknown`. If the list is missing, `$null`, or any category was not read, the VM does not meet the preliminary minimum and the issue says to check Hyper-V Manager.
+
 **Follow-up from the independent review of commit 716f923:**
 
 - **Scheduled task: files verified before any code loads.** The scheduled review now hashes its six script files and compares the result with the hash recorded in the registered task *before* it loads any supporting module. The files are held open (no writing, renaming or deleting, including of their folders) from hashing until loading has finished, so the bytes checked are the bytes loaded. Before this, the supporting modules were loaded first and checked afterwards, so tampered module code could run before the refusal.

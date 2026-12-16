@@ -111,7 +111,7 @@ Assert-True (@(Test-DisposalPathSyntax 'C:\Users\Owner\Documents\old invoice (2)
 Assert-True (@(Test-DisposalPathSyntax 'C:\Users\Owner\Documents\v1.2 notes.txt').Count -eq 0) 'Dots inside names are fine.'
 
 # Lab isolation grading: fail closed, checkpoint necessary but never sufficient.
-$ready = @{ Name = 'Lab'; ConnectedAdapters = 0; GuestServiceInterface = $false; AutomaticStart = 'Nothing'; EnhancedSession = $false; SharedDevices = @(); CheckpointCount = 1 }
+$ready = @{ Name = 'Lab'; ConnectedAdapters = 0; GuestServiceInterface = $false; AutomaticStart = 'Nothing'; EnhancedSession = $false; SharedDevices = @(); SharedDeviceChecks = @('disk', 'optical', 'assigned'); CheckpointCount = 1 }
 $r = Get-LabIsolationAssessment $ready
 Assert-True $r.meetsMinimum 'Isolated VM with checkpoint should meet the preliminary minimum.'
 # Always preliminary: never verified isolated, checkpoint contents never assumed clean.
@@ -146,11 +146,51 @@ foreach ($change in @(
     @{ EnhancedSession = $true },
     @{ SharedDevices = @('pass-through disk') },
     @{ SharedDevices = @('disk passthrough unknown') },
+    @{ SharedDevices = @('assigned devices unknown') },
+    @{ SharedDevices = $null },
+    @{ SharedDeviceChecks = @('disk', 'optical') },
+    @{ SharedDeviceChecks = @() },
+    @{ SharedDeviceChecks = $null },
     @{ CheckpointCount = 0 },
     @{ CheckpointCount = $null })) {
     $vm = $ready.Clone(); foreach ($k in $change.Keys) { $vm[$k] = $change[$k] }
     Assert-True (-not (Get-LabIsolationAssessment $vm).meetsMinimum) ("VM should not qualify: " + (($change.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ','))
 }
+
+# Shared-device information that is missing entirely (key absent) is unknown, not a pass.
+foreach ($drop in @('SharedDevices', 'SharedDeviceChecks')) {
+    $vm = $ready.Clone(); $vm.Remove($drop)
+    $a = Get-LabIsolationAssessment $vm
+    Assert-True (-not $a.meetsMinimum -and @($a.issues | Where-Object { $_ -match 'unavailable or incomplete' }).Count -eq 1) "Missing $drop must be reported as unknown."
+}
+$unk = $ready.Clone(); $unk.SharedDevices = @('assigned devices unknown')
+Assert-True (@((Get-LabIsolationAssessment $unk).issues | Where-Object { $_ -match 'could not be read' -and $_ -match 'assigned devices unknown' }).Count -eq 1) 'Unreadable category is named as unknown.'
+Assert-True ((Get-LabIsolationAssessment (Get-AnalysisVmPlanExpectedState)).meetsMinimum) 'The plan''s expected state still meets the preliminary minimum.'
+
+# Code-signing EKU: required, never assumed from a missing extension.
+. (Join-Path $root 'Engine/Vendor Verification.ps1')
+Assert-True (Test-CodeSigningEku -EkuExtensionCount 1 -Oids @('1.3.6.1.5.5.7.3.3')) 'Code signing EKU accepted.'
+Assert-True (Test-CodeSigningEku -EkuExtensionCount 1 -Oids @('1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.3')) 'Code signing among other usages accepted.'
+Assert-True (-not (Test-CodeSigningEku -EkuExtensionCount 0 -Oids @())) 'Certificate without an EKU extension refused.'
+Assert-True (-not (Test-CodeSigningEku -EkuExtensionCount 1 -Oids @('1.3.6.1.5.5.7.3.1'))) 'Server-auth-only certificate refused.'
+Assert-True (-not (Test-CodeSigningEku -EkuExtensionCount 1 -Oids @('2.5.29.37.0'))) 'anyExtendedKeyUsage alone is not code signing.'
+Assert-True (-not (Test-CodeSigningEku -EkuExtensionCount 2 -Oids @('1.3.6.1.5.5.7.3.3'))) 'Duplicate EKU extensions refused.'
+# Real certificate objects (synthetic, self-signed, in memory only; never installed).
+$rsa = [Security.Cryptography.RSA]::Create(2048)
+function New-TestCert([string[]]$Usages, [switch]$NoEku) {
+    $req = New-Object Security.Cryptography.X509Certificates.CertificateRequest('CN=PCST EKU test, O=Microsoft Corporation', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    if (-not $NoEku) {
+        $col = New-Object Security.Cryptography.OidCollection
+        foreach ($u in $Usages) { [void]$col.Add((New-Object Security.Cryptography.Oid($u))) }
+        $req.CertificateExtensions.Add((New-Object Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension($col, $false)))
+    }
+    return $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(1))
+}
+foreach ($case in @(@{ cert = (New-TestCert -NoEku); ok = $false }, @{ cert = (New-TestCert @('1.3.6.1.5.5.7.3.1')); ok = $false }, @{ cert = (New-TestCert @('1.3.6.1.5.5.7.3.3')); ok = $true })) {
+    $state = Get-CertificateEkuState -Certificate $case.cert
+    Assert-True ((Test-CodeSigningEku -EkuExtensionCount $state.count -Oids $state.oids) -eq $case.ok) ("EKU decision wrong for " + ($state.oids -join ',') + " (extensions: $($state.count))")
+}
+Assert-True ((Get-Content -LiteralPath (Join-Path $root 'Engine/Vendor Verification.ps1') -Raw) -notmatch '\$hasEku -and') 'The old "no EKU means any purpose" shortcut is gone.'
 
 # Scheduled task definition: every field is compared with what the toolkit registers.
 $exp = @{ Execute = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Arguments = @('-NoProfile -NonInteractive -File "C:\T\Engine\Owner Security Review.ps1" -Action ScheduledReview'); UserIds = @('PC\owner','S-1-5-21-1','owner'); Integrity = ('b' * 64) }

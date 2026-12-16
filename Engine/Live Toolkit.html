@@ -505,17 +505,24 @@
 
   <!-- TAB 6: MOBILE -->
   <section id="tab6" class="tab-panel">
-    <div class="card">
-      <h2><span class="h-left">📱 USB Phone & Tablet Scanner (no jailbreak, no root) <button class="info-btn" onclick="showInfo('mobile')">i</button></span>
-        <button class="btn btn-primary" onclick="scanMobile()">🔍 Scan Connected Device</button></h2>
-      <div id="mobileStatusBox" class="muted" style="font-size:.9rem;">Plug in your iPad or iPhone (unlock it and tap <b>Trust This Computer</b>) or an Android phone (with USB debugging on), then click <b>Scan Connected Device</b>.</div>
+    <div class="card" style="padding:10px 14px;">
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <div class="row" role="tablist" aria-label="Choose device type">
+          <button class="tab-btn active" data-mgroup="apple" onclick="setMobileGroup('apple')">🍎 iPhone &amp; iPad</button>
+          <button class="tab-btn" data-mgroup="android" onclick="setMobileGroup('android')">🤖 Android &amp; Wear OS</button>
+          <button class="tab-btn" data-mgroup="chromebook" onclick="setMobileGroup('chromebook')">💻 Chromebook</button>
+          <button class="tab-btn" data-mgroup="all" onclick="setMobileGroup('all')">📋 Show All</button>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="scanMobile()">🔍 Scan Connected Device</button>
+      </div>
+      <div id="mobileStatusBox" class="muted" style="font-size:.86rem;margin-top:8px;">Choose your device above. Plug in your iPhone/iPad (unlock &amp; tap <b>Trust</b>) or Android phone (USB debugging on), then click <b>Scan Connected Device</b>.</div>
     </div>
-    <div class="card" id="phoneCheckCard">
+    <div class="card" id="phoneCheckCard" data-mgroup="apple android">
       <h2><span class="h-left">🛡️ Phone &amp; Watch Check (offline, read-only, no passwords) <button class="info-btn" onclick="showInfo('phoneCheck')">i</button></span>
         <button class="btn btn-primary" onclick="startPhoneCheck()">🛡️ Start phone check</button></h2>
       <p class="small">Checks a file you made yourself: an <b>iPhone/iPad backup</b> or an <b>Android / Wear OS bug report</b>. Nothing is installed, nothing on the device is changed, nothing is uploaded, and it never asks for your passcode or backup password. It cannot prove a device is spyware-free: most iPhone monitoring uses iCloud account access or profiles, so do the Apple checklist too.</p>
-      <div class="finding LOW"><b>Get Apple's free app for the backup:</b> <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Apple Devices (Microsoft Store)</button> <button class="btn btn-sec btn-sm" onclick="openThing('itunes')">🛒 iTunes (Microsoft Store)</button> <span class="small">On the web: <a href="https://apps.microsoft.com/search?query=Apple%20Devices" target="_blank" rel="noopener noreferrer">Apple Devices</a> · <a href="https://apps.microsoft.com/search?query=iTunes" target="_blank" rel="noopener noreferrer">iTunes</a> on Microsoft Store · <a href="https://www.apple.com/itunes/" target="_blank" rel="noopener noreferrer">iTunes for Windows from Apple</a> · <a href="https://support.apple.com/guide/devices-windows/welcome/windows" target="_blank" rel="noopener noreferrer">Apple Devices User Guide</a></span></div>
-      <div class="finding LOW"><b>iPhone / iPad backup steps (Windows 11):</b>
+      <div class="finding LOW" data-mgroup="apple"><b>Get Apple's free app for the backup:</b> <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Apple Devices (Microsoft Store)</button> <button class="btn btn-sec btn-sm" onclick="openThing('itunes')">🛒 iTunes (Microsoft Store)</button> <span class="small">On the web: <a href="https://apps.microsoft.com/search?query=Apple%20Devices" target="_blank" rel="noopener noreferrer">Apple Devices</a> · <a href="https://apps.microsoft.com/search?query=iTunes" target="_blank" rel="noopener noreferrer">iTunes</a> on Microsoft Store · <a href="https://www.apple.com/itunes/" target="_blank" rel="noopener noreferrer">iTunes for Windows from Apple</a> · <a href="https://support.apple.com/guide/devices-windows/welcome/windows" target="_blank" rel="noopener noreferrer">Apple Devices User Guide</a></span></div>
+      <div class="finding LOW" data-mgroup="apple"><b>iPhone / iPad backup steps (Windows 11):</b>
         <ol class="small" style="margin:6px 0 4px 18px;padding:0;line-height:1.55;">
           <li><b>Use Apple Devices (not iTunes) if installed:</b> on Windows 11, whenever Microsoft Store <b>Apple Devices</b>, <b>Apple Music</b>, or <b>Apple TV</b> is installed, Apple intentionally hides iPhones from iTunes. You do <b>not</b> need to sign into iTunes or an Apple ID to make a local backup.</li>
           <li><b>Connect &amp; trust:</b> plug in your iPhone/iPad with a data-capable USB cable, unlock it, and tap <b>Trust</b> (enter your passcode if prompted).</li>
@@ -525,44 +532,44 @@
         </ol>
         <span class="small">Apple guides: <a href="https://support.apple.com/en-us/108967" target="_blank" rel="noopener noreferrer">back up with Windows</a> · <a href="https://support.apple.com/en-us/108796" target="_blank" rel="noopener noreferrer">with a Mac</a> · <a href="https://support.apple.com/en-us/108353" target="_blank" rel="noopener noreferrer">about encrypted backups</a> · <a href="https://support.apple.com/en-us/108809" target="_blank" rel="noopener noreferrer">where backups are kept</a>.</span>
       </div>
-      <div class="finding LOW"><b>Android / Wear OS:</b> on the device, Developer options &gt; Take bug report (<a href="https://developer.android.com/studio/debug/bug-report" target="_blank" rel="noopener noreferrer">how</a>), then copy the .zip to this PC.</div>
+      <div class="finding LOW" data-mgroup="android"><b>Android / Wear OS:</b> on the device, Developer options &gt; Take bug report (<a href="https://developer.android.com/studio/debug/bug-report" target="_blank" rel="noopener noreferrer">how</a>), then copy the .zip to this PC.</div>
       <div class="finding LOW"><b>Optional, recommended:</b> download the Echap stalkerware indicator list (<code>ioc.stix2</code>, CC BY 4.0) yourself from <a href="https://github.com/AssoEchap/stalkerware-indicators" target="_blank" rel="noopener noreferrer">github.com/AssoEchap/stalkerware-indicators</a>. The check asks for it.</div>
       <div class="finding LOW"><b>Keep your original backup or bug report protected.</b> In Apple's app, you can preserve a backup under General &gt; Manage Backups &gt; Archive (<a href="https://support.apple.com/en-us/108809" target="_blank" rel="noopener noreferrer">Apple's steps</a>). Open the <i>Phone check</i> case folder to find your reports <button class="btn btn-sec btn-sm" onclick="openThing('reports')">📂 Open Reports</button>. If you may need the files as evidence, keep them on encrypted storage.</div>
       <p class="small muted">Needs Python 3 on this PC (the toolkit does not install it). Reports go to the toolkit's Reports folder, readable only by your account. Travelling? Print the <b>Phone Emergency Quick Card</b> in the Docs folder.</p>
     </div>
     <div class="grid-2">
       <div>
-        <div class="card" id="appleCard">
+        <div class="card" id="appleCard" data-mgroup="apple">
           <h2>🍎 iPad & iPhone</h2>
           <div id="appleBox" class="muted small">No scan yet.</div>
         </div>
-        <div class="card">
+        <div class="card" data-mgroup="android">
           <h2>🤖 Android Security Check over USB (no root needed)</h2>
           <div id="androidFindings"></div>
           <div class="table-wrap"><table id="androidTable"><thead><tr><th>App you installed</th><th>Installed from</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
         </div>
       </div>
       <div>
-        <div class="card">
+        <div class="card" data-mgroup="apple">
           <h2><span class="h-left">🍎 Apple Safety Checklist <button class="info-btn" onclick="showInfo('appleChecklist')">i</button></span><span id="appleProgress" class="small muted"></span></h2>
           <div class="row" id="appleDeviceTabs" style="margin-bottom:8px"></div>
           <div id="appleChecklist"></div>
           <p class="small muted">Everything here uses Apple's own settings on the device, so it is fully within Apple's rules. Your ticks are saved in this browser. Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
         </div>
-        <div class="card">
+        <div class="card" data-mgroup="apple">
           <h2><span class="h-left">🕵️ iPhone & iPad Spyware Check <button class="info-btn" onclick="showInfo('mvt')">i</button></span></h2>
           <p class="small">Checks a backup of your device for signs of known spyware (like Pegasus) with <b>Amnesty International's Mobile Verification Toolkit</b>. It only reads your own backup: nothing on the phone is changed.</p>
           <div class="finding LOW"><b>1.</b> Install Apple's free <b>Apple Devices</b> app <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Open Microsoft Store</button></div>
           <div class="finding LOW"><b>2.</b> Plug in the iPhone/iPad, tap <b>Trust</b>. In Apple Devices tick <b>Encrypt local backup</b> (pick a password you'll remember), then <b>Back Up Now</b>.</div>
           <div class="finding LOW"><b>3.</b> <button class="btn btn-primary btn-sm" onclick="startSpywareCheck()">🕵️ Start spyware check</button> <span class="small muted">Uses Ubuntu (WSL) on this PC; installs MVT the first time after asking you.</span></div>
         </div>
-        <div class="card">
+        <div class="card" data-mgroup="android chromebook">
           <h2><span class="h-left">🤖 Android, Google & Chromebook Checklist <button class="info-btn" onclick="showInfo('googleChecklist')">i</button></span><span id="googleProgress" class="small muted"></span></h2>
           <div class="row" id="googleDeviceTabs" style="margin-bottom:8px"></div>
           <div id="googleChecklist"></div>
           <p class="small muted">Everything here uses Google's own settings on the device, so it is fully within Google's rules. Chromebooks can't be scanned from a PC (ChromeOS checks itself every time it starts), so this checklist is the Chromebook check. Your ticks are saved in this browser.</p>
         </div>
-        <div class="card">
+        <div class="card" data-mgroup="android">
           <h2><span class="h-left">🕵️ Android Spyware Check <button class="info-btn" onclick="showInfo('mvtAndroid')">i</button></span></h2>
           <p class="small">Looks for signs of known spyware with <b>Amnesty International's AndroidQF and MVT</b>. Uses USB debugging only: no root, nothing on the phone is changed.</p>
           <div class="finding LOW"><b>1.</b> Get Google's <b>adb</b> for the scan above <button class="btn btn-sec btn-sm" onclick="openThing('platform-tools')">🌐 Google's download page</button> and Amnesty's <b>AndroidQF</b> (Windows file) <button class="btn btn-sec btn-sm" onclick="openThing('androidqf')">🌐 AndroidQF releases</button></div>
@@ -774,9 +781,19 @@ function goTab(id, fromBack) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (id === 'tab6') setMobileGroup(currentMobileGroup);
   if (id === 'tab7') loadFamily();
   if (id === 'tab8') loadSnapshots();
   if (id === 'tab9') { renderProtection(); loadLogs(); }
+}
+let currentMobileGroup = 'apple';
+function setMobileGroup(group) {
+  currentMobileGroup = group || 'apple';
+  document.querySelectorAll('#tab6 button[data-mgroup]').forEach(b => b.classList.toggle('active', b.dataset.mgroup === currentMobileGroup));
+  document.querySelectorAll('#tab6 [data-mgroup]:not(button)').forEach(el => {
+    const groups = (el.getAttribute('data-mgroup') || '').split(/\s+/);
+    el.style.display = (currentMobileGroup === 'all' || groups.includes(currentMobileGroup)) ? '' : 'none';
+  });
 }
 
 // Send browser-side errors to the activity log so problems can be traced later.

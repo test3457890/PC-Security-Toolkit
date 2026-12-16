@@ -23,7 +23,7 @@ It needs Python 3.9 or later and uses only the standard library. Nothing is inst
 - `2`: consent refused; nothing was read or written
 - `3`: method disabled
 - `4`: input or output refused (including output storage that cannot be verified as encrypted)
-- `5`: internal error; a "Scan incomplete" report and `scan.log` are still written
+- `5`: internal error; the scanner saves a "Scan incomplete" report and log if it can finish a safe write
 - `2` is also used when a scan is stopped part-way (Ctrl+C or the window closed): a "Scan incomplete" report replaces any partial one
 
 `python -m mobile_scanner view --folder <report folder>` shows `report.txt`, decrypting a `.protected` report for the Windows account that created it.
@@ -117,7 +117,7 @@ The log is **structured**: only events from a fixed list, each with only its lis
   - whether the source was unchanged, how the output is encrypted
   - the overall result and counts per classification
   - timings for every step
-- **Errors:** an unexpected error is caught. The log records only the exception type (standard Python types; any other type is written as `Other`) and the file, line and function inside the scanner where it happened. **Exception messages and tracebacks are never written**, because they can contain input data. A "Scan incomplete" report, "The scanner stopped because of an internal error", is still written, and the exit code is 5.
+- **Errors:** an unexpected error is caught. The log records only the exception type (standard Python types; any other type is written as `Other`) and the file, line and function inside the scanner where it happened. **Exception messages and tracebacks are never written**, because they can contain input data. If storage remains safe, a "Scan incomplete" report is saved. The exit code is 5.
 - **Refusals:** a consent refusal writes nothing, not even a log.
 
 The log is designed to hold no personal data, and tests check this with synthetic names, paths and identifiers. That has not yet been confirmed by the independent review, so **read the log yourself before showing it to anyone**.
@@ -126,7 +126,7 @@ The log is designed to hold no personal data, and tests check this with syntheti
 
 Every report ends with a "When you are done (remove or protect the files)" section. The guided menu prints it too, and the dashboard card repeats it. It covers:
 
-1. **iPhone/iPad backup:** delete it in Apple's app (General > Manage Backups > right-click > Delete; https://support.apple.com/en-us/108809), or **Archive** it if it is evidence. **Android:** delete the bug report .zip from the PC and the device.
+1. **iPhone/iPad backup:** keep the original protected. Use General > Manage Backups > Archive in Apple's app to retain it. **Android:** keep the original diagnostic export protected.
 2. **Report folder:** delete it from `Reports\Phone check …` and empty the Recycle Bin. The dashboard's **Open Reports** button opens the folder.
 3. **Encryption:** turn on BitLocker or Device encryption. **On SSDs and USB flash drives, deleting or overwriting cannot guarantee removal**; strong encryption is what keeps leftovers unreadable.
 4. **Evidence:** keep it on an encrypted USB drive (BitLocker To Go) and unplug it.

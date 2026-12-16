@@ -402,7 +402,8 @@ CLEANUP_COMMON = [
     "Otherwise delete this report folder when you no longer need it, and empty the Recycle Bin. The toolkit keeps no other copy.",
     "Turn on BitLocker or Device encryption for this PC (Settings > Privacy & security > Device encryption, or Control Panel > BitLocker). On SSDs and USB flash drives, deleting or overwriting does not guarantee removal; encryption with a strong password is what keeps leftovers unreadable.",
 ]
-CLEANUP_IOS = ["Keep your original backup protected, especially if you may need it as evidence."] + CLEANUP_COMMON
+CLEANUP_IOS = ["Keep your original backup protected. To preserve it in Apple's app, choose General > Manage Backups > Archive "
+               "(https://support.apple.com/en-us/108809)."] + CLEANUP_COMMON
 CLEANUP_ANDROID = ["Keep the original bug report protected. It contains a detailed snapshot of the device."] + CLEANUP_COMMON
 
 

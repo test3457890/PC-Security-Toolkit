@@ -1,7 +1,5 @@
 # Changelog
 
-- Mobile reports now verify the actual destination volume, keep existing folder permissions intact, and require a completed report set before viewing.
-
 Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
@@ -41,6 +39,7 @@ This record summarizes verified repository development milestones, not necessari
   9. The dashboard starts Python only from a PEP 514-registered, Python Software Foundation-signed `python.exe`, in isolated mode (`-I -B`), through `Engine/run_mobile_scanner.py`.
   10. Reports are staged and renamed into place only when complete; Ctrl+C or a failed write leaves a "Scan incomplete" report and no partial files. New tests cover bounded memory, domain floods, interruption, failed writes and recovery.
   - Tests: 49 new regression tests in `Tests/test_mobile_review_fixes.py`, one class per review item.
+- Mobile reports now verify the actual destination volume, keep existing folder permissions intact, and require a completed report set before viewing.
 - Limitation: validated on synthetic bug reports and backups only. Not reviewed, merged or released.
 
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)

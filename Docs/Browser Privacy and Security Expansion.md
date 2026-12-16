@@ -5,6 +5,39 @@ Watch Mode (#11) on `integration/v3.3`. Destructive disposal stays disabled. Bra
 Hyper-V and Windows Sandbox runtime checks still need a disposable Windows VM; see
 [Integration Test Report](Integration%20Test%20Report.md) for what was and was not verified.
 
+## Security hardening (PR #18, awaiting independent review)
+
+- **Firefox first-party isolation.** With `privacy.firstparty.isolate` on, Firefox rejects
+  `cookies.getAll({})`, so before this fix the review failed outright. The companion now
+  asks for every first party (`firstPartyDomain: null`) and falls back to the plain query on
+  Chromium. Isolated cookies cannot follow you across sites, so they are protected.
+  Removal passes Firefox's isolation key, including an empty one. Tested in real Firefox
+  (161 on CI, 162 locally).
+- **Website names.** A "keep" entry must be a hostname. The companion refuses:
+  - IP addresses, numeric endings and labels that start or end with a hyphen
+  - URLs with a user name or password, ports, paths, and non-http(s) schemes
+  - shared registry suffixes such as `co.uk`, `com.au` and `github.io` (a short built-in
+    list, not the full Public Suffix List)
+- **Sign-in cookies.** These are always protected:
+  - common framework session names (PHP, Java, ASP.NET, Express, Laravel, WordPress)
+  - CSRF/XSRF and remember-me cookies
+  - Google `*SID` cookies, and the `__Host-` and `__Secure-` prefixes
+  - SameSite=Strict cookies
+- **Allowlists preserved.** Ordinary cookies keep their four-part key, so existing per-cookie
+  exceptions keep working. Isolated or partitioned copies get a longer key, so two copies
+  never collide.
+- **Browsers tested on CI** with synthetic `.test` cookies only:
+  - Playwright Chromium
+  - Google Chrome 158, loaded through DevTools `Extensions.loadUnpacked`, because Chrome
+    ignores `--load-extension`
+  - Microsoft Edge 158 and Brave 159
+  - Firefox 161, with first-party isolation on
+- **Native permission prompt.** Firefox's own site-access prompt was driven with the
+  unmodified release manifest: decline, then accept, then "Forget" revokes access. The
+  Chromium-family prompt is not automated; those fixtures pre-grant access in a temporary
+  manifest copy.
+- Automatic cookie deletion stays off.
+
 ## Added during integration review
 
 - **HitmanPro signature check.** `/api/hitmanpro` now starts HitmanPro only when its
@@ -97,13 +130,13 @@ Privacy & Tools > Open companion folder. In Chrome 132+ open its extensions page
 enable its developer tools for unpacked extensions if permitted, and select Load
 unpacked > Browser Privacy. Click the extension icon, Scan cookies, and review the
 website permission prompt. In Firefox, open `about:debugging` > This Firefox > Load Temporary Add-on and select
-`manifest.json`. Edge/Brave compatibility and Windows runtime remain pending;
-do not bypass a managed browser's policies. This is not a browser-store release.
+`manifest.json`. Edge and Brave load it the same way as Chrome. Do not bypass a managed
+browser's policies. This is not a browser-store release.
 
 The browser cookie API supplies whole cookie objects in memory; the companion projects
 only name/domain/path/store and flags, does not access the value field, and does not log,
 persist, export or transmit cookie values. It reads only the accessible default cookie
-store; partitioned cookies are not targeted. Incognito is disallowed. An exact cookie
+store, across all Firefox first parties; partitioned and first-party-isolated cookies are listed but always protected. Incognito is disallowed. An exact cookie
 identity exception is local to this browser profile. A separate, explicit site entry keeps
 every cookie of that site and its subdomains (for staying signed in).
 Unknown cookies, likely authentication/session cookies and HttpOnly cookies are kept.
@@ -132,9 +165,9 @@ Do not treat a site/domain as entirely safe or malicious.
   first, no forced cleanup, no dumping browser passwords, token values, browsing history
   or raw cache contents. Differentiate malware detections from tracker/privacy findings.
 - Integrate existing extension inventory with verified, dated reputation indicators,
-  explain risk evidence and false positives. Firefox loads the same companion (manifest
-  lint only; a real Firefox run is still pending). Add tracker blocking via browser-native protections; do not
-  remove all cookies for a site. Test Chrome, Edge and Brave with disposable profiles.
+  explain risk evidence and false positives. Add tracker blocking via browser-native
+  protections; do not remove all cookies for a site. (Chrome, Edge, Brave and Firefox are
+  now tested with disposable profiles on CI; real user profiles and Windows desktop runs are not.)
 - Verify the implemented visible limited Windows Task Scheduler job on owned disposable Windows VMs, task duplicate and conflict handling, current-user permissions, battery/sleep behavior and execution timeouts. Verify QuickScan follows Defender policy only when expressly selected.
 
 ### Secure file disposal
@@ -176,7 +209,7 @@ In an owned disposable Windows VM with synthetic browser data, verify denied per
 false positives, authentication preservation, ambiguous same-name cookies, partitioned
 cookies, cancellation, removal/recreation, allowlist persistence, alarms and revocation,
 browser compatibility, settings launches, signed app launch/fallback, and Sandbox
-isolation. Do not run destructive actions on CI hosts. Hosted GitHub Actions passed the Windows parser/policy, Windows/macOS/Linux HTTP/package, and actual isolated Chromium synthetic-cookie smoke tests. The browser fixture pregrants permissions in a temporary manifest copy; native consent dialogs, real user profiles, Edge and Brave still need manual validation. Windows PowerShell exists on CI, not the local Linux executor. Actual Defender scanning/task registration, Hyper-V/Sandbox isolation, and destructive disposal require disposable Windows VM testing.
+isolation. Do not run destructive actions on CI hosts. Hosted GitHub Actions passed the Windows parser/policy, Windows/macOS/Linux HTTP/package, and actual isolated Chromium synthetic-cookie smoke tests. The Chromium-family fixtures pregrant permissions in a temporary manifest copy. Firefox's native prompt is tested with the release manifest. The Chromium native prompt and real user profiles still need manual validation. Windows PowerShell exists on CI, not the local Linux executor. Actual Defender scanning/task registration, Hyper-V/Sandbox isolation, and destructive disposal require disposable Windows VM testing.
 
 ## Primary references
 

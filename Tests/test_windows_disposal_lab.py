@@ -68,7 +68,7 @@ class DisposalLabTests(unittest.TestCase):
         path = self.fixture(folder, 3 * 65536 + 17)
         original = path.read_bytes()
         self.assertTrue(original.startswith(b"PCST-SYNTHETIC-FIXTURE v1|"))
-        outside_copy = Path(tempfile.gettempdir()) / ("copy-of-" + path.name)
+        outside_copy = Path(tempfile.gettempdir()).resolve() / ("copy-of-" + path.name)
         outside_copy.write_bytes(original)
         self.addCleanup(lambda: outside_copy.unlink(missing_ok=True))
         result = self.overwrite(path)
@@ -102,10 +102,15 @@ class DisposalLabTests(unittest.TestCase):
         imposter = folder / "pcst-synthetic-0123456789ab.bin"
         imposter.write_bytes(b"real data that only looks like a fixture by name" * 10)
         cases["not_synthetic_content"] = imposter
-        loose = Path(tempfile.gettempdir()) / "pcst-synthetic-abcdefabcdef.bin"
+        loose = Path(tempfile.gettempdir()).resolve() / "pcst-synthetic-abcdefabcdef.bin"
         loose.write_bytes(self.fixture(folder).read_bytes())
         self.addCleanup(lambda: loose.unlink(missing_ok=True))
         cases["not_in_a_lab_folder"] = loose
+        # The same file named through an 8.3 short path is refused before anything else.
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        if ctypes.windll.kernel32.GetShortPathNameW(str(loose), buf, 1024) and buf.value.lower() != str(loose).lower():
+            self.assertIn("path_syntax", self.refusals(buf.value))
         linked = self.fixture(folder)
         os.link(linked, folder / "second-name.bin")
         cases["multiple_links"] = linked
@@ -132,7 +137,7 @@ class DisposalLabTests(unittest.TestCase):
         (folder / ".pcst-synthetic-disposal-lab").write_text("changed", encoding="utf-8")
         self.assertIn("lab_marker_mismatch", self.refusals(target))
         # Junction alias to the lab folder and short-name alias.
-        junction = Path(tempfile.gettempdir()) / ("pcst-junction-" + folder.name[-12:])
+        junction = Path(tempfile.gettempdir()).resolve() / ("pcst-junction-" + folder.name[-12:])
         subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(folder)], check=True, capture_output=True)
         self.addCleanup(lambda: subprocess.run(["cmd", "/c", "rmdir", str(junction)], capture_output=True))
         self.assertIn("alias_or_missing", self.refusals(junction / target.name))

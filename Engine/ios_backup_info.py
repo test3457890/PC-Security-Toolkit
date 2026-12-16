@@ -124,20 +124,24 @@ def inspect_encrypted_manifest(folder: pathlib.Path, man: dict, password: str, i
         else:
             cur[tag] = decoded
 
-    pw_bytes = password.encode("utf-8")
-    if "DPSL" in attrs and "DPIC" in attrs:
-        pw_bytes = hashlib.pbkdf2_hmac("sha256", pw_bytes, attrs["DPSL"], int(attrs["DPIC"]), 32)
-    kek = hashlib.pbkdf2_hmac("sha1", pw_bytes, attrs["SALT"], int(attrs["ITER"]), 32)
-
-    unwrapped: dict[int, bytes] = {}
-    for c in classes.values():
-        if "CLAS" in c and "WPKY" in c:
-            try:
-                unwrapped[int(c["CLAS"])] = keywrap.aes_key_unwrap(kek, c["WPKY"])
-            except Exception:
-                pass
+    def _unwrap_classes(pw_str: str) -> dict[int, bytes]:
+        pw_bytes = pw_str.encode("utf-8")
+        if "DPSL" in attrs and "DPIC" in attrs:
+            pw_bytes = hashlib.pbkdf2_hmac("sha256", pw_bytes, attrs["DPSL"], int(attrs["DPIC"]), 32)
+        kek = hashlib.pbkdf2_hmac("sha1", pw_bytes, attrs["SALT"], int(attrs["ITER"]), 32)
+        out: dict[int, bytes] = {}
+        for c in classes.values():
+            if "CLAS" in c and "WPKY" in c:
+                try:
+                    out[int(c["CLAS"])] = keywrap.aes_key_unwrap(kek, c["WPKY"])
+                except Exception:
+                    pass
+        return out
 
     m_class = struct.unpack("<I", mk[:4])[0]
+    unwrapped = _unwrap_classes(password)
+    if m_class not in unwrapped and password.strip() != password:
+        unwrapped = _unwrap_classes(password.strip())
     if m_class not in unwrapped:
         return {"attempted": True, "unlocked": False, "error": "Incorrect backup password (KeyBag unwrap failed)."}
 

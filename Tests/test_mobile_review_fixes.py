@@ -183,6 +183,19 @@ class StorageTests(Base):
         self.assertEqual(code, 4)
         self.assertEqual(list(real.iterdir()), [])
 
+    def test_inputs_inside_a_linked_folder_are_refused(self):
+        real = self.dir / "real"
+        real.mkdir()
+        (real / "bugreport.zip").write_bytes(F.bugreport_zip())
+        link = self.dir / "link"
+        try:
+            os.symlink(real, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("cannot create links here")
+        code = self.run_cli(["bugreport", "--file", str(link / "bugreport.zip"), "--output", str(self.dir / "o")])
+        self.assertEqual(code, 4)
+        self.assertFalse((self.dir / "o").exists())
+
     def test_cloud_synced_folders_are_refused(self):
         cloud = self.dir / "OneDrive"
         with mock.patch.dict(os.environ, {"OneDrive": str(cloud)}):

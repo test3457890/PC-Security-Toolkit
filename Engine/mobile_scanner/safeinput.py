@@ -46,8 +46,9 @@ def _hash_file(path: str) -> str:
 
 
 def describe_source(path: str) -> SourceInfo:
-    if not os.path.isfile(path) or os.path.islink(path):
-        raise InputRejected("The bug report must be a regular file (not a folder or link).")
+    from .storage import has_reparse_point
+    if not os.path.isfile(path) or os.path.islink(path) or has_reparse_point(path):
+        raise InputRejected("The bug report must be a regular file (not a folder, link, or inside a junction or other reparse point).")
     st = os.stat(path)
     if st.st_size == 0:
         raise InputRejected("The file is empty.")

@@ -365,7 +365,7 @@
         </div>
       </div>
       <div class="card">
-        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
+        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" id="voiceSpeakBtn" onclick="toggleAdvisorVoice()" title="Read Advisor answers aloud">🔇 Voice off</button><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
         <div class="quick-qs">
           <button class="q-chip" onclick="askPreset('Is this computer safe or infected?')">Is this PC infected?</button>
           <button class="q-chip" onclick="askPreset('Is this PC safe for public Wi-Fi?')">Safe for public Wi-Fi?</button>
@@ -382,6 +382,7 @@
         </div>
         <div class="chat-input-row">
           <input type="text" id="chatInput" placeholder="Ask about ports, Wi-Fi, storage, kids, iPad, undoing changes..." onkeydown="if(event.key==='Enter') sendChat()">
+          <button class="btn btn-sec" id="voiceMicBtn" onclick="toggleAdvisorMic()" title="Talk to the Advisor using your microphone">🎤 Talk</button>
           <button class="btn btn-primary" id="chatSend" onclick="sendChat()">Ask</button>
         </div>
       </div>
@@ -1087,6 +1088,72 @@ async function loadCacheSizes() {
 // ============================================================================
 function askPreset(q) { $('chatInput').value = q; sendChat(); }
 
+let advisorVoiceOn = false;
+let advisorRec = null;
+function toggleAdvisorVoice() {
+  advisorVoiceOn = !advisorVoiceOn;
+  const btn = $('voiceSpeakBtn');
+  if (btn) btn.textContent = advisorVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
+  if (!advisorVoiceOn && 'speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+}
+function speakAdvisorReply(text) {
+  if (!advisorVoiceOn || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const cleaned = String(text || '')
+      .replace(/```[\s\S]*?```/g, 'See the code block on screen.')
+      .replace(/\[Local AI:[^\]]+\]/g, '')
+      .replace(/[*_`#]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1200);
+    if (!cleaned) return;
+    const u = new SpeechSynthesisUtterance(cleaned);
+    u.rate = 1.03;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function toggleAdvisorMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('voiceMicBtn');
+  if (!SR) {
+    toast('Voice input requires Microsoft Edge or Chrome.');
+    return;
+  }
+  if (advisorRec) {
+    try { advisorRec.stop(); } catch (e) {}
+    return;
+  }
+  if (!advisorVoiceOn) toggleAdvisorVoice();
+  const rec = new SR();
+  rec.lang = 'en-US';
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  advisorRec = rec;
+  if (btn) btn.textContent = '⏹️ Listening...';
+  rec.onresult = (ev) => {
+    const transcript = (ev.results && ev.results[0] && ev.results[0][0]) ? ev.results[0][0].transcript : '';
+    if (transcript) {
+      $('chatInput').value = transcript;
+      sendChat();
+    }
+  };
+  rec.onerror = (ev) => {
+    toast('Mic error: ' + (ev.error || 'unavailable'));
+  };
+  rec.onend = () => {
+    advisorRec = null;
+    if (btn) btn.textContent = '🎤 Talk';
+  };
+  try { rec.start(); } catch (e) {
+    advisorRec = null;
+    if (btn) btn.textContent = '🎤 Talk';
+    toast('Could not start microphone.');
+  }
+}
+
 // aiCfg comes from the Windows server. It stays null on servers without AI settings
 // (Mac/Linux), which keep the older automatic Ollama behaviour.
 var aiCfg = null;
@@ -1145,6 +1212,7 @@ async function sendChat() {
 // (Windows permission prompt, then the exact script is shown and only runs if you type RUN).
 function appendBotAnswer(text, source, plain) {
   text = String(text || '');
+  speakAdvisorReply(text);
   let html = source ? `<div class="small muted">🤖 ${esc(source)}</div>` : '';
   if (plain) html += esc(text);
   else {

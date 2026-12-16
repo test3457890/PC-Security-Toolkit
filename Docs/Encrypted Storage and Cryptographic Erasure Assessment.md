@@ -1,243 +1,75 @@
-# Encrypted Storage and Cryptographic Erasure: Security Architecture Assessment
+# Encrypted storage and case retention assessment
 
-Status: **design only, for independent review.** Revision 1, 2026-12-16, branch `design/encrypted-storage-assessment`.
+**Revision 2 · Design only · PR #20**
 
-This document contains no code and enables nothing. No destructive or irreversible function (deletion, shredding, cryptographic erasure of real data) may be implemented or switched on until an independent reviewer has accepted this design. Real-file shredding stays disabled.
+Implementation requires separate approval. File shredding stays disabled. The design preserves original backups, diagnostic exports and evidence. PR #19 provides interim mobile-report storage. This assessment adds application-level protection for future releases.
 
-## 1. Scope and current state
+## Operating modes
 
-The toolkit writes sensitive output: phone and watch scan reports (PR #19), Owner security reviews, disposal-lab results (PR #18) and, in future, preserved evidence. The question here is how that output should be encrypted at rest and how, if ever, it may be made unrecoverable.
-
-What already exists or is proposed elsewhere:
-
-| Where | What it does today | Gap this design closes |
+| Mode | Default behavior | Access and retention |
 |---|---|---|
-| PR #19 phone scanner (`storage.py`) | Writes only to verified encrypted storage: a BitLocker-protected volume, otherwise each file is encrypted to the user's Windows account with DPAPI (`.protected` files), otherwise FileVault on a Mac. Refuses anything else. ACL read back and verified. | DPAPI with the user's default key is not a per-scan key, cannot be destroyed per case, and gives no algorithm choice. No modes. |
-| PR #18 disposal lab | Synthetic files only. Production erasure is disabled. | No design for when (if ever) erasure could be offered. |
-| Owner security review reports | Written in plain text to the Reports folder. | Not encrypted. |
+| **Private Scan** | Display the result after scan consent. Create no report files, persistent scan logs, case keys, temp files or background exports. | Keep results in process memory for the viewing session. Saving requires a separate, explicit choice of persistent mode. |
+| **Secure Vault** | Persist an encrypted case only after the user chooses to save and confirms the destination and unlock policy. | Require an independent vault credential. Show the enabled recovery routes and lock on exit, inactivity or user request. Keep the original source untouched. |
+| **Forensic Evidence** | Confirm preservation separately. Ingest selected evidence read-only and encrypt any copy before writing. Preserve original bytes and record hashes, acquisition and later verification events. | Confirm a user-controlled recovery route before committing the first evidence set. Use a separately held verification checkpoint. Case deletion is outside the evidence workflow. |
 
-The PR #19 approach (BitLocker or DPAPI) is a sound interim measure and stays. This design is the next layer: per-case keys, AES-256-GCM, explicit modes and an honest erasure story. Section 12 explains how they fit together.
+Any export is a separate user action. Forensic exports carry encrypted records, authenticated manifests and the checkpoints needed to validate their history against a separately trusted reference. Plaintext exports, if separately approved, require explicit confirmation and a disclosure that copies lose vault protection. No mode sends case data to a service.
 
-## 2. Requirements (from the owner's instructions) and where each is answered
+## Keys, records and completion
 
-| # | Requirement | Section |
+Generate an independent 256-bit data-encryption key (DEK) with an OS CSPRNG for each persisted case. Private Scan's display-only path needs no case key. Generate opaque, random case, key and object identifiers with at least 128 bits. Keep names, evidence hashes, provenance and descriptive metadata inside encrypted records. Outer headers reveal only the information needed to parse and unlock the case. Length, update timing and file count can still be visible.
+
+Use **AES-256-GCM** through a maintained platform provider, with 96-bit nonces and 128-bit tags. On Windows, evaluate the CNG AES and RNG APIs on supported versions. Select and verify the provider for each supported platform before implementation. An encrypted destination volume is defense in depth and cannot stand in for the vault format. Any claim about a validated cryptographic module requires confirmation for the exact provider, version and configuration. [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)
+
+Derive a distinct AES key for each immutable object or manifest with HKDF-SHA-256 using the case DEK and an unambiguous domain label, case ID, key generation, object ID and object type. Use a monotonically increasing 96-bit record counter as the nonce within that object key. Fix a documented record-size and per-key block budget before release. Give a failed, retried, edited, migrated or resumed write a new object ID and key. Writers must reserve IDs exclusively and refuse duplicates. Migration to a new cipher suite generates a new independent case DEK for that generation.
+
+Authenticate the canonical, length-delimited header as GCM additional data. Include format version, suite, mode, case ID, key ID and generation, file or manifest ID, record type, record ordinal, plaintext length and terminal flag. Authenticate the terminal record even for empty files. The reader takes the expected case ID, object ID, type and sequence from the validated manifest or trusted case selection. Treat headers supplied by files as claims and compare them with that expected context. Reject missing or duplicate records, unknown types, trailing bytes and any mismatch. Buffer or stage only authenticated content and release application plaintext only after the full object and its committed membership validate.
+
+The authenticated completion manifest identifies the case, mode, generation, batch ID, completion state and exact ordered membership of the batch. It binds each logical role and file ID to its record count, size and SHA-256 digest of the encoded encrypted object. Stage encrypted objects in a newly created private case directory, flush them and verify their membership before atomically publishing the encrypted manifest last. The reader verifies the entire set before displaying a complete case. A missing object, incomplete batch, orphaned staging file or invalid manifest is shown as unfinished or damaged. Serialize manifest publication or compare the expected predecessor and reject competing writers. Use filesystem-specific durability guarantees and verify the outcome after an interrupted or power-loss restart.
+
+## Evidence provenance and rollback
+
+A valid GCM tag proves integrity under the case key. A reader with the case key could still create a different valid manifest or replace the entire case with an older authentic copy. Use an append-only sequence of authenticated history events that bind case ID, event ID and sequence, previous event digest, affected object IDs and hashes, acquisition method and tool version. Record actor and timestamp as reported values. Record a correction as a new event retaining the original claim. Distinguish an intentionally recorded incomplete acquisition from an interrupted write.
+
+For Forensic Evidence mode, require checkpoints signed by a separate custody key or confirmed by a separately retained trusted receipt. A checkpoint covers the case ID, generation, sequence, latest event digest and manifest digest. Keep the trusted verification key or receipt and the latest expected checkpoint outside the mutable case store, under custody independent of the account that can edit the case. An offline verifier accepts the case selected by that reference, verifies the chain to the checkpoint and reports later uncheckpointed events separately. If the reference is unavailable, show **history verified only for internal consistency, latest state unknown**. Local clocks, manifests and hash chains alone cannot establish identity, original acquisition time, completeness or legal chain of custody. Restoring a backup creates a visible recovery event after reconciliation with the trusted checkpoint.
+
+## Unlocking and recovery
+
+| Control | What it establishes | Limits |
 |---|---|---|
-| 1 | AES-256-GCM through established libraries or OS APIs; no custom algorithms | 3 |
-| 2 | Independent random key per scan or case | 4 |
-| 3 | Encrypt before writing to persistent storage | 5 |
-| 4 | TPM, Windows crypto APIs, DPAPI, verified encrypted volumes: limits of each | 6 |
-| 5 | Private Scan, Secure Vault, Forensic Evidence modes | 7 |
-| 6 | Cryptographic erasure against NIST SP 800-88 Rev. 2 | 8 |
-| 7 | Never claim erasure succeeded if key copies may exist | 8.3 |
-| 8 | Minimise plaintext in memory, temp files, logs, paging files, crash dumps | 9 |
-| 9 | No automatic cloud sync or AI access | 10 |
-| 10 | Cryptographic agility | 11 |
-| 11 | No automatic deletion of backups, exports, evidence or user files | 7, 8.4 |
-| 12 | Real-file shredding disabled pending review | 8.4 |
-| 13 | Synthetic-only tests incl. interruption, wrong keys, tampering, recovery, unauthorised access | 13 |
-| 14 | What is protected and what cannot be guaranteed | 14 |
+| **Current-user DPAPI** | The ordinary Windows account and machine context can unwrap the protected value. Useful for protecting a local cache or a separately locked envelope. | A process running as that user can normally call the same API. Domain backup keys can provide a separate OS recovery route. Treat DPAPI-only storage as account-bound protection and disclose any domain recovery exposure. [Microsoft DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata), [Microsoft domain backup keys](https://learn.microsoft.com/en-us/windows/win32/seccng/cng-dpapi-backup-keys-on-ad-domain-controllers) |
+| **Hardware-backed key** | A verified non-exportable TPM or other hardware key can bind an unwrap operation to the device. A verified user-presence policy can gate use of the key. | Device binding, user presence and independent authentication are separate properties. An authorized process may be able to invoke an unattended key on the device. Reset or hardware loss can require recovery. Show which provider and policy were actually verified. |
+| **Independent vault authentication** | A separately supplied vault secret, or approved external authenticator with verified user interaction and cryptographic key release, is required to unwrap the case key. | A login dialog, UI PIN or DPAPI-only wrapper cannot enforce this separation. Malware in the session can capture input or plaintext during a legitimate unlock. |
 
-## 3. Algorithm and implementation
+Proposed first unlock policy uses a separate vault passphrase with Argon2id from a reviewed library and a random per-wrapper salt. Version and bound the KDF parameters. Wrap the DEK with an authenticated, reviewed provider and bind the wrapper to case ID, DEK ID, purpose, protector ID and generation. A local DPAPI or hardware layer may be added around that wrapper. A parallel route that can unwrap the raw DEK without the required vault factor defeats that policy and must be absent. Persist no unlocked credential or raw DEK. Document whether the current configuration can recover on a different machine.
 
-**Algorithm: AES-256 in GCM mode** (authenticated encryption, 96-bit nonce, 128-bit tag). Nothing is invented; only platform or well-established library implementations are used.
+Recovery is an explicit alternate unlock route. Generate a high-entropy, case-specific recovery secret with a CSPRNG. Use a reviewed key-wrapping construction with context binding for the recovery envelope. Offer a deliberate export or written record under the user's control. Verify re-entry and a synthetic or non-destructive unlock round trip before marking recovery confirmed. Display the list of active protectors, the loss consequences and the recovery method the user chose. The toolkit holds no vendor, service, support, universal or default recovery key, performs no silent escrow and sends no recovery material off-device. Account or device recovery supplied by the OS is disclosed and cannot independently bypass the vault factor. A user who chooses to rely on one protector accepts the risk of permanent loss. Evidence workflows require a confirmed user-held recovery route.
 
-| Platform | Implementation | Notes |
-|---|---|---|
-| Windows (primary) | **CNG** (`bcrypt.dll`): `BCryptOpenAlgorithmProvider(BCRYPT_AES_ALGORITHM)`, `BCRYPT_CHAINING_MODE = BCRYPT_CHAIN_MODE_GCM`, `BCryptEncrypt`/`BCryptDecrypt` with `BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO`. Random numbers from `BCryptGenRandom` (system-preferred RNG). | Part of Windows; nothing to install or redistribute. Reachable from Python through `ctypes` and from Windows PowerShell 5.1 through P/Invoke. CNG's AES is FIPS 140 validated on supported Windows versions (to be confirmed for the exact versions in scope). |
-| Windows, PowerShell 7 | .NET `System.Security.Cryptography.AesGcm` (which calls CNG). | **Not available in Windows PowerShell 5.1** (.NET Framework 4.8 has no `AesGcm`). The toolkit's server runs on 5.1, so CNG via P/Invoke is the common path. |
-| macOS | Apple CryptoKit `AES.GCM` (Swift) or the Python `cryptography` package if the user installed it. | CommonCrypto's GCM interface is not public API. Python has no built-in path on macOS. Lower priority. |
-| Python, any OS | Optional: the `cryptography` package (OpenSSL), if the user installed it. | Not bundled and never installed automatically (owner rule). Licence: Apache 2.0 / BSD; redistribution would need its own review. |
+Replacing a passphrase or protector can rewrap the same DEK for future access. Assume earlier wrappers and backups may survive. A compromised recovery secret requires a fresh case key generation and re-encryption for future protection. Previously exported or backed-up generations can remain readable with the old secret. Verify the new case and recovery before considering migration complete, and keep previous evidence generations under the same retention and provenance policy.
 
-Python's standard library has **no AES**, so the scanner cannot use AES-GCM on its own. On Windows it would call CNG through `ctypes`; elsewhere it would need FileVault (as now) or a user-installed library.
+## Cryptographic agility
 
-**Hard rules:**
+Version the record and manifest formats, cipher suite, key derivation, wrapping, KDF parameters and custody signatures. Authentication covers these identifiers and the key and case bindings. Maintain a reader allowlist with bounds on input sizes and KDF parameters before invoking cryptography. Unknown or retired identifiers fail closed. Version changes require an explicit policy, never a silent fallback. Allow separate read and write policies during a migration. Rewrapping changes the envelope. A cipher or compromised-key migration writes a new case generation and verifies it before switching the active manifest. Record the migration in the history and preserve verifiability of earlier evidence. Review current NIST guidance, provider support and applicable implementation validation at each suite change.
 
-- Never reuse a (key, nonce) pair. Nonces are 96-bit values from the system RNG, one per encrypted record; with a fresh key per case and at most a few thousand records per key, the collision probability is negligible (well under the 2^-32 bound NIST SP 800-38D sets for random nonces).
-- The whole header (section 11) is authenticated as additional data, so the algorithm and key identifiers cannot be swapped.
-- Decryption that fails authentication releases **no plaintext**: the output is discarded and the file reported as damaged or tampered.
-- No compression before encryption of mixed attacker-controlled and secret data (length side channels).
+## Media sanitization and case removal
 
-## 4. Keys
+The official final [NIST SP 800-88 Rev. 2 publication](https://csrc.nist.gov/pubs/sp/800/88/r2/final) and [full text](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-88r2.pdf) were reviewed. Section 3.1 treats Clear, Purge and Destroy as media sanitization methods. Section 3.2 describes Cryptographic Erase as a Purge technique under conditions covering encryption, plaintext history, key management, key sanitization and backup or escrow. Sections 4.5.1 and 4.5.2 distinguish checking the result of a procedure from accepting its effectiveness for the target data and media. Toolkit case handling cannot establish those outcomes and issues no media sanitization certificate.
 
-- **Per case, never shared.** Each scan (Private Scan) or case (Secure Vault, Forensic Evidence) gets its own 256-bit data-encryption key (DEK) from `BCryptGenRandom` (or `os.urandom`, which uses the same source on Windows).
-- **Key hierarchy.** The DEK encrypts the data. The DEK itself is stored only wrapped by a key-protection mechanism (section 6). This is what makes per-case erasure possible: destroy every wrapped copy of one DEK, and only that case becomes unreadable.
-- **No passwords captured.** The design never asks for, stores or logs a device passcode or a backup password (existing owner rule). If a future Secure Vault offers a user passphrase protector, the passphrase would go through a memory-hard KDF from an established library, would never be logged, and would be a separate review item.
-- **No key in logs, reports, file names, crash reports or the clipboard.** Only a non-secret key identifier (random 128-bit value) appears in headers.
-- **Key lifetime** is tied to the mode (section 7).
+This assessment authorizes no case-removal implementation. If separately approved for a future Secure Vault workflow, report only the application action that was observed, such as:
 
-## 5. Encrypt before writing
+> The case was removed from this toolkit's current vault. Copies may still exist and may be recoverable. No media sanitization was performed.
 
-- Report content is built in memory and encrypted before the first byte reaches disk. No plaintext temporary file is ever created (the PR #19 staging step would stage ciphertext).
-- Files are written under temporary names, flushed, then renamed (as PR #19 does now), so an interruption leaves either nothing or a complete authenticated file.
-- Each file is one authenticated record (or a sequence of records with a per-record nonce and an authenticated record counter, so records cannot be reordered, dropped from the end or duplicated without detection). The last record carries an "end of file" flag inside the authenticated data, so truncation is detected.
+Deleting a wrapped-key file or failing to open a case from its current path does not establish that key material, backups or earlier plaintext are unrecoverable. File shredding and device sanitization commands remain disabled or outside scope. Original backups, diagnostic exports and evidence remain preserved.
 
-## 6. Key-protection mechanisms and their limits
+## Residual exposure
 
-| Mechanism | Protects against | Does not protect against | Fit |
-|---|---|---|---|
-| **DPAPI, current user** (`CryptProtectData`) | Other user accounts; someone who copies the files or the disk without the user's Windows credentials; offline attacks on a stolen disk (if the account password is strong). | Malware or a person running as the same user (they can call `CryptUnprotectData`); anyone who knows the user's password; a domain administrator with the DPAPI domain backup key (domain-joined PCs); password resets that lose access (local accounts: data becomes unreadable). Keys can be recovered from a running session's memory. | Good default wrapper for a DEK (Secure Vault). It is what PR #19 uses directly today. |
-| **DPAPI-NG** (`NCryptProtectSecret`) | Like DPAPI, with protection descriptors (e.g. "LOCAL=user", Windows Hello, a certificate). | Same-user malware for most descriptors; descriptor availability varies by Windows edition and join state. | Possible upgrade path; needs testing on Home editions. |
-| **TPM-backed key** (CNG `Microsoft Platform Crypto Provider`, a non-exportable RSA or ECC key that wraps the DEK) | Copying the wrapped DEK to another machine (it only unwraps on this TPM); offline disk attacks; key extraction from disk. | Same-user malware on the same machine (it can ask the TPM to unwrap); a TPM reset or motherboard change (the data is lost unless another protector exists); physical TPM attacks (discrete TPMs, bus sniffing). TPM availability and firmware quality vary; some PCs have no usable TPM 2.0. | Optional second protector in Secure Vault ("only on this PC"). Must always be paired with a recovery protector or the user must accept loss. |
-| **Windows Hello / PIN gated keys** | Unattended use: a key operation needs user presence. | Malware that waits for the user to authenticate; availability depends on setup. | Research item; not in the first design. |
-| **Verified encrypted volume** (BitLocker; FileVault) | A powered-off, stolen or discarded disk. | Anything while the volume is unlocked (every program running as any user sees plaintext); files copied off the volume; cloud sync; backups. Volume encryption is not per-file and cannot erase one case. BitLocker status "on" can include suspended protection with a clear key; only "protection on" counts (PR #19 accepts only that value). | Baseline requirement for all modes where available; never sufficient alone for per-case erasure. |
-| **BitLocker To Go** (removable drive) | A lost USB drive (when locked). | Same as above when unlocked; FAT/exFAT drives on old systems. | Recommended for Forensic Evidence exports. |
+- Plaintext and keys exist in RAM during processing and viewing. Short lifetimes and best-effort clearing reduce exposure. High-level runtimes, OS caches and libraries can retain copies. Locked buffers cannot cover all process memory.
+- Paging, hibernation, crash dumps, OS diagnostics, terminal logging, screenshots and screen recall can persist sensitive information. Show those limits in the viewer. Use no plaintext files or sensitive logs, and change no system settings automatically.
+- Backups, snapshots, cloud sync, exports and disk copies can preserve ciphertext, wrappers, recovery secrets or plaintext. Refuse known synced folders and disclose that arbitrary backup agents cannot be detected reliably.
+- SSD wear leveling, spare blocks and filesystem journals can preserve past bytes beyond file-level reach. Physical recovery claims require media-specific evaluation outside the toolkit.
+- A compromised account, administrator, malicious viewer or live endpoint can capture results and unlock material during use. Application encryption protects locked cases only within its credential and platform threat model.
 
-Common limit: **no mechanism protects data from software running as the same user while the user is signed in.** This is stated in every mode's on-screen description and in section 14.
+## Implementation review gates
 
-## 7. The three modes
+PR #19's completion marker detects interrupted report writes. It does not supply cryptographic case identity, independent vault unlock or evidence custody. A future import must ask permission and validate legacy reports using their existing policy. Do not silently classify them as vault-authenticated evidence.
 
-| | Private Scan | Secure Vault | Forensic Evidence Mode |
-|---|---|---|---|
-| Purpose | Look at a result once, keep nothing readable. | Keep reports to read later, on this PC. | Preserve material for police, a lawyer or a support organisation without loss. |
-| DEK | Generated in memory for this scan only. **Never written to disk** in any form. | Per case; stored only wrapped (DPAPI user; optional TPM; optional recovery protector). | Per case; wrapped like Secure Vault **plus** a mandatory recovery protector the user controls (printed or exported recovery key), so the evidence survives a lost account or a dead PC. |
-| What is written | Either nothing, or ciphertext that becomes unreadable when the process ends. | Encrypted report files and a case manifest. | Encrypted evidence, plus a manifest with SHA-256 hashes of every item (originals and outputs), times, tool version and the method used; the manifest is authenticated and append-only. |
-| Authorisation | Normal consent for the scan. | **Explicit**: the user chooses to keep the report, sees where and how it is protected, and types a confirmation. | **Explicit** and separate: the user confirms they want evidence preservation, sees that nothing will ever be deleted automatically, and records the recovery key. |
-| Reading later | Not possible after exit. | Only by the same Windows account (and TPM, if chosen) or the recovery protector. | Same, or by the recovery key on another machine. Export bundles keep the original encryption and hashes. |
-| Deletion | Nothing to delete beyond process memory. | **Only when the user asks**, per case. Delete means: destroy wrapped DEK copies the toolkit controls, then delete ciphertext; reported honestly (section 8.3). | **Never automatic. Never offered by default.** Removing a case requires a separate, deliberate action outside the evidence workflow, with warnings. |
-| Original sources (backups, bug reports, user files) | Never modified or deleted. | Never modified or deleted. | Never modified or deleted; only hashed and, if the user chooses, copied into the encrypted case. |
-
-Private Scan caveat: even a key that is never written can reach disk through the paging file, hibernation file or a crash dump (section 9). "Unreadable after exit" is therefore a strong expectation on a correctly configured PC, not a guarantee, and the mode's text says so.
-
-## 8. Cryptographic erasure and NIST SP 800-88 Rev. 2
-
-### 8.1 What the standard covers
-
-NIST SP 800-88 (Guidelines for Media Sanitization) Revision 2 was published in September 2025 and replaces Revision 1 (2014). It is about sanitising **media** (whole drives, devices), with Clear, Purge and Destroy outcomes, and it relies on device-level techniques and on IEEE 2883 for technique detail. Cryptographic Erase (CE) appears there as a technique in which the media encryption key is sanitised so that the encrypted data on the media cannot be recovered, with conditions on how the key was generated, where every copy of it was stored, and how its destruction is verified.
-
-> **Verification note for the reviewer:** the build environment cannot reach nist.gov, so the statements above about Revision 2 come from the author's knowledge and have **not been checked against the published text in this revision**. Before any erasure feature is designed in detail, the exact Rev. 2 wording on Cryptographic Erase (applicability, key-management conditions, verification, and the Clear/Purge mapping) must be read from the official publication and quoted here.
-
-### 8.2 How file-level crypto-erasure in this toolkit compares
-
-The toolkit would erase **data sets** (one case's files) on a general-purpose file system, not whole media through a drive's own sanitise command. That is outside SP 800-88's core media model. Its principles still apply:
-
-| SP 800-88 principle (CE) | Toolkit design | Gap |
-|---|---|---|
-| Data was encrypted from the start with a strong key | Yes: AES-256-GCM, per-case DEK, encrypt-before-write | None if the rules in sections 3–5 hold |
-| Every copy of the key is known and destroyed | Toolkit-held wrapped copies can be enumerated and overwritten/deleted | **Not provable** on SSDs and flash (wear levelling, retained blocks), file-system journals, shadow copies, backups, cloud sync, or memory images. DPAPI/TPM master keys outlive one case by design. |
-| Destruction is verified | The toolkit can verify the wrapped key file is gone and that decryption now fails | Cannot verify the absence of copies it does not control |
-| Outcome is classified (Clear/Purge) | — | File-level CE in this toolkit **must not be presented as an SP 800-88 Clear or Purge of the media**. |
-
-### 8.3 Honest reporting rule (requirement 7)
-
-After a user-requested case deletion the toolkit may say only what it can verify, for example:
-
-- "The case key copies kept by the toolkit were destroyed and the case files were deleted. The toolkit can no longer decrypt them."
-- Always followed by: "Copies of the encrypted files or of the wrapped key may still exist in places the toolkit cannot reach: SSD or flash memory blocks, Windows shadow copies or File History, backups, cloud folders, or memory dumps. While the Windows account (or TPM) that protected the key still exists, the toolkit cannot prove that no recoverable key copy exists. This is not media sanitisation."
-
-It must never say "securely erased", "permanently destroyed", "unrecoverable" or "NIST compliant" for file-level deletion. A wording test (like the scanner's forbidden-phrase test) will enforce this.
-
-Private Scan may say "The key for this scan was kept in memory only and has been discarded", with the paging/crash-dump caveat.
-
-### 8.4 What stays disabled
-
-- Real-file shredding / overwriting: **disabled** (unchanged from PR #18). Overwriting does not reliably remove data from SSDs and flash; encryption plus key destruction is the only approach worth designing, and it is not enabled either.
-- Any deletion of original device backups, diagnostic exports, evidence or arbitrary user files: **not provided**, now or in this design. The toolkit only ever deletes files it created itself, inside its own case folders, on explicit request (Secure Vault), after independent review.
-- Media-level sanitisation (drive sanitise/crypto-erase commands, BitLocker key destruction): **out of scope**; the toolkit points to the manufacturer's tools and Windows' own reset options instead.
-
-## 9. Minimising plaintext exposure
-
-| Where plaintext can leak | Mitigation in this design | Residual risk |
-|---|---|---|
-| Process memory | Hold keys and sensitive buffers in mutable byte buffers (`bytearray` / pinned arrays), wipe them after use, keep plaintext lifetimes short; on Windows optionally `VirtualLock` small key buffers. | Python strings and immutable bytes cannot be wiped; the interpreter may copy data. Same-user processes can read memory. Treated as best effort and stated as such. |
-| Temporary files | None: encrypt in memory, stage ciphertext only. | None by design; tests check no plaintext temp files appear. |
-| Logs | Structured, allowlisted logs only (PR #19 `runlog.py`): no free text, no exception messages, no keys. | Logic errors; covered by tests with planted values. |
-| Paging file | Small locked key buffers; recommend (never change) "clear page file at shutdown" policy in guidance. | Windows may page other memory. The toolkit does not change system settings automatically (owner rule). |
-| Hibernation file | Guidance only: hibernation on an unencrypted volume holds RAM contents; BitLocker covers it. | As above. |
-| Crash dumps / Windows Error Reporting | Catch errors in-process and write only structured logs; document that a hard crash can produce a dump containing memory; recommend BitLocker. A per-process WER exclusion changes a system setting, so it is **not** applied automatically. | A crash dump can contain keys or plaintext. |
-| Screen / console | Show reports only on request; on Windows, consider `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` for a dedicated viewer window. | Screen capture tools, Windows Recall snapshots (section 10), shoulder surfing. |
-| Clipboard | Never copy keys or report text to the clipboard automatically. | User actions. |
-
-## 10. No automatic cloud sync or AI access
-
-- **Cloud folders refused** for every mode's output (already enforced in PR #19: OneDrive environment roots, OneDrive/Dropbox/Google Drive/iCloud Drive names). Extend to detect Windows Cloud Files placeholders/attributes (`FILE_ATTRIBUTE_RECALL_ON_OPEN`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) on the output path.
-- **Indexing:** set `FILE_ATTRIBUTE_NOT_CONTENT_INDEXED` on case folders so Windows Search does not index them (ciphertext is unhelpful to an indexer anyway, but manifests and names should not be indexed). This changes an attribute on the toolkit's own folder only, not a system setting.
-- **AI features:** no toolkit feature sends case data to any AI service, local or remote. Windows Recall (where present) can capture what is shown on screen; the viewer should use capture exclusion where supported, and the guidance tells users how to pause Recall. The toolkit does not change Recall settings automatically.
-- **Backups:** File History, OneDrive "Back up folders" and third-party backup tools may copy case folders. Ciphertext copies remain protected by the DEK; guidance explains that such copies also defeat later erasure (section 8.3).
-- **No network code** in the storage component; a test blocks sockets (as the phone scanner tests do).
-
-## 11. Cryptographic agility
-
-Every encrypted file starts with a small authenticated header:
-
-| Field | Purpose |
-|---|---|
-| Magic and format version | Recognise toolkit files; reject unknown versions instead of guessing |
-| Algorithm identifier | e.g. `AES-256-GCM`; future identifiers are added, never reinterpreted |
-| Key identifier | Random, non-secret; links to the wrapped DEK in the case manifest |
-| Key-protector identifiers | e.g. `DPAPI-USER-v1`, `TPM-PCP-RSA2048-v1`, `RECOVERY-KEY-v1` |
-| Nonce, record counter, end flag | Per record |
-
-- The header is the GCM additional data, so downgrading or swapping identifiers breaks authentication.
-- Readers accept only algorithm and protector identifiers on an **approved list** compiled into the release. Retiring an algorithm means removing it from the write list first, then (after migration) from the read list.
-- **Re-wrapping** a DEK under a new protector does not touch the data. **Re-encrypting** data under a new algorithm writes a new file and then, only on explicit request, removes the old one (with the section 8.3 caveats).
-- Post-quantum note: AES-256 is considered adequate against known quantum attacks; RSA/ECC key wrapping (TPM) is the part that would need replacing, which the protector identifiers allow.
-
-## 12. How this relates to PR #19
-
-PR #19 (independent review fixes, commit f492fb9) already refuses unencrypted output and uses **BitLocker-on** or **DPAPI per-file** encryption. Under this design:
-
-- BitLocker-on stays a **baseline** check (section 6), not the whole answer.
-- PR #19's direct DPAPI encryption of report bytes would be replaced by: per-scan DEK + AES-256-GCM via CNG for the data, DPAPI wrapping the DEK (Secure Vault) or no stored key at all (Private Scan).
-- File staging, path checks (network, links, reparse points, cloud folders), ACL read-back and structured logging carry over unchanged.
-- The `.protected` files PR #19 writes would need a one-time reader for compatibility; they are DPAPI blobs (Windows' own format), not a toolkit format.
-
-Nothing in PR #19 depends on this document, and this document changes nothing in PR #19.
-
-## 13. Test plan (synthetic data only)
-
-No real reports, devices or user files. All tests use generated content with planted marker strings.
-
-| Area | Tests |
-|---|---|
-| Algorithm conformance | NIST CAVP AES-GCM known-answer vectors against the CNG wrapper; decrypt(encrypt(x)) = x for sizes 0 B to 64 MiB. |
-| Nonce and key uniqueness | 1,000,000 generated nonces per key have no duplicates; every scan gets a distinct DEK; keys never repeat across runs. |
-| Interrupted encryption | Kill or raise at every write step (before, during, after staging; during rename): afterwards there is either no file or a complete, authenticating file, and no plaintext anywhere on disk (scan the folder and temp folders for marker strings). |
-| Incorrect keys | Wrong DEK, wrong wrapped DEK, wrong user, missing TPM, wrong recovery key: decryption fails closed with no partial plaintext. |
-| Tampering | Flip each byte of header, nonce, ciphertext and tag; truncate; append; reorder, duplicate and drop records; swap headers between files; swap algorithm IDs: every case is rejected. |
-| Recovery attempts | After a user-requested case deletion in a test VM: the toolkit cannot decrypt; scanning the folder, Recycle Bin and temp folders finds no marker plaintext; the report wording follows section 8.3 exactly (forbidden-phrase test). Raw-disk carving on a disposable VM disk to show what remains (expected: ciphertext and possibly wrapped keys, never plaintext). |
-| Unauthorised access | A second Windows account cannot read Secure Vault files (DPAPI), cannot open the folder (ACL), and gets "access denied" rather than partial data; a copy of the case moved to another PC fails without the recovery key. |
-| Plaintext exposure | No marker strings in logs, temp folders, console transcripts (except where the user asked to view), or crash-report folders after a forced exception. |
-| Cloud and indexing | Output under synthetic OneDrive/Dropbox/Cloud Files paths refused; case folders carry the not-content-indexed attribute. |
-| Agility | Unknown format version, unknown algorithm, unapproved protector: refused. Re-wrap keeps data readable; old protector removed afterwards cannot decrypt. |
-| Modes | Private Scan leaves no key file; Secure Vault requires the typed confirmation; Forensic mode never offers deletion and refuses to start without a recovery protector. |
-
-Windows tests run on GitHub-hosted Windows runners and disposable VMs only, never on the owner's PC.
-
-## 14. What this protects against, and what it cannot guarantee
-
-**Designed to protect against:**
-
-- A lost, stolen or discarded disk or USB drive (with BitLocker and/or the per-case key protection).
-- Another user account on the same PC.
-- Someone copying the case folder to another machine without the recovery key.
-- Silent modification of stored reports or evidence (authenticated encryption, hash manifest).
-- Accidental upload through cloud-synced folders (refused paths), and indexing of case folders.
-- Reading a Private Scan result after the scan has ended (on a correctly configured PC).
-
-**Cannot be guaranteed:**
-
-- Protection from malware, remote-access tools or a person using the same Windows account while it is signed in.
-- That no copy of a key or of plaintext exists in the paging file, hibernation file, crash dumps, memory, SSD/flash remnants, shadow copies, backups or cloud copies made outside the toolkit.
-- That deleted case files are unrecoverable from the media; file-level cryptographic erasure is not SP 800-88 media sanitisation.
-- Recovery of data after the protecting account, TPM or recovery key is lost (by design, there is no backdoor).
-- Correctness of the platform crypto implementation itself (the toolkit relies on CNG / the OS).
-- Safety of the device the data came from; this design concerns only the toolkit's own output.
-
-## 15. Open questions for the independent reviewer
-
-1. Confirm the NIST SP 800-88 Rev. 2 text on Cryptographic Erase and whether any file-level use may cite it at all (section 8.1 note).
-2. Is DPAPI-user wrapping acceptable as the default Secure Vault protector given the same-user and domain-backup-key limits, or should TPM be required where available?
-3. Forensic Evidence Mode recovery key: printed sheet only, or also an export to a separate removable drive? How should loss of the recovery key be handled?
-4. Should Private Scan write anything at all (ephemeral ciphertext), or show results on screen only?
-5. Is a CNG `ctypes` wrapper in the Python scanner acceptable, or should encryption live in one PowerShell/.NET component shared by all toolkit features?
-6. Acceptable wording for deletion results (section 8.3).
-7. Whether capture exclusion and Recall guidance are sufficient for requirement 9, or whether the viewer should refuse to open while Recall is active.
-
-## 16. Decision record
-
-| Item | State |
-|---|---|
-| Implementation | Not started. Requires independent review of this document. |
-| Real-file shredding | Disabled. |
-| Automatic deletion of any source, evidence or user file | Not provided, not planned. |
-| Cryptographic erasure of real data | Not enabled. May be designed in detail only after review, and only for files the toolkit itself created. |
+Review the format and provider choices before coding. Use generated inputs and disposable runners or VMs only. Require tests for published AES-GCM vectors, key and nonce lifecycle on retry and migration, unknown and downgraded suites, missing terminal records, same-case and cross-case file substitution, reordered or missing history, complete-case rollback against an independent checkpoint, corrupt or missing completion manifest, crash recovery at every publication stage, wrong unlock and recovery factors, recovery portability, and preservation of originals. Verify Private Scan after success, cancellation and forced failure for absence of application-created persistent output. Verify mode-specific messaging and the limits of a compromised account. Keep real-file erasure and whole-media operations outside these tests.

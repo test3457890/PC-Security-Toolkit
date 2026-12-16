@@ -63,7 +63,33 @@ A disabled method raises `MethodDisabled` in code (`methods.require`). Its comma
 - The microphone and camera dots are not mentioned as proof either way. Malicious code with system-level access may avoid them.
 - Device identifiers (name, serial, IMEI, phone number, ICCID, UDID) are masked everywhere, including the console output of `ios-list`.
 
-**To enable it:** resolve 5.4 (a)–(c), either yourself or by allowing `support.apple.com` and `www.apple.com` so the terms can be read. Then set `enabled=True` for `ios-backup-metadata` in `methods.py`, after review.
+**Licence status (assessment 5.4, revision 4):**
+
+- (c) is resolved from Apple's own pages.
+- (a): the iTunes for Windows and macOS licences restrict only Apple's software, not third-party reading of backup files the user created. The Apple Devices app licence was not found.
+- Switching the reader on (`enabled=True` for `ios-backup-metadata` in `methods.py`) is waiting for the owner's explicit approval and the independent review.
+
+## Dashboard button
+
+Owner Mode > 📱 tab > **🛡️ Phone & Watch Check** opens `python -m mobile_scanner guided --pause` in a new console window (`/api/privacy-open`, target `phone-check`). The guided menu works like this:
+
+- **iPhone/iPad:** it lists backups in the standard folders, or you paste a folder path.
+- **Android/Wear OS:** you paste the path of the bug report file.
+- **Other devices:** it gives guidance only.
+- **Indicator lists:** it asks for them and links to the Echap list. It never downloads anything.
+- **Reports:** they go to `Reports\Phone check <date time>`.
+
+Python 3 must already be installed: the server looks for the `py` launcher or a real `python.exe`, and ignores the Microsoft Store shortcut. If Python is missing, the server opens python.org and says so; it never installs anything. Guest Mode refuses the endpoint (403), and Guest builds do not contain the scanner.
+
+## Live test on an iPhone 6s (not yet run)
+
+Only after the owner approves the iOS reader and approves running this test version on their PC:
+
+1. Install iTunes (or the Apple Devices app) and Python 3 yourself.
+2. Plug in the iPhone, tap **Trust**, tick **Encrypt local backup**, choose a password, then **Back Up Now** (https://support.apple.com/en-us/108967). The password goes into Apple's app only.
+3. Optional: download `ioc.stix2` from https://github.com/AssoEchap/stalkerware-indicators.
+4. Start the toolkit in Owner Mode, open the 📱 tab and click **Start phone check**. Choose 1, pick the backup, give the indicator file, and answer the consent questions.
+5. Expected for an iPhone 6s: model `iPhone8,1`, iOS 15.x, "encrypted: yes", and the report's "Checks to do on the device yourself" section. Record what happened, including anything misread, in `Docs/Integration Test Report.md`.
 
 ## Security architecture
 
@@ -133,7 +159,7 @@ Every finding carries evidence, its source, a confidence level, limitations and 
 
 ## Testing (Phase 1)
 
-`Tests/test_mobile_scanner.py` contains 42 tests and `Tests/test_mobile_ios_backup.py` contains 14 more, with fixtures in `Tests/mobile_fixtures.py`. They run in the existing `guest-http` CI job on Ubuntu, Windows and macOS. They cover:
+`Tests/test_mobile_scanner.py` contains 46 tests (including guided mode) and `Tests/test_mobile_ios_backup.py` contains 14 more, with fixtures in `Tests/mobile_fixtures.py`. They run in the existing `guest-http` CI job on Ubuntu, Windows and macOS. They cover:
 
 - the method registry and the disabled commands
 - every consent refusal, end of input and interrupt
@@ -166,4 +192,4 @@ Every finding carries evidence, its source, a confidence level, limitations and 
 | 3 | Parser validation on real, consented bug reports | Needs authorised test devices and a documented manual procedure. |
 | 4 | Option C: ADB / AndroidQF | Roadmap only (D2). Needs separate approval. |
 | 5 | Wear OS over wireless debugging | Waiting on the AOSP adb review (D3). |
-| — | Dashboard integration | Not started. Phase 1 is a command-line tool only. |
+| — | Dashboard integration | Done: the guided console behind the 📱 tab button. An in-browser results view is not started. |

@@ -241,6 +241,97 @@ def cmd_ios_backup(args, ask, out):
     return 0
 
 
+LINKS = {
+    "ios-backup-windows": "https://support.apple.com/en-us/108967",
+    "ios-backup-mac": "https://support.apple.com/en-us/108796",
+    "ios-encrypted": "https://support.apple.com/en-us/108353",
+    "ios-locate": "https://support.apple.com/en-us/108809",
+    "android-bugreport": "https://developer.android.com/studio/debug/bug-report",
+    "echap": "https://github.com/AssoEchap/stalkerware-indicators",
+}
+
+
+def default_output():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(root, "Reports", "Phone check " + datetime.now().strftime("%Y-%m-%d %H-%M-%S"))
+
+
+def _clean_path(text):
+    return text.strip().strip('"').strip("'").strip()
+
+
+def _ask_indicators(ask, out):
+    echap, other = [], []
+    out("\nIndicator lists are files of known stalkerware and spyware. The toolkit never downloads them.")
+    out(f"You can download the Echap stalkerware list (ioc.stix2) yourself from {LINKS['echap']}")
+    for _ in range(3):
+        path = _clean_path(ask("Path to an indicator file, or press Enter to continue without (more) lists: "))
+        if not path:
+            break
+        if not os.path.isfile(path):
+            out("That file was not found.")
+            continue
+        kind = ask("Is this the Echap stalkerware-indicators file? Type Y or N: ").strip().upper()
+        (echap if kind == "Y" else other).append(path)
+    return echap, other
+
+
+def cmd_guided(args, ask, out):
+    out("PC Security Toolkit - phone and watch check (offline, read-only)\n"
+        "Nothing is installed, nothing on the device is changed, and no password is ever asked for.\n")
+    choice = ask("What do you want to check?\n"
+                 "  1  iPhone or iPad (a backup you made with iTunes, the Apple Devices app or Finder)\n"
+                 "  2  Android phone or tablet, or Wear OS watch (a bug report file you exported)\n"
+                 "  3  Another device (Apple Watch, Garmin, Fitbit, older Galaxy Watch)\n"
+                 "  Q  Quit\nType 1, 2, 3 or Q: ").strip().upper()
+    output = default_output()
+    if choice == "1":
+        methods.require("ios-backup-metadata")
+        backups = []
+        for root in ios_backup.default_backup_roots():
+            if os.path.isdir(root) and not os.path.islink(root):
+                for name in sorted(os.listdir(root)):
+                    try:
+                        backups.append(ios_backup.read(os.path.join(root, name)))
+                    except (ios_backup.BackupRejected, OSError):
+                        continue
+        if backups:
+            for n, b in enumerate(backups, 1):
+                out(f"  {n}  {b.product_type or 'unknown model'}, iOS {b.version or '?'}, backup {b.backup_date or 'date unknown'}, "
+                    f"encrypted: {'yes' if b.encrypted else 'no' if b.encrypted is False else 'unknown'}")
+            pick = ask("Type the number of the backup to check, or paste a backup folder path: ").strip()
+            folder = backups[int(pick) - 1].folder if pick.isdigit() and 1 <= int(pick) <= len(backups) else _clean_path(pick)
+        else:
+            out("No backups were found in the usual places.\n"
+                f"  Make one on Windows: {LINKS['ios-backup-windows']}\n  On a Mac: {LINKS['ios-backup-mac']}\n"
+                f"  Turn on 'Encrypt local backup' first: {LINKS['ios-encrypted']}\n  Where backups are kept: {LINKS['ios-locate']}")
+            folder = _clean_path(ask("Paste a backup folder path, or press Enter to quit: "))
+            if not folder:
+                return 0
+        echap, other = _ask_indicators(ask, out)
+        ns = argparse.Namespace(backup=folder, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other)
+        return cmd_ios_backup(ns, ask, out)
+    if choice == "2":
+        out(f"Export a bug report on the device first (Developer options > Take bug report). How: {LINKS['android-bugreport']}")
+        path = _clean_path(ask("Paste the path of the bug report .zip file, or press Enter to quit: "))
+        if not path:
+            return 0
+        echap, other = _ask_indicators(ask, out)
+        ns = argparse.Namespace(file=path, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other)
+        return cmd_bugreport(ns, ask, out)
+    if choice == "3":
+        options = ["apple-watch", "garmin", "fitbit", "galaxy-watch-tizen"]
+        for n, key in enumerate(options, 1):
+            out(f"  {n}  {methods.DEVICES[key]}")
+        pick = ask("Type the number: ").strip()
+        if not (pick.isdigit() and 1 <= int(pick) <= len(options)):
+            out("No device chosen.")
+            return 0
+        return cmd_unsupported(argparse.Namespace(device=options[int(pick) - 1], output=output), out)
+    out("Nothing was checked.")
+    return 0
+
+
 def main(argv=None, ask=input, out=print) -> int:
     parser = argparse.ArgumentParser(prog="mobile_scanner", description="PC Security Toolkit mobile and wearable scanner (phase 1, Owner-only).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -262,6 +353,8 @@ def main(argv=None, ask=input, out=print) -> int:
     i.add_argument("--indicators", action="append")
     il = sub.add_parser("ios-list", help="List iPhone/iPad backups on this computer (disabled until approved).")
     il.add_argument("--root", help="Look in this folder instead of the standard backup locations.")
+    g = sub.add_parser("guided", help="Step-by-step menu (used by the dashboard's phone check button).")
+    g.add_argument("--pause", action="store_true", help="Wait for Enter before closing.")
     for name in ("ios-mvt", "adb", "androidqf", "wearos-adb"):
         sub.add_parser(name, help="Disabled in this release.")
     args = parser.parse_args(argv)
@@ -277,6 +370,18 @@ def main(argv=None, ask=input, out=print) -> int:
             return cmd_ios_list(args, out)
         if args.command == "ios-backup":
             return cmd_ios_backup(args, ask, out)
+        if args.command == "guided":
+            try:
+                return cmd_guided(args, ask, out)
+            except (EOFError, KeyboardInterrupt):
+                out("Stopped. Nothing more was read or written.")
+                return 2
+            finally:
+                if args.pause:
+                    try:
+                        ask("\nPress Enter to close this window.")
+                    except (EOFError, KeyboardInterrupt):
+                        pass
         return cmd_bugreport(args, ask, out)
     except methods.MethodDisabled as exc:
         out(str(exc))

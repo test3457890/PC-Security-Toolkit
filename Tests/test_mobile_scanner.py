@@ -451,3 +451,50 @@ class RunsAsModuleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuidedModeTests(Workspace):
+    def run_guided(self, answers_list, pause=False):
+        with mock.patch.object(cli, "default_output", return_value=str(self.dir / "out")):
+            argv = ["guided"] + (["--pause"] if pause else [])
+            return cli.main(argv, ask=answers(answers_list), out=self.out_lines.append)
+
+    def test_android_path_with_echap_list(self):
+        src = self.write("bugreport.zip", F.bugreport_zip())
+        ioc = self.write("ioc.stix2", F.stix_bundle())
+        code = self.run_guided(["2", f'"{src}"', ioc, "Y", ""] + CONSENT)
+        self.assertEqual(code, 0, self.out_lines)
+        data = json.loads((self.dir / "out" / "report.json").read_text())
+        self.assertEqual(data["overall"], R.KNOWN)
+        self.assertTrue(any("CC BY 4.0" in a for a in data["attributions"]))
+        self.assertIn("developer.android.com", "\n".join(self.out_lines))
+
+    def test_other_device_and_quit(self):
+        self.assertEqual(self.run_guided(["3", "2"]), 0)
+        self.assertEqual(json.loads((self.dir / "out" / "report.json").read_text())["overall"], R.UNSUPPORTED)
+        self.out_lines.clear()
+        (self.dir / "out" / "report.json").unlink(); (self.dir / "out" / "report.txt").unlink(); (self.dir / "out").rmdir()
+        self.assertEqual(self.run_guided(["Q"]), 0)
+        self.assertFalse((self.dir / "out").exists())
+
+    def test_end_of_input_stops_and_pause_waits(self):
+        def ask(prompt):
+            raise EOFError()
+        code = cli.main(["guided", "--pause"], ask=ask, out=self.out_lines.append)
+        self.assertEqual(code, 2)
+        prompts = []
+        def ask2(prompt):
+            prompts.append(prompt)
+            return "Q"
+        cli.main(["guided", "--pause"], ask=ask2, out=self.out_lines.append)
+        self.assertIn("Press Enter to close", prompts[-1])
+
+    def test_ios_choice_respects_method_state(self):
+        if not methods.METHODS["ios-backup-metadata"].enabled:
+            self.assertEqual(self.run_guided(["1"]), 3)
+        with mock.patch.object(cli.ios_backup, "default_backup_roots", return_value=[str(self.dir / "none")]):
+            import dataclasses
+            on = mock.patch.dict(methods.METHODS, {"ios-backup-metadata": dataclasses.replace(methods.METHODS["ios-backup-metadata"], enabled=True)})
+            with on:
+                self.assertEqual(self.run_guided(["1", ""]), 0)
+        self.assertIn("support.apple.com/en-us/108967", "\n".join(self.out_lines))

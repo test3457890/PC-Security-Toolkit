@@ -1274,7 +1274,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($method -cne 'POST') { Send-Json $res @{ ok = $false; message = 'POST required.' } 405; break }
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
-                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
+                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review','phone-check')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
                     try {
                         $resultMessage = 'Launch requested. Review the opened application or Windows settings.'
                         switch -CaseSensitive ($body.what) {
@@ -1307,6 +1307,27 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                                 $script = Join-Path $engineDir 'Owner Security Review.ps1'
                                 if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { throw 'Owner review unavailable.' }
                                 Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList ('-NoProfile -File "' + $script + '"') -ErrorAction Stop
+                            }
+                            'phone-check' {
+                                # Owner-only offline phone/watch check (Engine\mobile_scanner). Needs Python 3 already on this PC;
+                                # the toolkit never installs it. Opens its own console window; the scan asks for consent there.
+                                if (-not (Test-Path -LiteralPath (Join-Path $engineDir 'mobile_scanner\__main__.py') -PathType Leaf)) { throw 'Phone check unavailable.' }
+                                $py = $null; $pyArgs = @()
+                                $launchers = @((Join-Path $env:SystemRoot 'py.exe'))
+                                if ($env:LOCALAPPDATA) { $launchers += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Launcher\py.exe') }
+                                foreach ($candidate in $launchers) { if (Test-Path -LiteralPath $candidate -PathType Leaf) { $py = $candidate; $pyArgs = @('-3'); break } }
+                                if (-not $py) {
+                                    # The python.exe under WindowsApps is only a Microsoft Store shortcut, not Python.
+                                    $found = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
+                                    if ($found) { $py = $found.Source }
+                                }
+                                if (-not $py) {
+                                    Start-Process 'https://www.python.org/downloads/windows/' -ErrorAction Stop
+                                    $resultMessage = 'Python 3 was not found. The phone check needs it, so the official python.org download page was opened. The toolkit does not install it for you.'
+                                } else {
+                                    Start-Process -FilePath $py -ArgumentList (@($pyArgs) + @('-m', 'mobile_scanner', 'guided', '--pause')) -WorkingDirectory $engineDir -ErrorAction Stop
+                                    $resultMessage = 'The phone check opened in a new window. Follow the steps there; it asks for your consent before reading anything.'
+                                }
                             }
                             'sandbox' {
                                 $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'

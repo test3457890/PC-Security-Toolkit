@@ -195,12 +195,15 @@ Items marked ⚠ are **uncertain and must stop for your review** before implemen
 ### 5.4 Apple
 - We use only the backups Apple's software creates, and never redistribute Apple software (Apple Devices, iTunes, MobileDevice frameworks).
 - **Revision 3:** the owner's independent reviewer read Apple support articles https://support.apple.com/en-us/108353 and https://support.apple.com/en-us/108796, and the licence directory https://www.apple.com/legal/sla/. Apple supports encrypted local backups. That support does **not** amount to approval of third-party forensic software. Apple hosts are blocked from this environment, so I could not read these pages myself, and I have not quoted them.
-- ⚠ **Unresolved, so iOS backup analysis stays disabled in code:**
-  - (a) whether the SLA for the software that created the backup (Finder/macOS, Apple Devices for Windows, iTunes) says anything about third-party tools reading the backup files the user created
-  - (b) whether any Apple terms apply to the backup *data format* at all
-  - (c) the exact current wording of 108353 and 108796 on what encrypted backups contain (for example saved passwords, Wi-Fi settings, website history and Health data), which determines what the consent screen must disclose
-
-  These need your review, or the hosts allowed, before the iOS method is enabled.
+- **Revision 4 (2026-12-16): Apple pages read directly.** The owner approved allowing the Apple hosts in a personal environment.
+  - **(c) Resolved.** Apple's "About encrypted backups" page (https://support.apple.com/en-us/108353) says encrypted backups can include information that unencrypted backups don't: saved passwords, Wi-Fi settings, website history, Health data and call history. They don't include Face ID, Touch ID or device passcode data. The backup pages for Windows (108967, published 2026-09-15) and Mac (108796, published 2026-10-05) describe the "Encrypt local backup" option and warn that the backup cannot be recovered without its password. The consent screens follow this.
+  - **(a) Mostly resolved.**
+    - *iTunes for Windows* licence (https://www.apple.com/legal/sla/docs/iTunesWindows.pdf, English section): its restrictions cover the Apple Software itself. No decompiling, reverse engineering or decrypting the Apple Software or its services (2C). Apple's DLLs are licensed only for use with the Apple Software (2B). No renting or redistribution (3). The licence says nothing about backup files the user creates, or about other programs reading the user's own data.
+    - *macOS Tahoe* licence (https://www.apple.com/legal/sla/docs/macOSTahoe.pdf, used by Finder backups): its restrictions also cover the Apple Software (section N, No Reverse Engineering).
+    - **Open:** the *Apple Devices* app for Windows licence could not be located (it is not at the guessed `/legal/sla/docs/` addresses). It is distributed through the Microsoft Store.
+  - **(b) No Apple terms on the backup data format were found** in these documents.
+  - **What the toolkit's reader does:** it uses none of Apple's software or DLLs, decrypts nothing, and reads three unencrypted description files that the user's own backup contains.
+  - **On that basis I proposed enabling the reader on the feature branch.** The change was held for the owner's explicit approval and is **not enabled** in this revision. This is a reading of the licences, not legal advice. The independent reviewer should check it, together with the open Apple Devices item.
 - No use of private Apple frameworks, no device pairing records, no lockdown-protocol tools.
 
 ### 5.5 Other dependencies

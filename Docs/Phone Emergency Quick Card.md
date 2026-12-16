@@ -112,4 +112,36 @@ If you think someone is monitoring you, **think about your safety before changin
 - **Mobile signal boosters:** use only approved models, and register them with your carrier where that is required (for example in the US).
 - Porting or transferring a number must be done by the account holder. Asking a carrier to move someone else's number is fraud.
 
+---
+
+## 7. Official help pages
+
+Pages marked ✔ were opened on 2026-12-16 and their titles matched. Pages marked ○ could not be checked from the toolkit's build environment (the site refuses automated requests); open them yourself.
+
+**Apple**
+- ✔ Back up an iPhone or iPad with Windows: https://support.apple.com/en-us/108967
+- ✔ Back up with a Mac: https://support.apple.com/en-us/108796
+- ✔ About encrypted backups (what they contain): https://support.apple.com/en-us/108353
+- ✔ Locate and manage backups: https://support.apple.com/en-us/108809
+- ✔ Emergency SOS via satellite (iPhone 14 and later): https://support.apple.com/en-us/101573
+- ✔ Apple Personal Safety User Guide (Safety Check, sharing, unknown trackers): https://support.apple.com/guide/personal-safety/welcome/web
+
+**Google / Android**
+- ✔ Get help during an emergency with your Android phone: https://support.google.com/android/answer/9319337
+- ✔ Emergency help on Pixel phones: https://support.google.com/pixelphone/answer/7055029
+- ✔ Make calls over Wi-Fi (Phone app): https://support.google.com/phoneapp/answer/2811843
+- ✔ See devices with access to your Google Account: https://support.google.com/accounts/answer/3067630
+- ✔ Download offline maps (Google Maps): https://support.google.com/maps/answer/6291838
+
+**US regulator (FCC)**: ○ not checked automatically
+- SIM swapping and port-out fraud: https://www.fcc.gov/consumers/guides/cell-phone-fraud
+- Caller ID spoofing: https://www.fcc.gov/consumers/guides/spoofing-and-caller-id
+- Text to 911: https://www.fcc.gov/consumers/guides/what-you-need-know-about-text-911
+- Wireless Emergency Alerts: https://www.fcc.gov/consumers/guides/wireless-emergency-alerts-wea
+- Keeping your number when you change carriers (porting): https://www.fcc.gov/consumers/guides/porting-keeping-your-phone-number-when-you-change-providers
+- Jammers are illegal: https://www.fcc.gov/general/jammer-enforcement
+- Signal boosters: https://www.fcc.gov/signal-boosters
+
+Outside the US, look for the same topics on your national telecom regulator's site (for example Ofcom in the UK).
+
 *This card is general guidance, not legal advice. Carrier features and laws vary by country.*

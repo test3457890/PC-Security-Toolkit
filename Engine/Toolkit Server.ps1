@@ -66,6 +66,13 @@ $settingsFile = Join-Path $configDir 'settings.json'
 $familyFile  = Join-Path $configDir 'family settings.json'
 $token       = ([guid]::NewGuid().ToString('N')) + ([guid]::NewGuid().ToString('N'))
 $script:familyUnlocked = $false
+# The older phone routes (USB scan, adb uninstall, libimobiledevice actions, MVT/AndroidQF windows) bypass the
+# phone check's consent, encrypted output and read-only rules. They stay in the code for independent review but
+# cannot be invoked. Use the 'phone-check' target (Engine\mobile_scanner) instead.
+$legacyMobileRoutesEnabled = $false
+function Get-LegacyMobileRefusal {
+    return @{ ok = $false; disabled = $true; message = 'This older phone tool is switched off pending independent review. Use Start phone check on the Phone tab.' }
+}
 
 # ------------------------------------------------------------------------------
 # Activity log: Logs\<PC name>\toolkit <date>.log (kept 30 days)
@@ -219,6 +226,36 @@ function Find-HitmanPro {
     $p = Find-Tool @('Tools\HitmanPro x64.exe', 'Tools\HitmanPro_x64.exe') $null
     if (-not $p -and (Test-Path 'C:\Program Files\HitmanPro\HitmanPro.exe')) { $p = 'C:\Program Files\HitmanPro\HitmanPro.exe' }
     return $p
+}
+# Python for the phone check: only a python.org installation registered under PEP 514 (registry
+# PythonCore\<version>\InstallPath) whose python.exe carries a valid Authenticode signature from the Python
+# Software Foundation. PATH, the py launcher (and its py.ini / PY_PYTHON settings), the Microsoft Store alias
+# and environment variables are not consulted. Returns the newest 3.9+ match, or $null.
+function Find-TrustedPython {
+    $best = $null; $bestVer = [version]'0.0'
+    $hives = @('HKLM:\SOFTWARE\Python\PythonCore', 'HKLM:\SOFTWARE\WOW6432Node\Python\PythonCore', 'HKCU:\Software\Python\PythonCore')
+    foreach ($hive in $hives) {
+        if (-not (Test-Path -LiteralPath $hive)) { continue }
+        foreach ($tag in @(Get-ChildItem -LiteralPath $hive -ErrorAction SilentlyContinue)) {
+            if (-not ($tag.PSChildName -match '^(3)\.(\d{1,2})(-32|-64|-arm64)?$')) { continue }
+            $ver = [version]("{0}.{1}" -f $Matches[1], $Matches[2])
+            if ($ver -lt [version]'3.9') { continue }
+            $ip = Join-Path $tag.PSPath 'InstallPath'
+            if (-not (Test-Path -LiteralPath $ip)) { continue }
+            $props = Get-ItemProperty -LiteralPath $ip -ErrorAction SilentlyContinue
+            $exe = [string]$props.ExecutablePath
+            if (-not $exe -and $props.'(default)') { $exe = Join-Path ([string]$props.'(default)') 'python.exe' }
+            if (-not $exe -or -not [IO.Path]::IsPathRooted($exe) -or $exe -match '\\WindowsApps\\' -or $exe.StartsWith('\\')) { continue }
+            if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { continue }
+            $item = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+            if (-not $item -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction SilentlyContinue
+            if (-not $sig -or [string]$sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) { continue }
+            if ([string]$sig.SignerCertificate.Subject -notmatch '(^|,\s*)O="?Python Software Foundation"?(,|$)') { continue }
+            if ($ver -gt $bestVer) { $best = $exe; $bestVer = $ver }
+        }
+    }
+    return $best
 }
 function Find-Adb {
     # Google's platform-tools zip unzips to a "platform-tools" folder, so look there too.
@@ -1287,7 +1324,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($method -cne 'POST') { Send-Json $res @{ ok = $false; message = 'POST required.' } 405; break }
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
-                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
+                    if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review','phone-check')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
                     try {
                         $resultMessage = 'Launch request handed to Windows. The toolkit cannot confirm that a window opened; if nothing appears, open it from the Start menu.'
                         switch -CaseSensitive ($body.what) {
@@ -1318,6 +1355,21 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                                 if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { throw 'Owner review unavailable.' }
                                 Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList ('-NoProfile -File "' + $script + '"') -ErrorAction Stop
                             }
+                            'phone-check' {
+                                # Owner-only offline phone/watch check (Engine\mobile_scanner). Needs Python 3 already on this PC;
+                                # the toolkit never installs it. Opens its own console window; the scan asks for consent there.
+                                $launcher = Join-Path $engineDir 'run_mobile_scanner.py'
+                                if (-not (Test-Path -LiteralPath $launcher -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $engineDir 'mobile_scanner\cli.py') -PathType Leaf)) { throw 'Phone check unavailable.' }
+                                $py = Find-TrustedPython
+                                if (-not $py) {
+                                    Start-Process 'https://www.python.org/downloads/windows/' -ErrorAction Stop
+                                    $resultMessage = 'No verified Python 3.9 or newer from python.org was found. The phone check needs it, so the official python.org download page was opened. The toolkit does not install it for you.'
+                                } else {
+                                    # -I: isolated mode (ignores PYTHON* variables, user site-packages and the current folder); -B: no .pyc writes.
+                                    Start-Process -FilePath $py -ArgumentList @('-I', '-B', ('"' + $launcher + '"'), 'guided', '--pause') -WorkingDirectory $engineDir -ErrorAction Stop
+                                    $resultMessage = 'The phone check opened in a new window. Follow the steps there; it asks for your consent before reading anything.'
+                                }
+                            }
                             'sandbox' {
                                 $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
                                 $profile = Join-Path $engineDir 'Isolated Workspace.wsb'
@@ -1343,6 +1395,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         'logs'          { New-Item -ItemType Directory -Path $logDir -Force | Out-Null; Start-Process explorer.exe "`"$logDir`"" }
                         'family-web'    { Start-Process 'https://account.microsoft.com/family' }
                         'apple-devices' { Start-Process 'ms-windows-store://search/?query=Apple%20Devices' }
+                        'itunes'        { Start-Process 'ms-windows-store://search/?query=iTunes' }
                         'accounts'      { Start-Process 'ms-settings:otherusers' }
                         'platform-tools' { Start-Process 'https://developer.android.com/tools/releases/platform-tools' }
                         'androidqf'     { Start-Process 'https://github.com/mvt-project/androidqf/releases/latest' }
@@ -1353,9 +1406,13 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($known) { Send-Json $res @{ ok = $true; message = 'Opened.' } } else { Send-Json $res @{ ok = $false; message = 'Unknown item.' } }
                 }
 
-                '/api/mobile-scan' { Send-Json $res (Invoke-MobileScan) }
+                '/api/mobile-scan' {
+                    if (-not $legacyMobileRoutesEnabled) { Send-Json $res (Get-LegacyMobileRefusal); break }
+                    Send-Json $res (Invoke-MobileScan)
+                }
 
                 '/api/android-uninstall' {
+                    if (-not $legacyMobileRoutesEnabled) { Send-Json $res (Get-LegacyMobileRefusal); break }
                     $pkg = [string]$body.pkg
                     $adb = Find-Adb
                     if ($pkg -notmatch '^[A-Za-z0-9_.]+$') { Send-Json $res @{ ok = $false; message = 'Not a valid package name.' } }
@@ -1372,6 +1429,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 }
 
                 '/api/apple-action' {
+                    if (-not $legacyMobileRoutesEnabled) { Send-Json $res (Get-LegacyMobileRefusal); break }
                     $action = [string]$body.action
                     $udid = [string]$body.udid
                     if ($udid -and $udid -notmatch '^[0-9A-Fa-f\-]{20,}$') { Send-Json $res @{ ok = $false; message = 'Bad device id.' }; break }
@@ -1401,6 +1459,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 }
 
                 '/api/apple-spyware-check' {
+                    if (-not $legacyMobileRoutesEnabled) { Send-Json $res (Get-LegacyMobileRefusal); break }
                     # Opens a normal (not admin) window that checks your own iPhone/iPad backup with
                     # Amnesty International's Mobile Verification Toolkit (MVT) inside WSL.
                     $checker = Join-Path $engineDir 'Apple Spyware Check.ps1'
@@ -1442,6 +1501,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 }
 
                 '/api/android-spyware-check' {
+                    if (-not $legacyMobileRoutesEnabled) { Send-Json $res (Get-LegacyMobileRefusal); break }
                     # Opens a normal (not admin) window: Amnesty's AndroidQF collects read-only data from your
                     # own phone over USB debugging, then MVT checks it inside WSL.
                     $checker = Join-Path $engineDir 'Android Spyware Check.ps1'

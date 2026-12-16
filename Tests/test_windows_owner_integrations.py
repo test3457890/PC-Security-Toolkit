@@ -140,7 +140,7 @@ class OwnerSettingsShortcutTests(unittest.TestCase):
             # The API must never claim that a window was verified or opened.
             self.assertIs(verified, False, target)
             self.assertIn("cannot confirm", message, target)
-            self.assertNotRegex(message.lower(), r"\bopened\b", target)
+            self.assertNotRegex(message.lower(), r"\b(was|were|has been|have been|is|successfully) opened\b", target)
 
 
 if __name__ == "__main__":

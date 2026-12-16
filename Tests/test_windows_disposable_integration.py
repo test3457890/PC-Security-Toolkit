@@ -268,7 +268,8 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
     def test_specific_other_account_with_write_access_is_refused(self):
         # Not a broad group: one other local account. The allowlist must still refuse it.
         name = "pcst" + os.urandom(3).hex()
-        password = "Pc!" + os.urandom(9).hex() + "Aa9"
+        # At most 14 characters, or net user stops to ask a legacy-compatibility question.
+        password = "Pc!" + os.urandom(4).hex() + "a9"
         add = subprocess.run(["net", "user", name, password, "/add"], capture_output=True, text=True)
         self.addCleanup(lambda: subprocess.run(["net", "user", name, "/delete"], capture_output=True))
         created = ps(f"(New-Object Security.Principal.NTAccount('{name}')).Translate([Security.Principal.SecurityIdentifier]).Value")

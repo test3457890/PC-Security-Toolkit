@@ -4,7 +4,12 @@
 - **Branch:** `feature/mobile-wearable-scanner`, based on `main` at 9923cba. It is separate from the security hardening PR #18.
 - **Owner's rule:** no merge before this independent review. After a clean review, the owner has approved merging #18 and #19 to main and running a live test on an iPhone 6s.
 
-- **Revision for review:** the branch head: `f492fb9` (fixes for the independent review of `92006bc`; see section 0) plus one follow-up commit that also refuses a bug report file reached through a link, junction or other reparse point, and adds this packet update. CI for each commit is on the PR's Checks tab.
+- **Revision for review:** `46dd5aa` (code). It contains `f492fb9` (fixes for the independent review of `92006bc`; see section 0) plus follow-ups found by CI:
+  - `415256c`: a bug report file reached through a link, junction or reparse point is refused too.
+  - `297d39c`: the BitLocker status is read once per drive with a 20 s timeout (the Windows job had stalled).
+  - `aaa4602`: ACL entries other than the user and SYSTEM are removed before the read-back. Python 3.13+ adds SYSTEM, Administrators and OWNER RIGHTS entries for mode 0o700, and the read-back correctly refused those folders.
+  - `46dd5aa`: root-owned system links directly under `/` (macOS `/var`) are accepted; any other link is still refused.
+- **CI at 46dd5aa:** every job passed: guest-http on Ubuntu, Windows and macOS; powershell-policy; windows-integration; chromium-extension; preview-package; CodeQL. On the Windows runner, 164 tests ran (7 skipped) with the real DPAPI, ACL read-back and BitLocker-detection code. The runner's BitLocker is off, so the DPAPI path was the one exercised.
 
 Passing CI shows only the behaviours the tests check, on synthetic data. It does **not** show that the scanner finds real threats, or that it has no vulnerabilities.
 

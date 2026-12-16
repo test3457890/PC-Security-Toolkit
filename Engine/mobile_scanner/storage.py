@@ -19,6 +19,7 @@ report under a final name.
 from __future__ import annotations
 
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -224,15 +225,22 @@ def _restrict_windows(path: str):
     ps, system_root = _powershell()
     sid = _current_sid(system_root)
     icacls = os.path.join(system_root, "System32", "icacls.exe")
-    res = subprocess.run([icacls, path, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"],
-                         capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-    if res.returncode != 0:
+
+    def run(*args):
+        return subprocess.run([icacls, path, *args], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    if run("/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F").returncode != 0:
         raise OutputRefused("Could not restrict the report folder permissions.")
+    # Explicit entries that were already there (for example the SYSTEM / Administrators / OWNER RIGHTS entries that
+    # Python 3.13+ adds for mode 0o700, or entries on an existing empty folder) are removed one by one.
+    _, aces = _read_acl(path, ps)
+    for other in sorted({a[0] for a in aces if a and a[0] not in (sid, "S-1-5-18")}):
+        if not re.fullmatch(r"S-1-[0-9-]+", other) or run("/remove", f"*{other}").returncode != 0:
+            raise OutputRefused("Could not restrict the report folder permissions.")
     verify_acl_windows(path, sid, ps)
 
 
-def verify_acl_windows(path: str, sid: str, ps: str):
-    """Read the ACL back: protected, and every entry belongs to the user or SYSTEM."""
+def _read_acl(path: str, ps: str):
+    """(protected, [[sid, Allow|Deny, inherited], ...]) as Windows reports them."""
     script = ("$a=Get-Acl -LiteralPath $env:PCST_PATH; 'PROTECTED=' + $a.AreAccessRulesProtected; "
               "foreach($r in $a.Access){ 'ACE=' + $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value + ';' + $r.AccessControlType + ';' + $r.IsInherited }")
     try:
@@ -241,12 +249,21 @@ def verify_acl_windows(path: str, sid: str, ps: str):
     except (OSError, subprocess.SubprocessError):
         raise OutputRefused("The report folder permissions could not be verified.")
     lines = [l.strip() for l in res.stdout.splitlines() if l.strip()]
-    if res.returncode != 0 or "PROTECTED=True" not in lines:
+    if res.returncode != 0:
         raise OutputRefused("The report folder permissions could not be verified.")
-    aces = [l[4:].split(";") for l in lines if l.startswith("ACE=")]
+    return "PROTECTED=True" in lines, [l[4:].split(";") for l in lines if l.startswith("ACE=")]
+
+
+def verify_acl_windows(path: str, sid: str, ps: str):
+    """Read the ACL back: protected, and every entry belongs to the user or SYSTEM and is not inherited."""
+    protected, aces = _read_acl(path, ps)
+    if not protected:
+        raise OutputRefused("The report folder permissions could not be verified.")
     allowed = {sid, "S-1-5-18"}
     if not aces or any(len(a) != 3 or a[0] not in allowed or a[2] != "False" for a in aces):
         raise OutputRefused("The report folder permissions are not limited to your account; nothing was written.")
+    if not any(a[0] == sid and a[1] == "Allow" for a in aces):
+        raise OutputRefused("The report folder permissions could not be verified.")
 
 
 # ----------------------------------------------------------------------------- output folder

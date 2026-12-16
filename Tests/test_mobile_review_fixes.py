@@ -234,7 +234,9 @@ class StorageTests(Base):
         self.assertNotIn(b"synthetic report", sealed)
         self.assertEqual(storage.unprotect(sealed), b"synthetic report")
         code, data = self.android(ioc=F.stix_bundle())
+        self.assertEqual(code, 0, self.lines)
         out = self.dir / "out"
+        self.assertTrue(F.has_out(out, "report.json"))
         for p in out.iterdir():
             if p.name.endswith(storage.PROTECTED_SUFFIX):
                 self.assertNotIn(b"Overall", p.read_bytes())

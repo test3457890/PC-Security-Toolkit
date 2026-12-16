@@ -24,8 +24,16 @@ CONSENT = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessMana
 FAKE_APP = r"C:#PCST#synthetic-camera-test.exe"
 
 
+# Windows PowerShell started from a PowerShell 7 parent inherits a module path that
+# breaks Get-Acl and Get-AuthenticodeSignature; let powershell.exe build its own.
+def clean_env(env=None):
+    env = dict(os.environ if env is None else env)
+    env.pop("PSModulePath", None)
+    return env
+
+
 def ps(command, timeout=120):
-    return subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], text=True,
+    return subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], env=clean_env(), text=True,
                           capture_output=True, timeout=timeout)
 
 
@@ -53,7 +61,7 @@ class WatchModeCameraMicrophoneTests(unittest.TestCase):
     def watch_once(self):
         out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
                               str(self.folder / "Engine/Watch Mode.ps1"), "-Once", "-Json"],
-                             text=True, capture_output=True, timeout=180)
+                             env=clean_env(), text=True, capture_output=True, timeout=180)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         start = out.stdout.index("{")
         return json.loads(out.stdout[start:])
@@ -83,7 +91,7 @@ class OwnerSettingsShortcutTests(unittest.TestCase):
             self.port = probe.getsockname()[1]
         self.child = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
                                        str(self.folder / "Engine/Toolkit Server.ps1"), "-NoBrowser", "-Port", str(self.port),
-                                       "-Mode", "Owner"], cwd=self.temp.name, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                       "-Mode", "Owner"], cwd=self.temp.name, env=clean_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         deadline = time.monotonic() + 30
         while True:
             try:

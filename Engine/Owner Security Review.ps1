@@ -486,8 +486,11 @@ while ($true) {
     Write-Host '3 Schedule review/Defender QuickScan | 4 Schedule status | 5 Remove schedule'
     Write-Host '6 Defender detection history and quarantine | 7 Persistent VM isolation review | 8 Secure disposal preflight'
     Write-Host '9 Create hash-only analysis case | 10 List analysis cases | 11 Update a case | 12 Analysis VM setup commands | 0 Exit'
+    $choice = Read-Host 'Choose an action'
+    # End of input (closed console or piped input) exits instead of looping forever.
+    if ($null -eq $choice) { exit }
     try {
-        switch (Read-Host 'Choose an action') {
+        switch ($choice) {
             '1' { Get-OwnerHealth | ConvertTo-Json -Depth 6 | Out-Host }
             '2' { Invoke-CacheReview }
             '3' { Enable-ReviewSchedule }

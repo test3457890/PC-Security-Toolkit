@@ -18,6 +18,14 @@ DISPOSABLE = os.name == "nt" and os.environ.get("PCST_DISPOSABLE_WINDOWS") == "1
 ACK = "I-UNDERSTAND-THIS-DESTROYS-SYNTHETIC-TEST-FILES-ONLY"
 
 
+# Windows PowerShell started from a PowerShell 7 parent inherits a module path that
+# breaks Get-Acl and Get-AuthenticodeSignature; let powershell.exe build its own.
+def clean_env(env=None):
+    env = dict(os.environ if env is None else env)
+    env.pop("PSModulePath", None)
+    return env
+
+
 def q(value):
     return "'" + str(value).replace("'", "''") + "'"
 
@@ -29,7 +37,7 @@ PRELUDE = "$ErrorActionPreference = 'Stop'\n" + "\n".join(
 @unittest.skipUnless(DISPOSABLE, "Only on a disposable Windows runner (PCST_DISPOSABLE_WINDOWS=1)")
 class DisposalLabTests(unittest.TestCase):
     def run_ps(self, body, ack=True, disposable=True):
-        env = dict(os.environ)
+        env = clean_env()
         env["PCST_DISPOSABLE_WINDOWS"] = "1" if disposable else "0"
         if ack:
             env["PCST_DISPOSAL_LAB_ACK"] = ACK

@@ -23,8 +23,16 @@ DISPOSABLE = os.name == "nt" and os.environ.get("PCST_DISPOSABLE_WINDOWS") == "1
 REAL_REPORTS = Path(os.environ.get("LOCALAPPDATA", "")) / "PC Security Toolkit Reviews"
 
 
+# Windows PowerShell started from a PowerShell 7 parent inherits a module path that
+# breaks Get-Acl and Get-AuthenticodeSignature; let powershell.exe build its own.
+def clean_env(env=None):
+    env = dict(os.environ if env is None else env)
+    env.pop("PSModulePath", None)
+    return env
+
+
 def ps(command, env=None, timeout=120):
-    return subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], env=env, text=True,
+    return subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], env=clean_env(env), text=True,
                           capture_output=True, timeout=timeout)
 
 
@@ -43,8 +51,8 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
         self.local = self.root / "LocalAppData"
         self.local.mkdir()
         (self.root / "Roaming").mkdir()
-        self.env = dict(os.environ, USERPROFILE=str(self.root), LOCALAPPDATA=str(self.local),
-                        APPDATA=str(self.root / "Roaming"))
+        self.env = clean_env(dict(os.environ, USERPROFILE=str(self.root), LOCALAPPDATA=str(self.local),
+                                  APPDATA=str(self.root / "Roaming")))
         self.task = ps("'PCSecurityToolkit-Review-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value").stdout.strip()
         self.assertTrue(self.task.startswith("PCSecurityToolkit-Review-S-1-"), self.task)
         self.real_reports_before = set(REAL_REPORTS.glob("review-*.json")) if REAL_REPORTS.exists() else set()
@@ -322,19 +330,27 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
     def test_real_vendor_downloads_verify_without_launching(self):
         """Download the official HitmanPro and Malwarebytes binaries and verify their
         signatures. They are never executed."""
-        cases = [("HitmanPro", "https://dl.surfright.nl/HitmanPro_x64.exe", "HitmanPro_x64.exe"),
-                 ("Malwarebytes", "https://downloads.malwarebytes.com/file/mb-windows", "MBSetup.exe")]
+        cases = [("HitmanPro", ["https://dl.surfright.nl/HitmanPro_x64.exe", "https://files.surfright.nl/HitmanPro_x64.exe",
+                                "https://download.sophos.com/tools/HitmanPro_x64.exe"], "HitmanPro_x64.exe"),
+                 ("Malwarebytes", ["https://downloads.malwarebytes.com/file/mb-windows"], "MBSetup.exe")]
         checked = 0
-        for vendor, url, name in cases:
+        for vendor, urls, name in cases:
             target = self.root / "downloads" / name
             target.parent.mkdir(exist_ok=True)
-            try:
-                request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-                with urllib.request.urlopen(request, timeout=120) as response, open(target, "wb") as f:
-                    shutil.copyfileobj(response, f)
-            except Exception as error:  # network or vendor-side refusal: report, do not pass
-                print(f"{vendor}: download unavailable on this runner ({type(error).__name__}); NOT TESTED")
+            fetched = None
+            for url in urls:
+                try:
+                    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+                    with urllib.request.urlopen(request, timeout=120) as response, open(target, "wb") as f:
+                        shutil.copyfileobj(response, f)
+                    fetched = url
+                    break
+                except Exception as error:  # network or vendor-side refusal: report, do not pass
+                    print(f"{vendor}: {url} unavailable on this runner ({type(error).__name__})")
+            if not fetched:
+                print(f"{vendor}: NOT TESTED (no official download reachable)")
                 continue
+            print(f"{vendor}: downloaded from {fetched}")
             result = self.vendor_check(target, vendor)
             print(f"{vendor} download check:", json.dumps({k: result.get(k) for k in ("ok", "reason", "organization", "sha256")}))
             self.assertTrue(result["ok"], result)

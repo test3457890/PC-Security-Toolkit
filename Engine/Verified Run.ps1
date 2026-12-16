@@ -37,7 +37,8 @@ if (-not (Test-Path -LiteralPath $guardFile)) {
 $blocked = @(Find-ProtectedServiceDisable -Text $text)
 if ($blocked.Count) {
     Write-Host ''
-    Write-Host '  STOPPED: this script would DISABLE Windows services that networking depends on.' -ForegroundColor Red
+    Write-Host '  STOPPED: this script would (or might) DISABLE Windows services that networking depends on.' -ForegroundColor Red
+    Write-Host '  The check uses patterns; it reduces risk but cannot prove a script is safe.' -ForegroundColor Gray
     foreach ($b in $blocked) { Write-Host "    line $($b.LineNumber): $($b.Service) - $($b.Why)" -ForegroundColor Red; Write-Host "      $($b.Line)" -ForegroundColor DarkGray }
     Write-Host '  Disabling these can remove Wi-Fi or all networking after the next restart.' -ForegroundColor Red
     Write-Host '  To turn off WPAD safely, set WpadOverride instead of disabling WinHttpAutoProxySvc.' -ForegroundColor Yellow

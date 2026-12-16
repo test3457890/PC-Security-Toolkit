@@ -45,6 +45,13 @@ Assert-Decision '/api/shutdown' 'GET' $true 405
 Assert-Decision '/api/shutdown' 'POST' $false 200
 Assert-Decision '/api/settings' 'POST' $true 405
 Assert-Decision '/api/not-a-route' 'GET' $true 403
+# Reopening an existing local server: only the exact same declared mode.
+if (-not (Test-ToolkitReuse -RequestedMode 'guest' -ObservedMode 'guest' -StatusCode 200)) { throw 'Same guest mode should be reused.' }
+foreach ($case in @(@('guest','owner',200), @('guest','',200), @('guest','Guest',200), @('guest','guest ',200), @('guest','guest',500), @('owner','guest',200), @('Owner','owner',200), @('', '', 200))) {
+    if (Test-ToolkitReuse -RequestedMode $case[0] -ObservedMode $case[1] -StatusCode $case[2]) { throw "Must not reuse: $($case -join '/')" }
+}
+if ($source -notmatch "Test-ToolkitReuse -RequestedMode") { throw 'Server must check the declared mode before reopening.' }
+if ($source -notmatch "X-Toolkit-Mode") { throw 'Server must declare its mode.' }
 # Check integration placement in the server without starting its listener.
 $gate = $source.IndexOf('$decision = Get-GuestRequestDecision')
 $dispatch = $source.IndexOf('switch ($path)')

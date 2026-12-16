@@ -30,6 +30,12 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', $dashboardN
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
+# Owner Mode only: verified, locked launch of vendor tools. Guest never loads it; if it is
+# missing, vendor launches fail closed.
+if (-not $script:guestMode) {
+    $vendorVerification = Join-Path $PSScriptRoot 'Vendor Verification.ps1'
+    if (Test-Path -LiteralPath $vendorVerification -PathType Leaf) { . $vendorVerification }
+}
 # Guest requests are tiny JSON objects. Owner Mode sends scripts, saved modules and reports.
 $script:maxBody = if ($script:guestMode) { 4096 } else { 8MB }
 # Use Windows PowerShell's own module folders even if started from a PowerShell 7 window.
@@ -89,11 +95,17 @@ function Start-Listener([int]$p) {
 $listener = Start-Listener $port
 if (-not $listener) {
     try {
-        $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 3
-        if ($page.Content -match 'PC Security Toolkit \| Scan only|toolkit-token') {
-            Write-Host "The toolkit is already running - opening it in your browser." -ForegroundColor Green
+        $requestedMode = if ($script:guestMode) { 'guest' } else { 'owner' }
+        $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0
+        $observedMode = [string]$page.Headers['X-Toolkit-Mode']
+        if (Test-ToolkitReuse -RequestedMode $requestedMode -ObservedMode $observedMode -StatusCode ([int]$page.StatusCode)) {
+            Write-Host "The toolkit is already running in the same mode - opening it in your browser." -ForegroundColor Green
             if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$port/" }
             exit
+        }
+        if ($observedMode) {
+            # Never hand a Guest user an Owner dashboard (or the reverse): start a separate session.
+            Write-Host ("Port {0} is used by a toolkit in {1} mode. Starting a separate {2} session instead." -f $port, $observedMode, $requestedMode) -ForegroundColor Yellow
         }
     } catch {}
     for ($i = 0; $i -lt 5 -and -not $listener; $i++) {
@@ -987,6 +999,7 @@ try {
                 $res.ContentType = "text/html; charset=utf-8"
                 $res.Headers.Add('Cache-Control', 'no-store')
                 $res.Headers.Add('X-Frame-Options', 'DENY')
+                $res.Headers.Add('X-Toolkit-Mode', $(if ($script:guestMode) { 'guest' } else { 'owner' }))
                 $res.ContentLength64 = $bytes.Length
                 $res.OutputStream.Write($bytes, 0, $bytes.Length)
                 $res.Close()
@@ -1079,11 +1092,11 @@ try {
                 '/api/hitmanpro' {
                     $hmp = Find-HitmanPro
                     if (-not $hmp) { Send-Json $res @{ ok = $false; message = "HitmanPro was not found in the Tools folder." }; break }
-                    # Never launch a renamed or tampered executable from a USB Tools folder.
-                    $sig = $null
-                    try { $sig = Get-AuthenticodeSignature -LiteralPath $hmp -ErrorAction Stop } catch {}
-                    if ($sig -and (Test-VendorSigner -Vendor 'HitmanPro' -Status ([string]$sig.Status) -Subject ([string]$sig.SignerCertificate.Subject))) {
-                        Start-Process -FilePath $hmp; Send-Json $res @{ ok = $true; message = "Launched HitmanPro (signature verified)." }
+                    # Never launch a renamed or tampered executable from a USB Tools folder. The file
+                    # stays locked against replacement from the signature check until it is started.
+                    $launch = if (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue) { Start-VerifiedVendorProcess -Path $hmp -Vendor 'HitmanPro' } else { @{ ok = $false; reason = 'verification_module_missing' } }
+                    if ($launch.ok) {
+                        Send-Json $res @{ ok = $true; message = "Launched HitmanPro (signed by $($launch.organization))." }
                     } else {
                         Send-Json $res @{ ok = $false; message = "HitmanPro was found but its digital signature is not a valid Sophos signature, so it was not started. Download it again from the official Sophos site." } 409
                     }
@@ -1276,7 +1289,7 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     if ($body.what -isnot [string] -or @($body.PSObject.Properties).Count -ne 1) { Send-Json $res @{ ok = $false; message = 'Expected one known target.' } 400; break }
                     if ($body.what -cnotin @('camera','microphone','location','firewall','security','browser-folder','malwarebytes-site','malwarebytes','sandbox','owner-review')) { Send-Json $res @{ ok = $false; message = 'Unknown target.' } 400; break }
                     try {
-                        $resultMessage = 'Launch requested. Review the opened application or Windows settings.'
+                        $resultMessage = 'Launch request handed to Windows. The toolkit cannot confirm that a window opened; if nothing appears, open it from the Start menu.'
                         switch -CaseSensitive ($body.what) {
                             'camera' { Start-Process 'ms-settings:privacy-webcam' -ErrorAction Stop }
                             'microphone' { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop }
@@ -1291,14 +1304,11 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                             'malwarebytes-site' { Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop }
                             'malwarebytes' {
                                 $exe = Join-Path $env:ProgramFiles 'Malwarebytes\Anti-Malware\mbam.exe'
-                                $verified = $false
-                                if (Test-Path -LiteralPath $exe -PathType Leaf) {
-                                    $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
-                                    $verified = Test-VendorSigner -Vendor 'Malwarebytes' -Status ([string]$sig.Status) -Subject ([string]$sig.SignerCertificate.Subject)
+                                $launch = @{ ok = $false }
+                                if ((Test-Path -LiteralPath $exe -PathType Leaf) -and (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue)) {
+                                    $launch = Start-VerifiedVendorProcess -Path $exe -Vendor 'Malwarebytes'
                                 }
-                                if ($verified) {
-                                    Start-Process -FilePath $exe -ErrorAction Stop
-                                } else {
+                                if (-not $launch.ok) {
                                     Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction Stop
                                     $resultMessage = 'No verified installation found; opened the official Malwarebytes page.'
                                 }
@@ -1316,7 +1326,8 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                             }
                             default { throw 'Unknown target.' }
                         }
-                        Send-Json $res @{ ok = $true; message = $resultMessage }
+                        # ok means only that Windows accepted the launch request without an error.
+                        Send-Json $res @{ ok = $true; launch = 'requested'; windowVerified = $false; message = $resultMessage }
                     } catch { Send-Json $res @{ ok = $false; message = 'This tool or settings page is unavailable. Check Windows edition, installation and device policy.' } 409 }
                 }
 

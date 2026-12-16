@@ -44,16 +44,44 @@ class OwnerReviewRuntimeTests(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), self.payload)
 
     def test_persistent_hash_only_case(self):
-        result = self.invoke(["YES", "9", str(self.file), "HASH", "", "0"])
+        result = self.invoke(["YES", "9", str(self.file), "HASH", "Invoice attachment", "", "0"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         records = list((self.local / "PC Security Toolkit Reviews").glob("case-*.json"))
         self.assertEqual(len(records), 1, result.stdout + result.stderr)
         data = json.loads(records[0].read_text(encoding="utf-8"))
         self.assertEqual(data["sha256"], hashlib.sha256(self.payload).hexdigest())
         self.assertEqual(data["sizeBytes"], len(self.payload))
-        self.assertEqual(set(data), {"schema","time","sha256","sizeBytes","note"})
+        self.assertEqual(set(data), {"schema", "id", "title", "time", "sha256", "sizeBytes", "note"})
+        self.assertEqual((data["schema"], data["title"]), (2, "Invoice attachment"))
+        self.assertRegex(data["id"], r"^[0-9a-f]{12}$")
         self.assertNotIn(str(self.file), records[0].read_text(encoding="utf-8"))
         self.assertEqual(self.file.read_bytes(), self.payload)
+        # Append-only updates: note, status, manual tool result; invalid status is refused.
+        outputs = []
+        for answers in (["11", "1", "N", "Arrived as an email attachment."], ["11", "1", "S", "monitoring"],
+                        ["11", "1", "S", "deleted"], ["11", "1", "T", "Sigcheck", "Unsigned, no publisher."]):
+            update = self.invoke(["YES", *answers, "0"])
+            self.assertEqual(update.returncode, 0, update.stdout + update.stderr)
+            outputs.append(update.stdout)
+        self.assertIn("Unknown status; nothing saved.", outputs[2])
+        events = list((self.local / "PC Security Toolkit Reviews").glob("caseevent-*.json"))
+        self.assertEqual(len(events), 3)
+        shown = self.invoke(["YES", "10", "0"]).stdout
+        self.assertIn("[monitoring] " + data["id"], shown)
+        self.assertIn("note: Arrived as an email attachment.", shown)
+        self.assertIn("manual tool: Sigcheck: Unsigned, no publisher.", shown)
+        self.assertEqual(len(list((self.local / "PC Security Toolkit Reviews").glob("case-*.json"))), 1, "case record is immutable")
+        self.assertEqual(self.file.read_bytes(), self.payload)
+
+    def test_menu_exits_on_end_of_input(self):
+        result = self.invoke(["YES"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_vm_plan_is_printed_not_run(self):
+        result = self.invoke(["YES", "12", "0"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Remove-VMNetworkAdapter", result.stdout)
+        self.assertIn("the toolkit does not run them", result.stdout)
 
     def test_disposal_preflight_never_erases_fixture(self):
         result = self.invoke(["YES", "8", str(self.file), "", "0"])

@@ -17,12 +17,12 @@ class BrowserPrivacyTests(unittest.TestCase):
         subprocess.run(["node", str(ROOT / "Tests/browser_privacy_ui.cjs")], check=True)
 
     def test_minimal_permissions(self):
-        manifest = json.loads((ROOT / "Browser Privacy/manifest.json").read_text())
+        manifest = json.loads((ROOT / "Browser Privacy/manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["incognito"], "not_allowed")
         self.assertEqual(set(manifest["permissions"]), {"cookies", "storage", "alarms"})
         self.assertNotIn("host_permissions", manifest)
         self.assertEqual(set(manifest["optional_host_permissions"]), {"http://*/*", "https://*/*"})
-        self.assertNotIn("cookies.remove", (ROOT / "Browser Privacy/background.js").read_text())
+        self.assertNotIn("cookies.remove", (ROOT / "Browser Privacy/background.js").read_text(encoding="utf-8"))
 
     def test_empty_sandbox_profile(self):
         profile = ET.parse(ROOT / "Engine/Isolated Workspace.wsb").getroot()
@@ -32,7 +32,7 @@ class BrowserPrivacyTests(unittest.TestCase):
             "Disable"), "ProtectedClient": "Enable"})
 
     def test_guest_does_not_allow_privacy_route(self):
-        policy = (ROOT / "Engine/Guest Policy.ps1").read_text()
+        policy = (ROOT / "Engine/Guest Policy.ps1").read_text(encoding="utf-8")
         self.assertNotIn("/api/privacy-open", policy)
-        owner = (ROOT / "Engine/Live Toolkit.html").read_text()
+        owner = (ROOT / "Engine/Live Toolkit.html").read_text(encoding="utf-8")
         self.assertIn("/api/privacy-open", owner)

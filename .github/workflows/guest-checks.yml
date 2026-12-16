@@ -112,12 +112,16 @@ jobs:
       - name: Disposal preflight with hostile synthetic files
         run: python -m unittest discover -v -s Tests -p "test_windows_disposal_preflight.py"
       - name: Task Scheduler (incl. tamper and scheduled QuickScan), Defender scans, vendor signature locks
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -v -s Tests -p "test_windows_disposable_integration.py"
       - name: Disposal lab - candidate overwrite on synthetic temp fixtures only
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -v -s Tests -p "test_windows_disposal_lab.py"
       - name: Watch Mode camera/microphone detection (synthetic consent entry) and Owner settings shortcuts
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -v -s Tests -p "test_windows_owner_integrations.py"
       - name: Guest/Owner server mode isolation
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -v -s Tests -p "test_windows_mode_isolation.py"
   preview-package:
     needs: [guest-http, powershell-policy, chromium-extension, firefox-extension, branded-chromium, windows-integration]

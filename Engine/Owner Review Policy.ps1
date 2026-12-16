@@ -182,8 +182,10 @@ function Test-ReviewTaskDefinition {
 # is an allowlist: any other account (a specific other user, a service, an unresolvable SID)
 # that holds a modify right is flagged too.
 function Get-InstallTrustedSids([string[]]$CurrentUser) {
-    # SYSTEM, Administrators, TrustedInstaller, CREATOR OWNER, plus the current user.
-    return @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0') + @($CurrentUser | Where-Object { $_ })
+    # SYSTEM, Administrators, TrustedInstaller, CREATOR OWNER, OWNER RIGHTS, plus the current
+    # user. CREATOR OWNER and OWNER RIGHTS stand for the object's owner, which callers check
+    # separately with Test-InstallOwner.
+    return @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0', 'S-1-3-4') + @($CurrentUser | Where-Object { $_ })
 }
 function Test-InstallAclRules {
     param([object[]]$Rules, [switch]$Ancestor, [string[]]$TrustedSids)
@@ -204,7 +206,7 @@ function Test-InstallAclRules {
 # The owner of a file or folder can always rewrite its permissions, so it must be trusted.
 function Test-InstallOwner {
     param([string]$OwnerSid, [string[]]$TrustedSids)
-    return ([bool]$OwnerSid -and $OwnerSid -in $TrustedSids -and $OwnerSid -ne 'S-1-3-0')
+    return ([bool]$OwnerSid -and $OwnerSid -in $TrustedSids -and $OwnerSid -notin @('S-1-3-0', 'S-1-3-4'))
 }
 
 # Meaning of Task Scheduler's LastTaskResult. Only 0 is success.

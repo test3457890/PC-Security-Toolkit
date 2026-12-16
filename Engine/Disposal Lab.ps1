@@ -42,8 +42,9 @@ using Microsoft.Win32.SafeHandles;
 public static class PcstLabFile {
     [StructLayout(LayoutKind.Sequential)]
     struct BY_HANDLE_FILE_INFORMATION {
-        public uint Attributes; public long Created; public long Accessed; public long Written;
-        public uint VolumeSerial; public uint SizeHigh; public uint SizeLow; public uint Links;
+        // FILETIMEs are pairs of 32-bit values (4-byte aligned), not 64-bit fields.
+        public uint Attributes; public uint CreatedLow; public uint CreatedHigh; public uint AccessedLow; public uint AccessedHigh;
+        public uint WrittenLow; public uint WrittenHigh; public uint VolumeSerial; public uint SizeHigh; public uint SizeLow; public uint Links;
         public uint IndexHigh; public uint IndexLow;
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

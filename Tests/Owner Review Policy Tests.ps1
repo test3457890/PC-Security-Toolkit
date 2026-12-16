@@ -191,6 +191,8 @@ Assert-True (Test-InstallOwner 'S-1-5-21-9' $trusted) 'Current user may own the 
 Assert-True (Test-InstallOwner 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' $trusted) 'TrustedInstaller may own an ancestor.'
 Assert-True (-not (Test-InstallOwner 'S-1-5-21-77' $trusted)) 'Another user may not own the installation.'
 Assert-True (-not (Test-InstallOwner 'S-1-3-0' $trusted)) 'CREATOR OWNER is never an owner.'
+Assert-True (-not (Test-InstallOwner 'S-1-3-4' $trusted)) 'OWNER RIGHTS is never an owner.'
+Assert-True ((Test-InstallAclRules -TrustedSids $trusted -Rules @(@{ Sid = 'S-1-3-4'; Rights = 2032127; Type = 'Allow' })).Count -eq 0) 'OWNER RIGHTS follows the (separately checked) owner.'
 Assert-True (-not (Test-InstallOwner '' $trusted)) 'Unknown owner is refused.'
 # Task result meanings: only 0x0 is success.
 Assert-True ((Get-TaskResultMeaning 0).ok -eq $true) '0x0 is success.'

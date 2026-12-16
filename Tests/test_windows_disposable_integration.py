@@ -268,12 +268,12 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
     def test_specific_other_account_with_write_access_is_refused(self):
         # Not a broad group: one other local account. The allowlist must still refuse it.
         name = "pcst" + os.urandom(3).hex()
-        created = ps(f"""$pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'Aa1!') -AsPlainText -Force
-            New-LocalUser -Name '{name}' -Password $pw -NoPasswordNeverExpires -ErrorAction Stop | Out-Null
-            (Get-LocalUser -Name '{name}').SID.Value""")
-        if created.returncode != 0 or not created.stdout.strip().startswith("S-1-5-21-"):
-            self.skipTest("cannot create a local test account on this runner: " + created.stderr[-300:])
-        self.addCleanup(lambda: ps(f"Remove-LocalUser -Name '{name}' -ErrorAction SilentlyContinue"))
+        password = "Pc!" + os.urandom(9).hex() + "Aa9"
+        add = subprocess.run(["net", "user", name, password, "/add"], capture_output=True, text=True)
+        self.addCleanup(lambda: subprocess.run(["net", "user", name, "/delete"], capture_output=True))
+        created = ps(f"(New-Object Security.Principal.NTAccount('{name}')).Translate([Security.Principal.SecurityIdentifier]).Value")
+        if add.returncode != 0 or not created.stdout.strip().startswith("S-1-5-21-"):
+            self.skipTest("cannot create a local test account on this runner: " + (add.stdout + add.stderr + created.stderr)[:400])
         sid = created.stdout.strip()
         engine_file = self.toolkit / "Engine/Guest Policy.ps1"
         out = ps(f"""$acl = Get-Acl -LiteralPath {ps_quote(engine_file)}

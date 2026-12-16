@@ -428,6 +428,8 @@ class DisposableWindowsIntegrationTests(unittest.TestCase):
         self.assertFalse(self.vendor_check(unsigned, "Microsoft")["ok"])
         self.assertEqual(self.vendor_check(exe, "Unknown Vendor")["reason"], "unknown_vendor")
 
+    @unittest.skipUnless(os.environ.get("PCST_TEST_PUBLIC_VENDOR_DOWNLOADS") == "1",
+                         "Public vendor binary smoke test is opt-in; standard CI uses synthetic inputs")
     def test_real_vendor_downloads_verify_without_launching(self):
         """Download the official HitmanPro and Malwarebytes binaries and verify their
         signatures. They are never executed."""

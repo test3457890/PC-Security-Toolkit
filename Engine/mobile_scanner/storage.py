@@ -130,20 +130,31 @@ def _powershell():
     return os.path.join(system_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), system_root
 
 
+def _ps_env(**extra):
+    """Environment for the read-only PowerShell checks: the caller's, minus PSModulePath (so modules such as
+    Get-Acl's load from Windows' default locations), plus the check's own input variables."""
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    env.update(extra)
+    return env
+
+
+_BITLOCKER_CACHE: dict = {}
+
+
 def _bitlocker_on(path: str) -> bool:
-    ps, _ = _powershell()
-    root = os.path.splitdrive(os.path.abspath(path))[0] + "\\"
-    script = ("$v=(New-Object -ComObject Shell.Application).NameSpace($env:PCST_ROOT).Self."
-              "ExtendedProperty('System.Volume.BitLockerProtection'); [string]$v")
-    env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR", "USERPROFILE", "TEMP", "TMP", "PATH")}
-    env["PCST_ROOT"] = root
-    try:
-        res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                             text=True, timeout=60, env=env)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    # 1 = BitLocker on. Every other value (off, encrypting, suspended, unknown) is not verified.
-    return res.returncode == 0 and res.stdout.strip() == "1"
+    root = os.path.splitdrive(os.path.abspath(path))[0].upper() + "\\"
+    if root not in _BITLOCKER_CACHE:
+        ps, _ = _powershell()
+        script = ("$v=(New-Object -ComObject Shell.Application).NameSpace($env:PCST_ROOT).Self."
+                  "ExtendedProperty('System.Volume.BitLockerProtection'); [string]$v")
+        try:
+            res = subprocess.run([ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                                 text=True, timeout=20, env=_ps_env(PCST_ROOT=root), stdin=subprocess.DEVNULL)
+            # 1 = BitLocker on. Every other value (off, encrypting, suspended, unknown) is not verified.
+            _BITLOCKER_CACHE[root] = res.returncode == 0 and res.stdout.strip() == "1"
+        except (OSError, subprocess.SubprocessError):
+            _BITLOCKER_CACHE[root] = False
+    return _BITLOCKER_CACHE[root]
 
 
 def _filevault_on() -> bool:
@@ -202,7 +213,7 @@ def verify_encrypted(path: str) -> str:
 
 def _current_sid(system_root: str) -> str:
     whoami = os.path.join(system_root, "System32", "whoami.exe")
-    out = subprocess.run([whoami, "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([whoami, "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
     sid = out.stdout.strip().split(",")[-1].strip('"') if out.returncode == 0 else ""
     if not sid.startswith("S-1-"):
         raise OutputRefused("Could not determine the current user to restrict the report folder.")
@@ -214,7 +225,7 @@ def _restrict_windows(path: str):
     sid = _current_sid(system_root)
     icacls = os.path.join(system_root, "System32", "icacls.exe")
     res = subprocess.run([icacls, path, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"],
-                         capture_output=True, text=True, timeout=30)
+                         capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
     if res.returncode != 0:
         raise OutputRefused("Could not restrict the report folder permissions.")
     verify_acl_windows(path, sid, ps)
@@ -224,9 +235,11 @@ def verify_acl_windows(path: str, sid: str, ps: str):
     """Read the ACL back: protected, and every entry belongs to the user or SYSTEM."""
     script = ("$a=Get-Acl -LiteralPath $env:PCST_PATH; 'PROTECTED=' + $a.AreAccessRulesProtected; "
               "foreach($r in $a.Access){ 'ACE=' + $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value + ';' + $r.AccessControlType + ';' + $r.IsInherited }")
-    env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR", "USERPROFILE", "TEMP", "TMP", "PATH")}
-    env["PCST_PATH"] = path
-    res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True, timeout=60, env=env)
+    try:
+        res = subprocess.run([ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True,
+                             timeout=60, env=_ps_env(PCST_PATH=path), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        raise OutputRefused("The report folder permissions could not be verified.")
     lines = [l.strip() for l in res.stdout.splitlines() if l.strip()]
     if res.returncode != 0 or "PROTECTED=True" not in lines:
         raise OutputRefused("The report folder permissions could not be verified.")

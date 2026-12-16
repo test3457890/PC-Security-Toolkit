@@ -3,10 +3,21 @@
 - **PR:** https://github.com/test3457890/PC-Security-Toolkit/pull/18 (draft, **not merged**)
 - **Branch:** `security/hardening-2026-12`
 - **Base:** `main` at the merged integration (#16)
-- **Code head reviewed by CI:** 8cfc068. Later commits on this branch change only files under `Docs/Review/`.
+- **Revision for review:** 69c4083 (follow-up to the independent review of 833b8e3; see section 0). The earlier code head 8cfc068 has its CI evidence in `Docs/Review/PR18 CI Evidence 8cfc068.md`; CI for 69c4083 is on the PR's Checks tab.
 - **Scope:** this PR is security hardening only. The mobile and wearable scanner is developed separately and is not part of this PR.
 
 Passing CI does **not** show that all vulnerabilities are fixed. The tests show only the behaviours listed in `Docs/Integration Test Report.md`, on the environments listed there.
+
+## 0. Response to the review of 833b8e3
+
+The reviewer independently confirmed the Windows CI results (scheduled task, EICAR, disposal preflight, synthetic disposal lab, mode isolation) and raised two concerns. Both are fixed in 69c4083:
+
+| Concern | Fix | Tests |
+|---|---|---|
+| `Vendor Verification.ps1` accepted certificates **without** an EKU extension, although a code-signing EKU is documented as required | New pure `Test-CodeSigningEku` (exactly one EKU extension, which must include 1.3.6.1.5.5.7.3.3) and `Get-CertificateEkuState`. No EKU extension now fails with `certificate_without_code_signing_eku`; other usages fail with `certificate_not_for_code_signing`. | `Tests/Owner Review Policy Tests.ps1`: decision table (no EKU, server-auth only, anyExtendedKeyUsage only, two EKU extensions, code signing with other usages) and real in-memory synthetic certificates built with `CertificateRequest` (never installed). A check that the old "no EKU means any purpose" shortcut is gone. The existing Windows integration test (MpCmdRun copy, Microsoft code-signing EKU) still has to pass. |
+| Hyper-V assessment treated unavailable shared-device information as a pass | `Get-LabIsolationAssessment` needs `SharedDevices` (not `$null`) **and** `SharedDeviceChecks` listing all three categories (`disk`, `optical`, `assigned`). Anything missing, or any `* unknown` entry, is an issue that says to check Hyper-V Manager. The collector now records each category it read and reports a missing `Get-VMAssignableDevice` cmdlet as `assigned devices unknown`. | `Tests/Owner Review Policy Tests.ps1`: missing keys, `$null`, partial category lists, unknown entries, and the VM plan's expected state still passing. |
+
+Consequence to weigh: on Windows client editions without `Get-VMAssignableDevice`, the preliminary minimum is never met. The assessment then tells the user to check assigned devices by hand. This follows the reviewer's rule that unknown is not a pass.
 
 ## 1. What to review
 

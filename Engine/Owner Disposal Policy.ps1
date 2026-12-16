@@ -20,7 +20,10 @@ function Invoke-DisposalPreflight {
         $approved = @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'Downloads'))
         $e.ownedScope = $false
         foreach ($folder in $approved) {
-            if ($folder -and $full.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $e.ownedScope = $true }
+            if ($folder) {
+                $approvedRoot = [IO.Path]::GetFullPath($folder).TrimEnd('\') + '\'
+                if ($full.StartsWith($approvedRoot, [StringComparison]::OrdinalIgnoreCase)) { $e.ownedScope = $true }
+            }
         }
         if (-not $e.ownedScope) { throw 'File is outside approved personal folders.' }
         $file = Get-ToolkitLocalItem $full

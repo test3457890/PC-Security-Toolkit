@@ -17,7 +17,7 @@ SCRIPT = ROOT / "Engine/Owner Security Review.ps1"
 class OwnerReviewRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="PCST owner fixture ")
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.downloads = self.root / "Downloads"
         self.local = self.root / "LocalAppData"
         self.roaming = self.root / "RoamingAppData"
@@ -58,6 +58,7 @@ class OwnerReviewRuntimeTests(unittest.TestCase):
     def test_disposal_preflight_never_erases_fixture(self):
         result = self.invoke(["YES", "8", str(self.file), "", "0"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Selected file: synthetic document.txt", result.stdout)
         self.assertRegex(result.stdout, r'"eraseEnabled"\s*:\s*false')
         self.assertEqual(self.file.read_bytes(), self.payload)
         self.assertEqual(list(self.local.iterdir()), [])

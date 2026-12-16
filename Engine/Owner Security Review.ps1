@@ -211,7 +211,10 @@ function New-AnalysisCase {
     $full = [IO.Path]::GetFullPath($path)
     $allowed = $false
     foreach ($folder in @([Environment]::GetFolderPath('DesktopDirectory'),[Environment]::GetFolderPath('MyDocuments'),(Join-Path $env:USERPROFILE 'Downloads'))) {
-        if ($folder -and $full.StartsWith($folder.TrimEnd('\') + '\',[StringComparison]::OrdinalIgnoreCase)) { $allowed = $true }
+        if ($folder) {
+            $approvedRoot = [IO.Path]::GetFullPath($folder).TrimEnd('\') + '\'
+            if ($full.StartsWith($approvedRoot,[StringComparison]::OrdinalIgnoreCase)) { $allowed = $true }
+        }
     }
     if (-not $allowed) { throw 'File is outside approved personal folders.' }
     $file = Get-ToolkitLocalItem $full

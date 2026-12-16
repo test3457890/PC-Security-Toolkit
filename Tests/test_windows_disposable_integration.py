@@ -27,8 +27,8 @@ REAL_REPORTS = Path(os.environ.get("LOCALAPPDATA", "")) / "PC Security Toolkit R
 # breaks Get-Acl and Get-AuthenticodeSignature; let powershell.exe build its own.
 def clean_env(env=None):
     env = dict(os.environ if env is None else env)
-    env.pop("PSModulePath", None)
-    return env
+    # Windows environment keys are case-insensitive (os.environ upper-cases them).
+    return {k: v for k, v in env.items() if k.upper() != "PSMODULEPATH"}
 
 
 def ps(command, env=None, timeout=120):

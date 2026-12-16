@@ -4,6 +4,65 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, security hardening, PR #18, awaiting independent review)
+
+Builds on the merged integration (#16); nothing was reverted. Test evidence and limits are in `Docs/Integration Test Report.md`.
+
+- **Guest/Owner separation.** The dashboard now declares its mode (`X-Toolkit-Mode`). A busy port is reopened only if the server there is a toolkit in the same mode. Otherwise a separate session starts on a free port. A Guest launch can no longer reopen an Owner dashboard, and the reverse is also blocked. Both can run side by side, and Guest stays read-only.
+- **Malware-analysis VM check fails closed.** Unknown settings count as unsafe, and a checkpoint alone never qualifies. The check covers:
+  - network adapters (none, or Private switches only)
+  - the guest file-copy service
+  - enhanced session (clipboard, drive and device redirection)
+  - automatic start
+  - pass-through disks and DVD drives, and assigned devices
+  - checkpoints
+
+  The wording is now "meets the toolkit's minimum lab checks", not "safe".
+- **Verified vendor launch (HitmanPro, Malwarebytes, Microsoft Defender).** Before launch the toolkit checks:
+  - Authenticode status is `Valid`
+  - the certificate allows code signing
+  - the certificate's own Organization (O=) field exactly matches the vendor, read with a quote-aware parser
+
+  It then starts the program while holding a handle that blocks writes, renames and deletes, so the file cannot be replaced between check and launch.
+- **Microsoft Defender results.** Exit code 2 counts as a detection only when the output names threats. Ambiguous, contradictory or error output is reported as `failed`, never as clean. Threat names are printed; raw output is not.
+- **Scheduled review task.** The registered task is checked against what the toolkit would register:
+  - user, Limited run level, Interactive logon
+  - exactly one action, with the expected executable, arguments and working folder
+  - one daily trigger with a 1, 7 or 30 day interval
+  - an integrity hash of the toolkit files
+
+  A changed task, or toolkit files changed since registration, refuses to run, shows `Task definition check FAILED` and can still be removed. Scheduling is refused when other users could write to the toolkit folder. Last-run codes are explained: 0x0 means success; everything else is reported as not succeeded, with its code.
+- **Secure-disposal preflight.**
+  - Windows is asked for the file's final path. Short 8.3 names, junctions, mount points, `subst` drives, links and network paths are blocked, as are trailing dots and spaces, `\\?\` prefixes and `..` segments.
+  - Custom cloud-sync folders are found: OneDrive accounts (registry and environment), Dropbox `info.json`, iCloud and Box. Cloud placeholder files are blocked too.
+  - Wording follows NIST SP 800-88 Rev. 2 and never claims every copy is unrecoverable. **Erase is still disabled.**
+- **Browser companion.**
+  - Firefox first-party isolation: before this fix, the review failed outright when isolation was on. Isolated cookies are now protected, and removal passes Firefox's isolation key.
+  - Website names are checked more strictly: no IP addresses, shared suffixes (`co.uk`, `github.io`, ...), credentials, ports or paths.
+  - Sign-in cookie protection is broader: common framework session, CSRF and remember-me names, `__Host-` and `__Secure-` prefixes, and SameSite=Strict cookies.
+  - Existing per-cookie allowlist entries keep their key and still work. Automatic deletion remains off.
+- **Network Guard.** The check now resolves simple variables and line continuations, and recognizes more ways to disable a service:
+  - `-StartupType:Disabled`, `-StartMode`, `ServiceStartMode` and `.SetValue(...)`
+  - `reg /d 0x4`
+
+  It flags dynamic code it cannot verify. The STOPPED message says pattern matching cannot prove a script is safe.
+- **Analysis workspace (Owner menu 9-12).**
+  - Cases now have an ID and title.
+  - Append-only notes, status (open, monitoring or closed), linked Defender detections and manual tool results. Quarantine stays managed by Defender.
+  - Each authorized hash lookup is recorded.
+  - A printed (never executed) plan builds an offline Hyper-V analysis VM that meets the lab checks.
+- **Disposal lab (development only).** A candidate single-file overwrite routine that can act only on synthetic fixtures inside a marked temp lab folder, on a machine flagged disposable, with an explicit acknowledgement phrase. It is not reachable from any menu and not packaged. It never claims physical removal, and on SSDs it reports that file overwrite is not effective.
+- **Owner menu** exits cleanly at end of input instead of looping.
+- **Tests added or made stricter.**
+  - A failed or timed-out Defender scan no longer passes. The harmless file must be `no_detections_reported`; EICAR must be `detections_reported`, named, and the file retained.
+  - Task Scheduler must return 0x0 and write a report.
+  - Tamper tests: run level, extra action, modified toolkit file, broad folder permissions, foreign task.
+  - Scheduled Defender QuickScan run through Task Scheduler.
+  - Vendor lock, look-alike signer, tampered and unsigned tests, plus a real Malwarebytes download (verified, never run).
+  - Real Firefox with first-party isolation, and Firefox's native site-access prompt (decline, then accept).
+  - Google Chrome, Microsoft Edge and Brave.
+  - Disposal alias and cloud-root tests, the disposal lab, Watch Mode camera/microphone detection, Owner settings shortcuts, and mode-isolation tests.
+
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
 
 - Merged Network Rescue (#10), Watch Mode (#11) and Browser Privacy / Guest inventory / Owner Security Review (#12). Conflicts were only in the CI workflow, README and changelog; both sides were kept.

@@ -21,7 +21,9 @@ import plistlib
 import re
 from dataclasses import dataclass, field
 
+from . import indicators as I
 from . import report as R
+from . import validate as V
 
 FILES = ("Info.plist", "Manifest.plist", "Status.plist")
 MAX_PLIST = 16 * 1024 * 1024
@@ -113,7 +115,8 @@ def _collect_secrets(obj, out: set, key=None):
 
 
 def read(folder: str) -> IOSBackup:
-    if os.path.islink(folder) or not os.path.isdir(folder):
+    from .storage import has_reparse_point
+    if os.path.islink(folder) or not os.path.isdir(folder) or has_reparse_point(folder):
         raise BackupRejected("The backup must be a folder (not a link or a file).")
     folder = os.path.abspath(folder)
     b = IOSBackup(folder=folder)
@@ -132,9 +135,19 @@ def read(folder: str) -> IOSBackup:
     lockdown = manifest.get("Lockdown") if isinstance(manifest.get("Lockdown"), dict) else {}
     _collect_secrets(info, b.secrets)
     _collect_secrets(lockdown, b.secrets)
-    b.product_type = str(info.get("Product Type") or lockdown.get("ProductType") or "")[:40]
-    b.version = str(info.get("Product Version") or lockdown.get("ProductVersion") or "")[:20]
-    b.build = str(info.get("Build Version") or lockdown.get("BuildVersion") or "")[:20]
+    withheld = []
+    for attr, kind, keys in (("product_type", "ios_product_type", ("Product Type", "ProductType")),
+                             ("version", "ios_version", ("Product Version", "ProductVersion")),
+                             ("build", "ios_build", ("Build Version", "BuildVersion"))):
+        raw = info.get(keys[0]) or lockdown.get(keys[1])
+        good = V.value(kind, raw)
+        setattr(b, attr, good or "")
+        if raw and not good:
+            withheld.append(attr.replace("_", " "))
+            if isinstance(raw, str) and len(raw.strip()) >= 2:
+                b.secrets.add(raw.strip())
+    if withheld:
+        b.notes.append("Device details in an unexpected format were not shown: " + ", ".join(withheld) + ".")
     if isinstance(manifest.get("IsEncrypted"), bool):
         b.encrypted = manifest["IsEncrypted"]
     if isinstance(manifest.get("WasPasscodeSet"), bool):
@@ -151,7 +164,7 @@ def read(folder: str) -> IOSBackup:
     if isinstance(status.get("IsFullBackup"), bool):
         b.full_backup = status["IsFullBackup"]
     when = status.get("Date") or info.get("Last Backup Date")
-    if hasattr(when, "strftime"):
+    if hasattr(when, "strftime") and hasattr(when, "year") and 2007 <= when.year <= 2100:
         b.backup_date = when.strftime("%Y-%m-%d")
     if "Status.plist" not in b.hashes:
         b.notes.append("Status.plist is missing, so it is unknown whether the backup finished.")
@@ -211,13 +224,20 @@ def analyse(b: IOSBackup, indicator_sets, redact):
         findings.append(R.Finding(R.INCOMPLETE, "The backup did not finish", ["Status.plist: SnapshotState is not 'finished'"],
                                   "Backup description files", "n/a", "An unfinished backup may describe the device incompletely.",
                                   ["Make a new backup, wait for it to finish, and scan it again."]))
+    usable = I.applicable(indicator_sets, kinds=("apps",))
     if not indicator_sets:
         findings.append(R.Finding(R.INCOMPLETE, "No indicator list was supplied", ["Known-indicator matching was skipped"],
                                   "Scanner configuration", "n/a", "Without indicator lists only configuration rules ran.",
                                   ["Scan again with a current indicator list."]))
-    elif not any(f.classification == R.KNOWN for f in findings):
+    elif not usable:
+        findings.append(R.Finding(R.INCOMPLETE, "The indicator lists contained no app indicators this scan can use",
+                                  [f"{len(indicator_sets)} list(s) supplied; 0 app indicators in a supported form "
+                                   "(domain indicators cannot be checked from backup description files)"], "Scanner configuration", "n/a",
+                                  "Known-indicator matching did not run, so no statement about known indicators can be made.",
+                                  ["Scan again with an indicator list that contains app indicators."]))
+    elif b.app_list_found and not any(f.classification == R.KNOWN for f in findings):
         findings.append(R.Finding(R.NONE_KNOWN, "No known indicators detected in the installed app list",
-                                  [f"{len(b.apps)} app identifiers checked against {sum(len(s.apps) for s in indicator_sets)} app indicators"],
+                                  [f"{len(b.apps)} app identifiers checked against {sum(len(s.apps) for s in usable)} app indicators"],
                                   "Installed app list and indicator lists", "n/a",
                                   "Covers only app identifiers in the listed indicators. Most iPhone monitoring uses iCloud account access or management profiles, which this scan cannot see.",
                                   ["Follow the iPhone checks in the general next steps."]))

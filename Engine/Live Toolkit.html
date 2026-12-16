@@ -1404,7 +1404,16 @@ ${activity ? `<h2>Recent toolkit activity (today)</h2><pre>${esc(activity)}</pre
 // ============================================================================
 // Mobile: iPad / iPhone / Android
 // ============================================================================
+// The older USB, adb, libimobiledevice and MVT/AndroidQF tools below bypass the phone check's
+// consent, encryption and read-only rules, so they are switched off pending independent review.
+// The code is kept for that review. Use "Start phone check" instead.
+const LEGACY_MOBILE_DISABLED = true;
+function legacyMobileDisabled() {
+  showToast('This older phone tool is switched off pending review. Use "Start phone check" at the top of this tab.', true);
+  return null;
+}
 async function scanMobile() {
+  if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();
   if (!isLocalServer) return needServer();
   showToast('Checking USB for an iPad, iPhone or Android...');
   $('appleBox').innerHTML = '<span class="muted">Scanning...</span>';
@@ -1562,11 +1571,13 @@ function startPhoneCheck() {
   privacyOpen('phone-check');
 }
 function startSpywareCheck() {
+  if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();
   if (!confirm('Start the iPhone/iPad spyware check?\n\nA new window opens. It finds your backup, installs Amnesty\'s MVT inside Ubuntu (WSL) the first time (after asking), and asks for your backup password in that window if the backup is encrypted. The toolkit never sees the password.')) return;
   runAction('/api/apple-spyware-check', {});
 }
-async function appleAction(action, udid) { return runAction('/api/apple-action', { action, udid: udid || '' }); }
+async function appleAction(action, udid) { if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled(); return runAction('/api/apple-action', { action, udid: udid || '' }); }
 async function appleUninstall(udid, bundle, name) {
+  if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();
   if (!confirm(`Remove "${name}" from the device? Its data on the device is deleted too.`)) return;
   const j = await runAction('/api/apple-action', { action: 'uninstall', udid, bundle });
   if (j && j.ok) setTimeout(scanMobile, 800);
@@ -1600,10 +1611,12 @@ function renderHackReport(r) {
     <p class="small muted">Checked: ${esc((r.checked || []).join(', '))}.${(r.skipped || []).length ? `<br>Not checked: ${esc(r.skipped.join('; '))}.` : ''}</p>`;
 }
 function startAndroidSpywareCheck() {
+  if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();
   if (!confirm('Start the Android spyware check?\n\nA new window opens. Amnesty\'s AndroidQF reads data from your phone over USB debugging (you tap Allow on the phone), then MVT checks it inside Ubuntu (WSL). MVT is installed the first time, after asking.')) return;
   runAction('/api/android-spyware-check', {});
 }
 async function uninstallAndroidApp(pkg) {
+  if (LEGACY_MOBILE_DISABLED) return legacyMobileDisabled();
   if (!confirm(`Remove "${pkg}" from this Android phone?\n\nOnly apps you installed can be removed (never parts of Android). Its data on the phone is deleted too.`)) return;
   await runAction('/api/android-uninstall', { pkg });
   setTimeout(scanMobile, 500);

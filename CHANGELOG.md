@@ -27,6 +27,18 @@ This record summarizes verified repository development milestones, not necessari
   The toolkit itself still deletes nothing. The card also gained Microsoft Store buttons and links for Apple Devices and iTunes (new `itunes` target in `/api/open`), plus Apple's iTunes for Windows page.
 - Assessment revision 4: Apple's backup pages and the iTunes for Windows and macOS licences were read directly. 5.4(c) is resolved and 5.4(a) is mostly resolved (the Apple Devices app licence was not found). The owner then approved switching on the iOS reader.
 - New `Docs/Phone Emergency Quick Card.md`: a printable card covering travel preparation, phone versus carrier faults, keeping a number reachable legally, emergency calling, SIM-swap protection and privacy settings. Section 7 lists official links: Apple and Google links were checked; FCC links are marked as not checked.
+- **Independent review fixes (review of 92006bc):**
+  1. The older phone routes (`/api/mobile-scan`, `/api/android-uninstall`, `/api/apple-action`, `/api/apple-spyware-check`, `/api/android-spyware-check`) are switched off in the server and the dashboard; their code is kept for review.
+  2. Consent is now asked before any backup's description files are opened, including `ios-list` and the guided menu's backup list. The guided menu asks once and the same consent covers the scan.
+  3. Reports are written only to verified encrypted storage: BitLocker on (checked without admin rights), otherwise per-file DPAPI encryption to the Windows account (`.protected` files, a new `view` command), or FileVault on a Mac; anything else is refused. Network paths, links, junctions, reparse points, cloud-synced folders and source folders are refused before anything is created. The Windows ACL is read back and verified.
+  4. `scan.log` is now structured: only listed events and fields, values limited to short tokens, and errors record only the exception type and code location (never messages or tracebacks). Users are no longer told to send the log.
+  5. Device metadata is checked against expected formats before it reaches any report, the console or the log (iOS model, version and build; Android manufacturer, model, version, patch and boot state). Indicator lists are named by source, not file name, and threat names are limited to plain text.
+  6. "No known indicators detected" now needs usable indicators of a kind the scan can check; empty or unsupported-only lists make the scan incomplete.
+  7. Domains are extracted and matched as whole names (`example.com.evil.test` no longer yields `example.com`); a subdomain match is a review item, not a known indicator. Only a defined STIX subset (`=` comparisons joined by `OR`) is read.
+  8. The output path is checked before the source is read and before any folder is created; output inside a backup or the standard backup folders is refused.
+  9. The dashboard starts Python only from a PEP 514-registered, Python Software Foundation-signed `python.exe`, in isolated mode (`-I -B`), through `Engine/run_mobile_scanner.py`.
+  10. Reports are staged and renamed into place only when complete; Ctrl+C or a failed write leaves a "Scan incomplete" report and no partial files. New tests cover bounded memory, domain floods, interruption, failed writes and recovery.
+  - Tests: 49 new regression tests in `Tests/test_mobile_review_fixes.py`, one class per review item.
 - Limitation: validated on synthetic bug reports and backups only. Not reviewed, merged or released.
 
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)

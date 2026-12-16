@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from . import indicators as I
 from . import report as R
+from . import validate as V
 
 KNOWN_STORES = {
     "com.android.vending": "Google Play Store", "com.amazon.venezia": "Amazon Appstore",
@@ -52,12 +54,23 @@ def analyse(br, indicator_sets, redact, today: date | None = None):
                                       "An exact package-name match. Apps can be renamed, and a few indicators may be outdated or shared with legitimate apps.",
                                       ["Do not delete anything yet: get specialist help to confirm and to plan removal safely.", review],
                                       iset.attribution))
-        for dom in sorted(br.domains & set(iset.domains)):
-            findings.append(R.Finding(R.KNOWN, f"A domain from a known indicator appears in the report ({iset.domains[dom]})",
-                                      [redact(f"Domain {dom} appears in the diagnostic text (indicator list: {iset.path_label})")],
-                                      "Text of the bug report", "high",
-                                      "The domain appears somewhere in the diagnostic text. This shows a reference to it, not necessarily a connection.",
-                                      ["Get specialist help to review where the domain appears."], iset.attribution))
+        if iset.domains:
+            exact, sub = {}, {}
+            for dom in sorted(br.domains):
+                for ind, is_exact in I.domain_matches(dom, iset.domains):
+                    (exact if is_exact else sub).setdefault(ind, dom)
+            for ind in sorted(exact):
+                findings.append(R.Finding(R.KNOWN, f"A domain from a known indicator appears in the report ({iset.domains[ind]})",
+                                          [redact(f"Domain {ind} appears in the diagnostic text (indicator list: {iset.path_label})")],
+                                          "Text of the bug report", "high",
+                                          "The whole domain name appears somewhere in the diagnostic text. This shows a reference to it, not necessarily a connection.",
+                                          ["Get specialist help to review where the domain appears."], iset.attribution))
+            for ind in sorted(set(sub) - set(exact)):
+                findings.append(R.Finding(R.SUSPICIOUS, f"A subdomain of a known indicator domain appears in the report ({iset.domains[ind]})",
+                                          [redact(f"A subdomain of {ind} appears in the diagnostic text (indicator list: {iset.path_label})")],
+                                          "Text of the bug report", "medium",
+                                          "The indicator names the parent domain; a subdomain is usually controlled by the same owner, but this is not an exact indicator match.",
+                                          ["Get specialist help to review where the domain appears."], iset.attribution))
 
     # 2. Behaviour that needs a human review.
     for name in sorted(br.accessibility):
@@ -95,14 +108,15 @@ def analyse(br, indicator_sets, redact, today: date | None = None):
                                   "Package dump (installer)", "medium",
                                   "Some manufacturers and pre-installed apps have no installer record.",
                                   ["Remove apps you do not recognise or need, after the safety check in the general next steps."]))
-    patch = _parse_date(br.props.get("ro.build.version.security_patch"))
+    patch = _parse_date(V.value("android_patch", br.props.get("ro.build.version.security_patch")))
     ref = _parse_date(br.dumpstate_time) or today or date.today()
     if patch and (ref - patch).days > PATCH_AGE_DAYS:
         findings.append(R.Finding(R.CONFIG, "Security updates are more than six months old",
                                   [f"Security patch level {patch.isoformat()}, report date {ref.isoformat()}"],
                                   "System properties", "high", "The device may no longer receive updates from its manufacturer.",
                                   ["Install available system updates. If none are offered, the device may be out of support."]))
-    boot = br.props.get("ro.boot.verifiedbootstate")
+    boot_raw = br.props.get("ro.boot.verifiedbootstate")
+    boot = V.value("android_boot_state", boot_raw) or (V.WITHHELD if boot_raw else None)
     if boot and boot != "green":
         findings.append(R.Finding(R.CONFIG, "Verified boot is not in the locked (green) state",
                                   [f"ro.boot.verifiedbootstate = {boot}"], "System properties", "high",
@@ -140,14 +154,27 @@ def analyse(br, indicator_sets, redact, today: date | None = None):
                                   ["Missing: " + ", ".join(missing)], "Bug report structure", "n/a",
                                   "Bug report contents vary by Android version and manufacturer; the scan cannot assess what it cannot read.",
                                   ["Export a new bug report (Developer options > Take bug report > Full report) and scan it again."]))
+    if br.domains_truncated:
+        findings.append(R.Finding(R.INCOMPLETE, "The report names too many domains to check them all",
+                                  ["The domain safety limit was reached; later domains were not collected"], "Scanner limits", "n/a",
+                                  "Domain matching covers only the domains collected before the limit.", ["Get specialist help for a full analysis."]))
+    usable = I.applicable(indicator_sets)
     if not indicator_sets:
         findings.append(R.Finding(R.INCOMPLETE, "No indicator list was supplied",
                                   ["Known-indicator matching was skipped"], "Scanner configuration", "n/a",
                                   "Without indicator lists only configuration and behaviour rules ran.",
                                   ["Scan again with a current indicator list (for example the Echap stalkerware indicators)."]))
-    if indicator_sets and not any(f.classification == R.KNOWN for f in findings):
+    elif not usable:
+        findings.append(R.Finding(R.INCOMPLETE, "The indicator lists contained no indicators this scan can use",
+                                  [f"{len(indicator_sets)} list(s) supplied; 0 app or domain indicators in a supported form "
+                                   f"({sum(s.unsupported for s in indicator_sets)} not applicable)"], "Scanner configuration", "n/a",
+                                  "Known-indicator matching did not run, so no statement about known indicators can be made.",
+                                  ["Scan again with an indicator list that contains app or domain indicators (for example the Echap stalkerware indicators)."]))
+    # With nothing to match, the missing-sections finding above already marks the scan incomplete.
+    if usable and (br.packages or br.domains) and not any(f.classification in (R.KNOWN, R.SUSPICIOUS) and f.indicator_source for f in findings):
         findings.append(R.Finding(R.NONE_KNOWN, "No known indicators detected in the checked parts of the report",
-                                  [f"{len(br.packages)} packages checked against {sum(len(s.apps) for s in indicator_sets)} app indicators"],
+                                  [f"{len(br.packages)} packages checked against {sum(len(s.apps) for s in usable)} app indicators; "
+                                   f"{len(br.domains)} domain names checked against {sum(len(s.domains) for s in usable)} domain indicators"],
                                   "Package list and indicator lists", "n/a",
                                   "This covers only the listed indicators and rules, in this one report.",
                                   ["Keep the device updated and scan again with newer indicators later."]))

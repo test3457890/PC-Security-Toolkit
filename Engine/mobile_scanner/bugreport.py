@@ -19,12 +19,14 @@ SERVICE_RE = re.compile(r"^DUMP OF SERVICE (?:CRITICAL |HIGH )?([\w.\-]+):\s*$")
 PROP_RE = re.compile(r"^\[([^\]]+)\]: \[(.*)\]\s*$")
 PACKAGE_RE = re.compile(r"^\s{2}Package \[([A-Za-z0-9_.]+)\] \(")
 COMPONENT_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/(\.?[A-Za-z0-9_.$]+)")
-DOMAIN_RE = re.compile(r"(?<![A-Za-z0-9_@.-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|info|io|biz|xyz|top|ru|cn|me|co|app|online|site|club|pro|cc|tk|ml|ga|cf|gq|link|live|in|de|uk|fr|nl|us|eu))(?![A-Za-z0-9_-])", re.I)
+# Whole host names only: the match is greedy over dot-separated labels and may not be followed by
+# another label, so "example.com.evil.test" yields that full name, never "example.com".
+DOMAIN_RE = re.compile(r"(?<![A-Za-z0-9_@.-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62})(?![A-Za-z0-9_-]|\.[A-Za-z0-9])", re.I)
 SETTING_RE = re.compile(r"\bname:([a-z_]+)\b.*?\bvalue:(\S*)")
 SETTING_EQ_RE = re.compile(r"^\s*([a-z_]+)=(\S*)\s*$")
 GRANTED_RE = re.compile(r"^\s+(android\.permission\.[A-Z_]+): granted=true")
 
-MAX_DOMAINS = 50000
+MAX_DOMAINS = 200000   # bounds memory; reaching it is reported as incomplete
 
 
 @dataclass
@@ -47,6 +49,7 @@ class BugReport:
     accessibility: set = field(default_factory=set)
     settings: dict = field(default_factory=dict)
     domains: set = field(default_factory=set)
+    domains_truncated: bool = False
     dumpstate_time: str | None = None
     lines: int = 0
 
@@ -82,9 +85,12 @@ def parse(lines) -> BugReport:
             service, pkg, in_packages, policy_mode = m.group(1), None, False, "admin"
             report.sections.add("service:" + service)
             continue
-        if len(report.domains) < MAX_DOMAINS and "." in line:
+        if "." in line and not report.domains_truncated:
             for d in DOMAIN_RE.findall(line):
-                report.domains.add(d.lower())
+                if len(d) <= 253:
+                    report.domains.add(d.lower())
+            if len(report.domains) >= MAX_DOMAINS:
+                report.domains_truncated = True
         if section and section.startswith("SYSTEM PROPERTIES") and service is None:
             pm = PROP_RE.match(line)
             if pm:

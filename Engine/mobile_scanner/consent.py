@@ -23,7 +23,8 @@ What the bug report contains
 
 What is kept
   - Only a redacted report (personal details masked) in the output folder you choose, readable only by
-    your user account. The raw bug report is never copied or extracted. Delete the report folder when
+    your user account, on encrypted storage (BitLocker, FileVault, or encrypted to your
+    Windows account). The raw bug report is never copied or extracted. Delete the report folder when
     you no longer need it; the toolkit does not keep any other copy.
 
 Limits
@@ -55,7 +56,8 @@ What the description files contain
   - Your device name, serial number, phone number and similar identifiers. These are masked in the report.
 
 What is kept
-  - Only a redacted report in the output folder you choose, readable only by your user account.
+  - Only a redacted report in the output folder you choose, readable only by your user account and
+    kept on encrypted storage (BitLocker, FileVault, or encrypted to your Windows account).
 
 Limits
   - The scan cannot prove a device is free of malware. Most iPhone monitoring uses iCloud account access
@@ -64,6 +66,13 @@ Limits
 Safety
   - If someone may be monitoring you, think about your safety first: changing settings or removing apps
     can alert the person responsible. Consider contacting a support organisation before acting.
+"""
+
+
+LIST_PREFACE = """\
+Listing backups opens the same three description files in EVERY iPhone/iPad backup in the standard
+backup folders on this computer (to show model, iOS version and date), before you pick one. Only
+continue if every backup there is yours, or its owner agreed.
 """
 
 
@@ -80,13 +89,15 @@ def obtain(ask, say, kind: str = "bugreport") -> dict:
             return raw_ask(prompt)
         except (EOFError, KeyboardInterrupt):
             raise ConsentRefused("No answer was given.")
-    if kind not in ("bugreport", "ios-backup"):
+    if kind not in ("bugreport", "ios-backup", "ios-list"):
         raise ValueError("unknown consent kind")
-    say(IOS_DISCLOSURE if kind == "ios-backup" else DISCLOSURE)
+    if kind == "ios-list":
+        say(LIST_PREFACE)
+    say(DISCLOSURE if kind == "bugreport" else IOS_DISCLOSURE)
     if ask("Are you the person who uses this device, and are you choosing to run this scan yourself? Type YES: ").strip() != "YES":
         raise ConsentRefused("The device user did not confirm.")
     origin = ("Did you make this backup yourself from your own device (no one else did it for you without your knowledge)? Type YES: "
-              if kind == "ios-backup" else
+              if kind != "bugreport" else
               "Did you export this bug report yourself from the device (no one else did it for you without your knowledge)? Type YES: ")
     if ask(origin).strip() != "YES":
         raise ConsentRefused("The origin of the file was not confirmed.")

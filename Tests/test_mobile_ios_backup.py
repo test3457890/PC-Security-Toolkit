@@ -70,8 +70,8 @@ class IOSBackupTests(unittest.TestCase):
             argv += ["--stalkerware-indicators", str(p)]
         with enabled():
             code = cli.main(argv, ask=self.ask(consent), out=self.lines.append)
-        data = json.loads((out / "report.json").read_text()) if (out / "report.json").exists() else None
-        text = (out / "report.txt").read_text() if (out / "report.txt").exists() else None
+        data = json.loads(F.read_out(out, "report.json")) if F.has_out(out, "report.json") else None
+        text = F.read_out(out, "report.txt") if F.has_out(out, "report.txt") else None
         return code, data, text
 
     def test_metadata_enabled_mvt_disabled(self):
@@ -140,9 +140,9 @@ class IOSBackupTests(unittest.TestCase):
         folder = F.write_ios_backup(str(self.dir / "b"), spy=True)
         code, data, text = self.scan(folder)
         console = "\n".join(self.lines)
-        log = (self.dir / "out" / "scan.log").read_text(encoding="utf-8")
+        log = F.read_out(self.dir / "out", "scan.log")
         self.assertIn("backup_read", log)
-        self.assertIn("product_type='iPhone8,1'", log)
+        self.assertIn("product_type=iPhone8,1", log)
         self.assertNotRegex(log.lower(), r"pass(code|word)")
         for label, value in F.IOS_PII.items():
             for blob, where in ((text, "txt"), (json.dumps(data), "json"), (console, "console"), (log, "scan.log")):
@@ -220,12 +220,13 @@ class IOSBackupTests(unittest.TestCase):
         F.write_ios_backup(str(root))
         (root / "not-a-backup").mkdir()
         with enabled():
-            code = cli.main(["ios-list", "--root", str(root)], out=self.lines.append)
+            code = cli.main(["ios-list", "--root", str(root)], ask=lambda p, it=iter(CONSENT): next(it), out=self.lines.append)
         self.assertEqual(code, 0)
-        self.assertEqual(len(self.lines), 1)
-        self.assertIn("iPhone8,1, iOS 15.8.3, backup 2026-12-15, encrypted: yes", self.lines[0])
+        listed = [l for l in self.lines if l[:2] == "1."]
+        self.assertEqual(len([l for l in self.lines if l[:1].isdigit() and l[1:2] == "."]), 1)
+        self.assertIn("iPhone8,1, iOS 15.8.3, backup 2026-12-15, encrypted: yes", listed[0])
         for key in ("device_name", "serial", "imei", "phone"):
-            self.assertNotIn(F.IOS_PII[key], self.lines[0])
+            self.assertNotIn(F.IOS_PII[key], "\n".join(self.lines))
 
     def test_no_network(self):
         folder = F.write_ios_backup(str(self.dir / "b"))

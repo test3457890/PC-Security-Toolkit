@@ -138,7 +138,7 @@ IOS_SPY_APP = "com.example.fakespy.ios"
 
 def write_ios_backup(root, *, product="iPhone8,1", version="15.8.3", apps=("com.apple.mobilesafari", "com.example.notes"),
                      encrypted=True, passcode=True, state="finished", spy=False, jailbreak=False,
-                     skip=(), manifest_apps=True, info_apps=True):
+                     skip=(), manifest_apps=True, info_apps=True, build="19H384"):
     import os
     folder = os.path.join(root, IOS_PII["udid"])
     os.makedirs(folder)
@@ -146,13 +146,13 @@ def write_ios_backup(root, *, product="iPhone8,1", version="15.8.3", apps=("com.
     info = {"Device Name": IOS_PII["device_name"], "Display Name": IOS_PII["device_name"], "Serial Number": IOS_PII["serial"],
             "IMEI": IOS_PII["imei"], "Phone Number": IOS_PII["phone"], "ICCID": IOS_PII["iccid"], "GUID": IOS_PII["guid"],
             "Target Identifier": IOS_PII["udid"], "Unique Identifier": IOS_PII["udid"], "Product Type": product,
-            "Product Version": version, "Build Version": "19H384", "iTunes Version": "12.13",
+            "Product Version": version, "Build Version": build, "iTunes Version": "12.13",
             "Last Backup Date": _dt.datetime(2026, 12, 15, 20, 0, 0)}
     if info_apps:
         info["Installed Applications"] = apps
     manifest = {"IsEncrypted": encrypted, "WasPasscodeSet": passcode, "Version": "10.0",
                 "Lockdown": {"DeviceName": IOS_PII["device_name"], "SerialNumber": IOS_PII["serial"],
-                             "UniqueDeviceID": IOS_PII["udid"], "ProductType": product, "ProductVersion": version, "BuildVersion": "19H384"}}
+                             "UniqueDeviceID": IOS_PII["udid"], "ProductType": product, "ProductVersion": version, "BuildVersion": build}}
     if manifest_apps:
         manifest["Applications"] = {a: {"CFBundleIdentifier": a} for a in apps}
     status = {"SnapshotState": state, "IsFullBackup": False, "Version": "3.3", "BackupState": "new",
@@ -169,3 +169,44 @@ def write_ios_backup(root, *, product="iPhone8,1", version="15.8.3", apps=("com.
     with open(os.path.join(folder, "3d", "3d0d7e5fb2ce288813306e4d4636395e047a3d28"), "wb") as h:
         h.write(b"synthetic encrypted blob")
     return folder
+
+
+# ---------------------------------------------------------------------------- report storage helpers
+# On Windows the real storage checks run (BitLocker or DPAPI, ACL read-back). Elsewhere encrypted
+# storage cannot be verified, so the scanner refuses to write; tests replace only that one check
+# and keep a reference to the real function so its refusal is tested too.
+import os as _os
+from pathlib import Path
+import sys as _sys
+
+_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Engine"))
+from mobile_scanner import storage as _storage  # noqa: E402
+
+REAL_VERIFY_ENCRYPTED = getattr(_storage, "_real_verify_encrypted", _storage.verify_encrypted)
+_storage._real_verify_encrypted = REAL_VERIFY_ENCRYPTED
+if _os.name != "nt":
+    _storage.verify_encrypted = lambda path: "test-unencrypted"
+
+
+def _resolve(out, name):
+    out = Path(out)
+    for candidate in (out / name, out / (name + _storage.PROTECTED_SUFFIX)):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def has_out(out, name):
+    return _resolve(out, name) is not None
+
+
+def read_out(out, name):
+    path = _resolve(out, name)
+    if path is None:
+        raise FileNotFoundError(name)
+    return _storage.read_report_file(str(path))
+
+
+def out_names(out):
+    return sorted(p.name[:-len(_storage.PROTECTED_SUFFIX)] if p.name.endswith(_storage.PROTECTED_SUFFIX) else p.name
+                  for p in Path(out).iterdir())

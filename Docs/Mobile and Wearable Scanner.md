@@ -22,7 +22,11 @@ It needs Python 3.9 or later and uses only the standard library. Nothing is inst
 - `0`: report written
 - `2`: consent refused; nothing was read or written
 - `3`: method disabled
-- `4`: input or output refused
+- `4`: input or output refused (including output storage that cannot be verified as encrypted)
+- `5`: internal error; a "Scan incomplete" report and `scan.log` are still written
+- `2` is also used when a scan is stopped part-way (Ctrl+C or the window closed): a "Scan incomplete" report replaces any partial one
+
+`python -m mobile_scanner view --folder <report folder>` shows `report.txt`, decrypting a `.protected` report for the Windows account that created it.
 
 ## Methods
 
@@ -33,7 +37,7 @@ It needs Python 3.9 or later and uses only the standard library. Nothing is inst
 | Live Android inspection over ADB | Disabled | Roadmap, Option C (D2). The Android SDK licence purpose question is still open |
 | AndroidQF collection | Disabled | Roadmap (D2). It writes and runs a collector on the device |
 | Wear OS over wireless debugging | Disabled | Depends on a reviewed AOSP adb (D3, research only) |
-| iPhone/iPad backup description files (`ios-backup`, `ios-list`) | **Enabled** (owner, 2026-12-16) | Reads only Info.plist, Manifest.plist and Status.plist, with no password, no MVT and no decryption. Tested on synthetic backups. It stays off until the owner resolves assessment 5.4 (a)–(c), because those questions ask exactly whether a third-party tool may read backup files the user created |
+| iPhone/iPad backup description files (`ios-backup`, `ios-list`) | **Enabled** (owner, 2026-12-16) | Reads only Info.plist, Manifest.plist and Status.plist, with no password, no MVT and no decryption. Tested on synthetic backups. Enabled after the owner's review of assessment 5.4; the Apple Devices licence item stays open for the independent review |
 | iPhone/iPad encrypted backup with MVT | Disabled | Apple licensing questions (D5) and the open MVT licence questions |
 | Apple Watch via the iPhone backup | Disabled | Depends on the iOS method |
 | Garmin / Fitbit account export review | Disabled | Not researched. The `unsupported` command gives a manual checklist |
@@ -53,7 +57,7 @@ A disabled method raises `MethodDisabled` in code (`methods.require`). Its comma
   | Known indicator detected | an exact app-identifier match |
   | Suspicious finding requiring review | jailbreak tools listed (Cydia, Sileo, unc0ver, TrollStore and others) |
   | Security configuration concern | the backup is unencrypted, or no passcode was set |
-  | Scan incomplete | no app list, the backup is unfinished, files are missing, or no indicator list was supplied |
+  | Scan incomplete | no app list, the backup is unfinished, files are missing, no indicator list was supplied, or the lists contain no usable app indicators |
 
 - **The report's "Checks to do on the device yourself" section** covers what backup metadata cannot show. Most iPhone monitoring works through iCloud account access or management profiles. The section points the user to:
   - VPN & Device Management profiles
@@ -61,7 +65,8 @@ A disabled method raises `MethodDisabled` in code (`methods.require`). Its comma
   - Safety Check on iOS 16 or later (an iPhone 6s cannot run iOS 16)
   - updating iOS
 - The microphone and camera dots are not mentioned as proof either way. Malicious code with system-level access may avoid them.
-- Device identifiers (name, serial, IMEI, phone number, ICCID, UDID) are masked everywhere, including the console output of `ios-list`.
+- Device identifiers (name, serial, IMEI, phone number, ICCID, UDID) are masked in reports and the log. `ios-list` prints each backup's folder path on the console (so it can be passed to `--backup`), only after consent.
+- **Format checks:** model code, iOS version and build are shown only if they match Apple's formats (for example `iPhone8,1`, `15.8.3`, `19H384`). A value in any other format, such as a name placed in the build field, is withheld and the report says so. Android manufacturer, model, version, patch level and boot state are checked the same way (`validate.py`); a model is shown only if it looks like a model code.
 
 **Licence status (assessment 5.4, revision 4):**
 
@@ -71,35 +76,54 @@ A disabled method raises `MethodDisabled` in code (`methods.require`). Its comma
 
 ## Dashboard button
 
-Owner Mode > 📱 tab > **🛡️ Phone & Watch Check** opens `python -m mobile_scanner guided --pause` in a new console window (`/api/privacy-open`, target `phone-check`). The guided menu works like this:
+Owner Mode > 📱 tab > **🛡️ Phone & Watch Check** opens `python -I -B Engine\run_mobile_scanner.py guided --pause` in a new console window (`/api/privacy-open`, target `phone-check`). The guided menu works like this:
 
-- **iPhone/iPad:** it lists backups in the standard folders, or you paste a folder path.
+- **iPhone/iPad:** it asks for consent first (listing opens the description files of every backup in the standard folders), then lists the backups, or you paste a folder path. The same consent covers the scan; it is not asked twice.
 - **Android/Wear OS:** you paste the path of the bug report file.
 - **Other devices:** it gives guidance only.
 - **Indicator lists:** it asks for them and links to the Echap list. It never downloads anything.
 - **Reports:** they go to `Reports\Phone check <date time>`.
 
-Python 3 must already be installed: the server looks for the `py` launcher or a real `python.exe`, and ignores the Microsoft Store shortcut. If Python is missing, the server opens python.org and says so; it never installs anything. Guest Mode refuses the endpoint (403), and Guest builds do not contain the scanner.
+Python 3.9 or later from python.org must already be installed. The server (`Find-TrustedPython`) accepts only a `python.exe` that is registered under the PEP 514 registry keys (`HKLM`/`HKCU\Software\Python\PythonCore\<version>\InstallPath`) and carries a valid Authenticode signature from the Python Software Foundation. It does not use PATH, the `py` launcher (or its `py.ini` / `PY_PYTHON` settings), the Microsoft Store alias, links or network paths. It starts Python in isolated mode (`-I`: PYTHON* variables, user site-packages and the current folder are ignored), through `run_mobile_scanner.py`, which refuses to run without `-I` and checks that the scanner loaded from the toolkit's own folder. If no verified Python is found, the server opens python.org and says so; it never installs anything. Guest Mode refuses the endpoint (403), and Guest builds do not contain the scanner.
+
+## Report storage (encrypted, verified)
+
+Reports are sensitive, so they are written only where encryption is verified. Folder permissions are applied too, but they are not treated as encryption.
+
+- **Windows, BitLocker on:** if the output drive reports BitLocker protection **On** (read without admin rights through the Windows shell property `System.Volume.BitLockerProtection`; only the value "on" counts), the files are written normally.
+- **Windows, anything else:** every file (`report.json`, `report.txt`, `scan.log`) is encrypted to the current Windows account with DPAPI (`CryptProtectData`) and saved with a `.protected` ending. The scanner decrypts each file again before saving to prove it worked. Open them with `python -m mobile_scanner view --folder <folder>` or the guided menu's "show the report" step. Only the same Windows account can open them.
+- **Mac:** FileVault must report on (`fdesetup isactive`).
+- **Anything else:** refused (exit 4), because encryption cannot be verified.
+- **Before anything is created** the output path is checked. Refused: network and UNC paths, `\\?\` device paths, alternate data streams, links, junctions or other reparse points anywhere on the path, cloud-synced folders (OneDrive, Dropbox, Google Drive, iCloud Drive: they would upload the report), folders inside the backup or the standard backup folders, and folders that already contain files.
+- **Permissions (Windows):** the folder ACL is set to the current user and SYSTEM, with inheritance removed, then **read back and verified**: it must be protected, and every entry must belong to the user's SID or SYSTEM. Otherwise nothing is written.
+- **No partial reports:** files are written under temporary names and renamed into place only after all of them were written. A crash, a full disk or Ctrl+C never leaves half a report under a final name.
+
+DPAPI protects the files against other accounts and against someone who copies the files or the drive without the user's Windows password. It does not protect against malware running as the same user, or someone who knows the user's password. A dedicated design assessment for encrypted storage and cryptographic erasure (AES-256-GCM, per-scan keys, modes, NIST SP 800-88) is being written separately for independent review.
+
+## Older phone tools (switched off)
+
+The 📱 tab's older tools (USB device scan, adb app removal, libimobiledevice pair/backup actions, and the MVT and AndroidQF windows: routes `/api/mobile-scan`, `/api/android-uninstall`, `/api/apple-action`, `/api/apple-spyware-check`, `/api/android-spyware-check`) do not follow the phone check's consent, encryption and read-only rules. They are switched off (`$legacyMobileRoutesEnabled = $false` in the server and `LEGACY_MOBILE_DISABLED` in the dashboard) and return a "switched off pending review" message before running anything. Their code is kept for the independent review.
 
 ## Scan log (`scan.log`)
 
-Every scan writes `scan.log` next to `report.json` and `report.txt`, in the same folder that only your account can open. `--verbose` (on `bugreport`, `ios-backup` and `guided`) also prints the log lines to the console.
+Every scan writes `scan.log` next to `report.json` and `report.txt`, in the same encrypted, restricted folder. `--verbose` (on `bugreport`, `ios-backup` and `guided`) also prints the log lines to the console.
+
+The log is **structured**: only events from a fixed list, each with only its listed fields. Every value must be a boolean, a number or a short token (letters, digits and `. _ , : + -`, no spaces); anything else is written as `[withheld]`. So free text, such as messages, paths, names or file contents, cannot reach the log even by mistake.
 
 - **What it records:**
   - the start: version, Python, OS and command
   - consent given (yes/no only)
-  - each indicator list: source, counts, date, hash prefix
+  - each indicator list: source, whether it has usable indicators, counts, date, hash prefix
   - the source: size and hash prefix
-  - parse statistics: lines, sections found, package, permission and admin counts, device class, skipped entries
-  - for iPhone/iPad: model code, iOS version, encrypted, finished, app count (whether a passcode was set appears only in the report, so no passcode-related field reaches the log)
-  - whether the source was unchanged
+  - parse statistics: lines, number of sections and which of the expected sections were found, package, permission and admin counts, device class, skipped entries
+  - for iPhone/iPad: model code and iOS version (only if they match the expected format), encrypted, finished, app count
+  - whether the source was unchanged, how the output is encrypted
   - the overall result and counts per classification
   - timings for every step
-- **What it never records:** paths, names, serial numbers, phone numbers, e-mail addresses, package lists or file contents. Strings pass through the same redactor as the report. Input and output paths, the home folder and the user name are masked. Absolute paths in error messages become `[path]`.
-- **Errors:** an unexpected error is caught. The log keeps the error type and a scrubbed traceback that shows where in the toolkit it failed. A "Scan incomplete" report, "The scanner stopped because of an internal error", is still written, and the exit code is 5.
+- **Errors:** an unexpected error is caught. The log records only the exception type (standard Python types; any other type is written as `Other`) and the file, line and function inside the scanner where it happened. **Exception messages and tracebacks are never written**, because they can contain input data. A "Scan incomplete" report, "The scanner stopped because of an internal error", is still written, and the exit code is 5.
 - **Refusals:** a consent refusal writes nothing, not even a log.
 
-For the live test, `scan.log` is the file to send back to the developer when something looks wrong.
+The log is designed to hold no personal data, and tests check this with synthetic names, paths and identifiers. That has not yet been confirmed by the independent review, so **read the log yourself before showing it to anyone**.
 
 ## After a check: remove or protect the files
 
@@ -132,8 +156,15 @@ The iOS reader is approved. This test still needs the independent review and the
 2. Plug in the iPhone, tap **Trust**, tick **Encrypt local backup**, choose a password, then **Back Up Now** (https://support.apple.com/en-us/108967). The password goes into Apple's app only.
 3. Optional: download `ioc.stix2` from https://github.com/AssoEchap/stalkerware-indicators.
 4. Start the toolkit in Owner Mode, open the 📱 tab and click **Start phone check**. Choose 1, pick the backup, give the indicator file, and answer the consent questions.
-5. If anything goes wrong, or the result looks wrong, keep `scan.log` from the report folder. It holds no personal data and shows each step and any error.
+5. If anything goes wrong, or the result looks wrong, keep `scan.log` from the report folder. It shows each step and any error. Read it yourself before showing it to anyone. If the PC has no BitLocker, the files end in `.protected`; use the menu's "show the report" step or `view` to read them.
 6. Expected for an iPhone 6s: model `iPhone8,1`, iOS 15.x, "encrypted: yes", and the report's "Checks to do on the device yourself" section. Record what happened, including anything misread, in `Docs/Integration Test Report.md`.
+
+## Indicator rules
+
+- Only a supported STIX pattern subset is read: comparisons with `=` on `app:id` or `domain-name:value`, joined only by `OR`. Patterns with `AND`, `NOT`, other operators (`!=`, `LIKE`, `MATCHES`, `IN`), qualifiers (`WITHIN`, `REPEATS`, `START`/`STOP`, `FOLLOWEDBY`), other object types or a non-STIX `pattern_type` are counted as "not applicable", because reading only part of them could change their meaning.
+- Domains match whole names. Indicator `evil.com` matches `evil.com` exactly ("Known indicator detected") and `a.evil.com` as a subdomain ("Suspicious finding requiring review", medium). It never matches `evil.com.example.org` or `notevil.com`. Domain names are extracted from the report text as whole host names, so `example.com.evil.test` is read as that name, never as `example.com`.
+- "No known indicators detected" needs at least one usable indicator of the kind the scan can check (app or domain for Android; app for iPhone/iPad). An empty list, or one with only unsupported indicators, makes the result "Scan incomplete".
+- The report names each list by its source (for example "Echap stalkerware-indicators file") and SHA-256, not by its file name. Threat names are shown only if they are short, plain text.
 
 ## Security architecture
 
@@ -143,12 +174,12 @@ The iOS reader is approved. This test still needs the independent review and the
 | Authorized connections only | No device connection exists. The only input is a file the user selected. |
 | Read-only inspection; preserve source files | The file is opened read-only and hashed before and after the scan. A change is reported as "Scan incomplete". Archives are read in memory and **never extracted**. |
 | Local processing; no uploads | The package does not import any network module. A test blocks sockets and the scan still completes. |
-| Protect temporary forensic data | Nothing is extracted, so no temporary forensic files exist. The only output is the redacted report. |
-| Restricted permissions | The output folder must be new or empty. It gets mode 0700 on macOS/Linux. On Windows it gets `icacls /inheritance:r` with access only for the current user SID and SYSTEM. Files are created with `O_EXCL` and are never overwritten. |
+| Protect temporary forensic data with encryption | Nothing is extracted, so no temporary forensic files exist. The redacted report is written only to verified encrypted storage (BitLocker on, otherwise per-file DPAPI encryption to the user's Windows account, or FileVault on a Mac); otherwise nothing is written. See "Report storage". |
+| Restricted permissions | The output path is checked before anything is created (no network paths, links, junctions, reparse points, cloud-synced folders or source folders). The folder must be new or empty. It gets mode 0700 on macOS/Linux. On Windows it gets `icacls /inheritance:r` with access only for the current user SID and SYSTEM, and the ACL is read back and verified. Files are staged with `O_EXCL` and renamed into place only when all were written; nothing is overwritten. |
 | Never retain passwords or credentials | No password is ever requested. Phase 1 needs none: the device passcode and the backup password are not involved. |
 | Redact personal information | Every evidence string and the device label pass through `redact.py`. It masks e-mail addresses, URL paths, MAC and IP addresses, coordinates, IMEI/MEID/ICCID/IMSI, long numbers, phone numbers, account names and SSIDs. It also masks the device serial and similar properties exactly. Package names and indicator values are kept because they are the evidence. Raw report text is never written. |
 | Disconnect safely | There is no connection. File handles are closed even when parsing fails. |
-| Never root, exploit, bypass, install, modify, delete, quarantine or execute | The package has no device, adb, install or delete code. A test checks the source for process launches; `storage.py` is the only module that starts a process, and only for `whoami` and `icacls` on the output folder. |
+| Never root, exploit, bypass, install, modify, delete, quarantine or execute | The package has no device, adb, install or delete code. A test checks the source for process launches; `storage.py` is the only module that starts a process: `whoami`, `icacls` and `powershell.exe` (by absolute path from the Windows API, read-only: the BitLocker status and the folder ACL) on Windows, and `/usr/bin/fdesetup isactive` on a Mac. |
 | Guest builds | `Engine/mobile_scanner/` and its tests are not in `Build Preview.py`. `Tests/test_package_integration.py` fails if any of them appear in the Guest ZIP. |
 
 ### Hostile input handling (`safeinput.py`)

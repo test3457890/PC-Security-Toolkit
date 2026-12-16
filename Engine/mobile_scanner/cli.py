@@ -14,7 +14,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from . import __version__, analysis, bugreport, consent, indicators, ios_backup, methods, runlog, safeinput, storage
+from . import __version__, analysis, validate, bugreport, consent, indicators, ios_backup, methods, runlog, safeinput, storage
 from . import report as R
 from .redact import Redactor
 
@@ -63,24 +63,36 @@ def _start(command, args, out):
     return _Run.log
 
 
-def _write(folder, rep: R.Report, out):
+CLASS_KEYS = {R.KNOWN: "known", R.SUSPICIOUS: "suspicious", R.CONFIG: "config", R.NONE_KNOWN: "none_known",
+              R.UNSUPPORTED: "unsupported", R.INCOMPLETE: "incomplete"}
+
+
+def _write(output: storage.Output, rep: R.Report, out):
     text, data = rep.to_text(), rep.to_json()
     R.assert_not_overstated(text)
     R.assert_not_overstated(data)
-    storage.write_new(folder, "report.json", data)
-    storage.write_new(folder, "report.txt", text)
     counts = {}
     for f in rep.findings:
-        counts[f.classification] = counts.get(f.classification, 0) + 1
-    if _Run.log is not None:
-        _Run.log.step("report_written", overall=rep.overall, findings=len(rep.findings),
-                      **{c.split()[0].lower() + "_" + c.split()[1].lower(): n for c, n in counts.items()})
-        storage.write_new(folder, "scan.log", _Run.log.text())
+        counts[CLASS_KEYS[f.classification]] = counts.get(CLASS_KEYS[f.classification], 0) + 1
+    try:
+        output.stage("report.json", data)
+        output.stage("report.txt", text)
+        if _Run.log is not None:
+            _Run.log.step("report_written", overall=CLASS_KEYS[rep.overall], findings=len(rep.findings),
+                          encryption=output.encryption, **counts)
+            output.stage("scan.log", _Run.log.text())
+        output.commit()
+    except BaseException:
+        output.discard()
+        raise
     _Run.written = True
     out(f"Overall result: {rep.overall}")
-    out(f"Report written to {folder} (readable only by your account). Nothing was uploaded.")
+    how = {"bitlocker": "on a BitLocker-encrypted drive", "filevault": "on a FileVault-encrypted disk",
+           "dpapi": "encrypted to your Windows account (files end in .protected; open them with the 'view' command)"}.get(output.encryption, "")
+    out(f"Report written to {output.path}, {how}, readable only by your account. Nothing was uploaded.")
     if _Run.log is not None:
-        out("A step-by-step log (no personal data) was saved as scan.log in the same folder.")
+        out("A step-by-step log was saved as scan.log in the same folder. It is designed to hold no personal data; "
+            "read it yourself before showing it to anyone.")
 
 
 def _internal_error(exc, out):
@@ -94,19 +106,42 @@ def _internal_error(exc, out):
             rep.findings.append(R.Finding(R.INCOMPLETE, "The scanner stopped because of an internal error",
                                           [f"Error type: {type(exc).__name__} (details in scan.log)"], "Scanner", "n/a",
                                           "Nothing after the error was analysed. This says nothing about the device.",
-                                          ["Send scan.log to the toolkit developer; it contains no personal data.",
-                                           "Do not rely on this scan. Try again with a new export or backup."]))
+                                          ["Do not rely on this scan. Try again with a new export or backup.",
+                                           "Keep scan.log for troubleshooting. Read it yourself before showing it to anyone."]))
             rep.limitations = ["The scan did not finish."]
             _write(_Run.folder, rep, out)
         except Exception as inner:  # last resort: at least keep the log
-            log.error("writing error report", inner)
+            log.error("writing_error_report", inner)
             try:
-                storage.write_new(_Run.folder, "scan.log", log.text())
-            except OSError:
-                pass
+                _Run.folder.discard()
+                _Run.folder.stage("scan.log", log.text())
+                _Run.folder.commit()
+            except Exception:
+                _Run.folder.discard()
     out(f"The scanner hit an internal error ({type(exc).__name__}). Nothing on the device or the source file was changed."
         + (" Details are in scan.log." if _Run.folder else " Run again with --verbose to see the log."))
     return 5
+
+
+def _interrupted(out):
+    """Ctrl+C or a closed window during a scan: never leave a partial report."""
+    log = _Run.log
+    if log is not None:
+        log.step("interrupted")
+    if log is not None and _Run.folder and not _Run.written:
+        try:
+            _Run.folder.discard()
+            rep = R.Report(device={"type": "unknown", "label": "unknown"}, method=_Run.method, consent={},
+                           source_file={"unchanged": None}, created=_now())
+            rep.findings.append(R.Finding(R.INCOMPLETE, "The scan was stopped before it finished", ["Stopped by the user"],
+                                          "Scanner", "n/a", "Nothing was analysed to the end. This says nothing about the device.",
+                                          ["Run the scan again and let it finish."]))
+            rep.limitations = ["The scan did not finish."]
+            _write(_Run.folder, rep, out)
+        except Exception:
+            pass
+    out("Stopped. Nothing more was read; no partial report was left behind.")
+    return 2
 
 
 def cmd_methods(args, out):
@@ -153,20 +188,21 @@ def cmd_bugreport(args, ask, out):
         return 2
     log.step("consent", given=True, other_data_owners=record["other_data_owners"])
     try:
+        storage.check_output_path(args.output, forbidden_parents=[])
         sets = _load_indicator_sets(args)
         _log_sets(log, sets)
         info = safeinput.describe_source(args.file)
-    except (indicators.IndicatorError, safeinput.InputRejected) as exc:
+    except (indicators.IndicatorError, safeinput.InputRejected, storage.OutputRefused) as exc:
         out(f"Stopped: {exc} Nothing was written.")
         return 4
     log.step("source", size=info.size, sha256_prefix=info.sha256[:12])
     try:
-        folder = storage.prepare_output(args.output)
+        folder = storage.prepare_output(args.output, forbidden_parents=[])
     except (storage.OutputRefused, OSError) as exc:
         out(f"Stopped: {exc}")
         return 4
     _Run.folder = folder
-    log.step("output_ready", restricted=True)
+    log.step("output_ready", restricted=True, encryption=folder.encryption)
     redact = Redactor()
     log.redact = redact
     findings, br, problem = [], None, None
@@ -175,9 +211,10 @@ def cmd_bugreport(args, ask, out):
             br = bugreport.parse(lines)
     except safeinput.InputRejected as exc:
         problem = str(exc)
-        log.step("input_rejected", reason=problem)
+        log.step("input_rejected", reason=exc.code if hasattr(exc, "code") else "rejected")
     if br is not None:
-        log.step("parsed", kind=info.kind, lines=br.lines, sections=",".join(sorted(br.sections))[:MAX_SECTIONS_LOG],
+        log.step("parsed", kind=info.kind, lines=br.lines, sections=len(br.sections),
+                 known_sections=",".join(sorted(x.replace("service:", "") for x in br.sections if x in KNOWN_SECTIONS)), domains_truncated=br.domains_truncated,
                  properties=len(br.props), packages=len(br.packages), system_packages=sum(p.system for p in br.packages.values()),
                  accessibility=len(br.accessibility), admins=len(br.device_admins), domains=len(br.domains),
                  device_class=br.device_class, skipped_entries=len(info.skipped), notes=len(info.notes))
@@ -188,9 +225,18 @@ def cmd_bugreport(args, ask, out):
             method_key = "wearos-bugreport-file"
             methods.require(method_key)
         findings = analysis.analyse(br, sets, redact)
-        label = " ".join(x for x in (br.props.get("ro.product.manufacturer"), br.props.get("ro.product.model")) if x) or "Android device"
-        device = {"type": device_type, "label": redact(f"{label} (Android {br.props.get('ro.build.version.release', '?')})"),
-                  "security_patch": br.props.get("ro.build.version.security_patch"), "report_lines": br.lines}
+        maker = validate.manufacturer(br.props.get("ro.product.manufacturer"))
+        model = validate.model(br.props.get("ro.product.model"))
+        release = validate.value("android_release", br.props.get("ro.build.version.release"))
+        label = " ".join(x for x in (maker, model) if x) or "Android device"
+        device = {"type": device_type, "label": redact(f"{label} (Android {release or '?'})"),
+                  "security_patch": validate.value("android_patch", br.props.get("ro.build.version.security_patch")),
+                  "report_lines": br.lines}
+        if br.props.get("ro.product.model") and not model:
+            redact.add_secret(br.props["ro.product.model"])
+            extra_withheld = ["The device model name was not shown because it did not look like a model code."]
+        else:
+            extra_withheld = []
     else:
         device = {"type": "unknown", "label": "unknown (report could not be read)"}
         findings.append(R.Finding(R.INCOMPLETE, "The bug report could not be read safely", [problem], "Input checks", "n/a",
@@ -198,6 +244,8 @@ def cmd_bugreport(args, ask, out):
     if info.notes:
         findings.append(R.Finding(R.INCOMPLETE, "Some archive entries were skipped for safety", sorted(set(info.notes)),
                                   "Input checks", "n/a", "Skipped entries were not analysed.", ["Export a new bug report if this is unexpected."]))
+    if br is None:
+        extra_withheld = []
     if info.skipped:
         extra_limits = [f"{len(info.skipped)} other archive entr{'y was' if len(info.skipped) == 1 else 'ies were'} ignored for safety "
                         f"({'; '.join(sorted(set(info.skipped)))}). Only the main report text is analysed."]
@@ -224,7 +272,7 @@ def cmd_bugreport(args, ask, out):
     rep.limitations = ["Bug report contents vary by manufacturer and Android version.",
                        "Indicator lists cover only known threats, up to the list date shown.",
                        "Behaviour-based items are prompts for review, not proof of infection.",
-                       f"Scanner {__version__}; parser validated on synthetic reports only."] + extra_limits
+                       f"Scanner {__version__}; parser validated on synthetic reports only."] + extra_limits + extra_withheld
     rep.cleanup = CLEANUP_ANDROID
     if device.get("type") == "wear-os":
         rep.limitations.append("Wear OS: no indicator lists target watches specifically, and watch bug reports may omit sections.")
@@ -232,12 +280,12 @@ def cmd_bugreport(args, ask, out):
     return 0
 
 
-MAX_SECTIONS_LOG = 100
+KNOWN_SECTIONS = {"getprop", "service:package", "service:device_policy", "service:accessibility", "service:settings"}
 
 
 def _log_sets(log, sets):
     for s_ in sets:
-        log.step("indicators", source=s_.source, apps=len(s_.apps), domains=len(s_.domains),
+        log.step("indicators", source=s_.source, usable=bool(s_.apps or s_.domains), apps=len(s_.apps), domains=len(s_.domains),
                  not_applicable=s_.unsupported, newest=s_.modified or "unknown", sha256_prefix=s_.sha256[:12])
 
 
@@ -249,22 +297,33 @@ def _load_indicator_sets(args):
     return sets
 
 
-def cmd_ios_list(args, out):
-    methods.require("ios-backup-metadata")
-    roots = [args.root] if args.root else ios_backup.default_backup_roots()
-    found = 0
+def _discover_backups(roots):
+    """Read the description files of each backup under the roots. Call only after consent."""
+    found = []
     for root in roots:
-        if not os.path.isdir(root) or os.path.islink(root):
+        if not os.path.isdir(root) or os.path.islink(root) or storage.has_reparse_point(root):
             continue
-        for name in sorted(os.listdir(root)):
-            folder = os.path.join(root, name)
+        for name in sorted(os.listdir(root))[:200]:
             try:
-                b = ios_backup.read(folder)
+                found.append(ios_backup.read(os.path.join(root, name)))
             except (ios_backup.BackupRejected, OSError):
                 continue
-            found += 1
-            out(f"{found}. {b.product_type or 'unknown model'}, iOS {b.version or '?'}, backup {b.backup_date or 'date unknown'}, "
-                f"encrypted: {'yes' if b.encrypted else 'no' if b.encrypted is False else 'unknown'}\n   {folder}")
+    return found
+
+
+def cmd_ios_list(args, ask, out):
+    methods.require("ios-backup-metadata")
+    try:
+        consent.obtain(ask, out, kind="ios-list")
+    except consent.ConsentRefused as exc:
+        out(f"Stopped: {exc} No backup was opened.")
+        return 2
+    roots = [args.root] if args.root else ios_backup.default_backup_roots()
+    found = 0
+    for b in _discover_backups(roots):
+        found += 1
+        out(f"{found}. {b.product_type or 'unknown model'}, iOS {b.version or '?'}, backup {b.backup_date or 'date unknown'}, "
+            f"encrypted: {'yes' if b.encrypted else 'no' if b.encrypted is False else 'unknown'}\n   {b.folder}")
     if not found:
         out("No iPhone or iPad backups were found in: " + "; ".join(roots) +
             "\nMake an encrypted backup with iTunes, the Apple Devices app or Finder first, or pass --root.")
@@ -276,26 +335,27 @@ def cmd_ios_backup(args, ask, out):
     methods.require(method_key)
     log = _start("ios-backup", args, out)
     _Run.method = methods.METHODS[method_key].title
-    try:
-        record = consent.obtain(ask, out, kind="ios-backup")
-    except consent.ConsentRefused as exc:
-        out(f"Stopped: {exc} Nothing was read or written.")
-        return 2
+    record = getattr(args, "consent_record", None)
+    if record is None:
+        try:
+            record = consent.obtain(ask, out, kind="ios-backup")
+        except consent.ConsentRefused as exc:
+            out(f"Stopped: {exc} Nothing was read or written.")
+            return 2
     log.step("consent", given=True, other_data_owners=record["other_data_owners"])
     try:
+        # The output location is checked before the backup is read and before anything is created.
+        storage.check_output_path(args.output, forbidden_parents=[args.backup] + ios_backup.default_backup_roots())
         sets = _load_indicator_sets(args)
         _log_sets(log, sets)
         b = ios_backup.read(args.backup)
-    except (indicators.IndicatorError, ios_backup.BackupRejected) as exc:
+    except (indicators.IndicatorError, ios_backup.BackupRejected, storage.OutputRefused) as exc:
         out(f"Stopped: {exc} Nothing was written.")
         return 4
     try:
-        folder = storage.prepare_output(args.output)
+        folder = storage.prepare_output(args.output, forbidden_parents=[b.folder] + ios_backup.default_backup_roots())
     except (storage.OutputRefused, OSError) as exc:
         out(f"Stopped: {exc}")
-        return 4
-    if os.path.commonpath([os.path.abspath(folder), b.folder]) == b.folder:
-        out("Stopped: the output folder must not be inside the backup folder.")
         return 4
     _Run.folder = folder
     redact = Redactor()
@@ -354,6 +414,22 @@ CLEANUP_IOS = ["Delete the iPhone/iPad backup in Apple's app when you are finish
 CLEANUP_ANDROID = ["Delete the bug report .zip from this PC and from the device's Downloads/bug report list when you are finished: it contains a detailed snapshot of the device."] + CLEANUP_COMMON
 
 
+def cmd_view(args, out):
+    """Show report.txt from a report folder, decrypting a .protected file for the current Windows user."""
+    folder = os.path.abspath(args.folder)
+    for name in ("report.txt", "report.txt" + storage.PROTECTED_SUFFIX):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path) and not os.path.islink(path):
+            try:
+                out(storage.read_report_file(path))
+            except (storage.OutputRefused, OSError, UnicodeDecodeError):
+                out("The report could not be opened. Encrypted reports open only for the Windows account that created them.")
+                return 4
+            return 0
+    out("No report.txt was found in that folder.")
+    return 4
+
+
 def default_output():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(root, "Reports", "Phone check " + datetime.now().strftime("%Y-%m-%d %H-%M-%S"))
@@ -394,6 +470,12 @@ def cmd_guided(args, ask, out):
     output = default_output()
     result = _guided_choice(choice, output, ask, out)
     if result == 0 and os.path.isdir(output):
+        try:
+            show = ask("\nPress V and Enter to show the report here, or just Enter to skip: ").strip().upper() == "V"
+        except (EOFError, KeyboardInterrupt):
+            show = False
+        if show:
+            cmd_view(argparse.Namespace(folder=output), out)
         out("\nWhen you are done, remove or protect the files (also listed at the end of report.txt):")
         for step in (CLEANUP_IOS if choice == "1" else CLEANUP_ANDROID if choice == "2" else CLEANUP_COMMON[1:]):
             out("  - " + step)
@@ -403,14 +485,12 @@ def cmd_guided(args, ask, out):
 def _guided_choice(choice, output, ask, out):
     if choice == "1":
         methods.require("ios-backup-metadata")
-        backups = []
-        for root in ios_backup.default_backup_roots():
-            if os.path.isdir(root) and not os.path.islink(root):
-                for name in sorted(os.listdir(root)):
-                    try:
-                        backups.append(ios_backup.read(os.path.join(root, name)))
-                    except (ios_backup.BackupRejected, OSError):
-                        continue
+        try:
+            record = consent.obtain(ask, out, kind="ios-list")
+        except consent.ConsentRefused as exc:
+            out(f"Stopped: {exc} No backup was opened and nothing was written.")
+            return 2
+        backups = _discover_backups(ios_backup.default_backup_roots())
         if backups:
             for n, b in enumerate(backups, 1):
                 out(f"  {n}  {b.product_type or 'unknown model'}, iOS {b.version or '?'}, backup {b.backup_date or 'date unknown'}, "
@@ -425,7 +505,8 @@ def _guided_choice(choice, output, ask, out):
             if not folder:
                 return 0
         echap, other = _ask_indicators(ask, out)
-        ns = argparse.Namespace(backup=folder, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other, verbose=_GUIDED_VERBOSE[0])
+        ns = argparse.Namespace(backup=folder, output=output, stalkerware_indicators=echap, mvt_indicators=[], indicators=other,
+                                verbose=_GUIDED_VERBOSE[0], consent_record=record)
         return cmd_ios_backup(ns, ask, out)
     if choice == "2":
         out(f"Export a bug report on the device first (Developer options > Take bug report). How: {LINKS['android-bugreport']}")
@@ -474,6 +555,8 @@ def main(argv=None, ask=input, out=print) -> int:
     g = sub.add_parser("guided", help="Step-by-step menu (used by the dashboard's phone check button).")
     g.add_argument("--pause", action="store_true", help="Wait for Enter before closing.")
     g.add_argument("--verbose", action="store_true", help="Also print the scan log to the console.")
+    v = sub.add_parser("view", help="Show a report (decrypts .protected reports for your Windows account).")
+    v.add_argument("--folder", required=True)
     for name in ("ios-mvt", "adb", "androidqf", "wearos-adb"):
         sub.add_parser(name, help="Disabled in this release.")
     args = parser.parse_args(argv)
@@ -483,18 +566,19 @@ def main(argv=None, ask=input, out=print) -> int:
             methods.require(disabled[args.command])
         if args.command == "methods":
             return cmd_methods(args, out)
+        if args.command == "view":
+            return cmd_view(args, out)
         if args.command == "unsupported":
             return cmd_unsupported(args, out)
         if args.command == "ios-list":
-            return cmd_ios_list(args, out)
+            return cmd_ios_list(args, ask, out)
         if args.command == "ios-backup":
             return cmd_ios_backup(args, ask, out)
         if args.command == "guided":
             try:
                 return cmd_guided(args, ask, out)
             except (EOFError, KeyboardInterrupt):
-                out("Stopped. Nothing more was read or written.")
-                return 2
+                return _interrupted(out)
             except methods.MethodDisabled:
                 raise
             except Exception as exc:
@@ -506,6 +590,8 @@ def main(argv=None, ask=input, out=print) -> int:
                     except (EOFError, KeyboardInterrupt):
                         pass
         return cmd_bugreport(args, ask, out)
+    except (KeyboardInterrupt, EOFError):
+        return _interrupted(out)
     except methods.MethodDisabled as exc:
         out(str(exc))
         return 3

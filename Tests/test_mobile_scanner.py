@@ -60,8 +60,8 @@ class Workspace(unittest.TestCase):
         if indicators_text is not None:
             argv += [f"--{source}-indicators" if source != "owner" else "--indicators", self.write("ioc.stix2", indicators_text)]
         code = self.run_cli(argv, consent_answers)
-        data = json.loads((out / "report.json").read_text(encoding="utf-8")) if (out / "report.json").exists() else None
-        text = (out / "report.txt").read_text(encoding="utf-8") if (out / "report.txt").exists() else None
+        data = json.loads(F.read_out(out, "report.json")) if F.has_out(out, "report.json") else None
+        text = F.read_out(out, "report.txt") if F.has_out(out, "report.txt") else None
         return code, src, out, data, text
 
     def classes(self, data):
@@ -233,7 +233,7 @@ class PrivacyTests(Workspace):
         before = set(os.listdir(tempfile.gettempdir()))
         code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["bugreport.zip", "ioc.stix2", "out"])
-        self.assertEqual(sorted(p.name for p in out.iterdir()), ["report.json", "report.txt", "scan.log"])
+        self.assertEqual(F.out_names(out), ["report.json", "report.txt", "scan.log"])
         self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
 
     def test_no_network_access(self):
@@ -256,7 +256,7 @@ class SourcePreservationTests(Workspace):
         self.assertEqual(code, 0)
         self.assertEqual(Path(src).read_bytes(), data)
         self.assertEqual(os.stat(src).st_mtime_ns, st.st_mtime_ns)
-        report = json.loads((self.dir / "out" / "report.json").read_text())
+        report = json.loads(F.read_out(self.dir / "out", "report.json"))
         self.assertEqual(report["source_file"]["sha256"], hashlib.sha256(data).hexdigest())
         self.assertTrue(report["source_file"]["unchanged"])
         os.chmod(src, 0o644)
@@ -374,9 +374,13 @@ class OutputFolderTests(Workspace):
         (out / "keep.txt").write_text("mine")
         src = self.write("bugreport.zip", F.bugreport_zip())
         self.assertEqual(self.run_cli(["bugreport", "--file", src, "--output", str(out)]), 4)
-        self.assertEqual(sorted(p.name for p in out.iterdir()), ["keep.txt"])
+        self.assertEqual(F.out_names(out), ["keep.txt"])
         self.assertEqual((out / "keep.txt").read_text(), "mine")
-        self.assertRaises(FileExistsError, storage.write_new, str(out), "keep.txt", "x")
+        staged = storage.Output(str(out), "test-unencrypted")
+        staged.stage("keep.txt", "x")
+        self.assertRaises(storage.OutputRefused, staged.commit)
+        staged.discard()
+        self.assertEqual(F.out_names(out), ["keep.txt"])
 
     def test_output_folder_is_private(self):
         code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
@@ -428,7 +432,7 @@ class DeviceTypeTests(Workspace):
             out = self.dir / device
             code = cli.main(["unsupported", "--device", device, "--output", str(out)], ask=lambda p: self.fail(), out=self.out_lines.append)
             self.assertEqual(code, 0, device)
-            data = json.loads((out / "report.json").read_text())
+            data = json.loads(F.read_out(out, "report.json"))
             self.assertEqual(data["overall"], R.UNSUPPORTED)
             self.assertIsNone(data["source_file"]["sha256"])
             self.assertTrue(data["findings"][0]["next_steps"])
@@ -462,16 +466,16 @@ class GuidedModeTests(Workspace):
     def test_android_path_with_echap_list(self):
         src = self.write("bugreport.zip", F.bugreport_zip())
         ioc = self.write("ioc.stix2", F.stix_bundle())
-        code = self.run_guided(["2", f'"{src}"', ioc, "Y", ""] + CONSENT)
+        code = self.run_guided(["2", f'"{src}"', ioc, "Y", ""] + CONSENT + [""])
         self.assertEqual(code, 0, self.out_lines)
-        data = json.loads((self.dir / "out" / "report.json").read_text())
+        data = json.loads(F.read_out(self.dir / "out", "report.json"))
         self.assertEqual(data["overall"], R.KNOWN)
         self.assertTrue(any("CC BY 4.0" in a for a in data["attributions"]))
         self.assertIn("developer.android.com", "\n".join(self.out_lines))
 
     def test_other_device_and_quit(self):
-        self.assertEqual(self.run_guided(["3", "2"]), 0)
-        self.assertEqual(json.loads((self.dir / "out" / "report.json").read_text())["overall"], R.UNSUPPORTED)
+        self.assertEqual(self.run_guided(["3", "2", ""]), 0)
+        self.assertEqual(json.loads(F.read_out(self.dir / "out", "report.json"))["overall"], R.UNSUPPORTED)
         self.out_lines.clear()
         for p in (self.dir / "out").iterdir():
             p.unlink()
@@ -498,18 +502,18 @@ class GuidedModeTests(Workspace):
             import dataclasses
             on = mock.patch.dict(methods.METHODS, {"ios-backup-metadata": dataclasses.replace(methods.METHODS["ios-backup-metadata"], enabled=True)})
             with on:
-                self.assertEqual(self.run_guided(["1", ""]), 0)
+                self.assertEqual(self.run_guided(["1"] + CONSENT + [""]), 0)
         self.assertIn("support.apple.com/en-us/108967", "\n".join(self.out_lines))
 
 
 class RunLogTests(Workspace):
     def test_log_records_steps_without_personal_data(self):
         code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
-        log = (out / "scan.log").read_text(encoding="utf-8")
+        log = F.read_out(out, "scan.log")
         for step in ("start", "consent", "indicators", "source", "output_ready", "parsed", "source_unchanged", "report_written"):
             self.assertRegex(log, rf"\b{step}\b", step)
         self.assertIn("packages=4", log)
-        self.assertIn("overall='Known indicator detected'", log)
+        self.assertIn("overall=known", log)
         for label, value in F.PII.items():
             self.assertNotIn(value, log, label)
         self.assertNotIn(str(self.dir), log)
@@ -522,9 +526,10 @@ class RunLogTests(Workspace):
         self.assertEqual(code, 5)
         self.assertEqual(data["overall"], R.INCOMPLETE)
         self.assertIn("internal error", data["findings"][0]["title"])
-        log = (out / "scan.log").read_text(encoding="utf-8")
-        self.assertIn("error where='unexpected' type='RuntimeError'", log)
-        self.assertIn("Traceback", log)
+        log = F.read_out(out, "scan.log")
+        self.assertIn("error where=unexpected type=RuntimeError", log)
+        self.assertIn("frame file=cli.py", log)
+        self.assertNotIn("boom", log)
         self.assertNotIn(F.PII["email"], log)
         self.assertNotIn(str(self.dir), log)
         self.assertIn("internal error (RuntimeError)", "\n".join(self.out_lines))

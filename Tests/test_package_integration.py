@@ -40,7 +40,8 @@ class PackageTests(unittest.TestCase):
                               "START HERE Security Review", "Watch Mode", "Watch Library", "Network Rescue", "Network Guard",
                               "Rescue Link", "Tweak Tool Audit", "Recovery.ps1", "Verified Run", "Live Toolkit",
                               "Isolated Workspace", "Integration Probe", "test_windows_disposable",
-                              "mobile_scanner", "mobile_fixtures", "test_mobile_scanner", "test_mobile_ios", "Mobile and Wearable")
+                              "mobile_scanner", "run_mobile_scanner", "mobile_fixtures", "test_mobile_scanner", "test_mobile_ios",
+                              "test_mobile_review", "Mobile and Wearable")
                 self.assertFalse([name for name in names if any(marker in name for marker in owner_only)])
                 self.assertIn("PC Security Toolkit/Engine/Browser Inventory.ps1", names)
                 self.assertTrue(all(name.startswith("PC Security Toolkit/") and ".." not in Path(name).parts for name in names))

@@ -1,0 +1,143 @@
+# Mobile and Wearable Scanner: Phase 1
+
+Status: **Phase 1, unreleased, Owner-only. Validated on synthetic data only.** It must not be merged or released until it has had an independent review. It has never run against a real device or a real bug report.
+
+Background, licensing research and owner decisions D1–D7 are in `Docs/Mobile and Wearable Scanner Assessment.md` (revision 3).
+
+## What Phase 1 does
+
+It analyses **one Android or Wear OS bug report file** that the device user exported with Android's built-in tool (Developer options > Take bug report). It runs on the toolkit computer and nothing is uploaded. This is Option A, which the owner approved (D1).
+
+```
+cd "PC Security Toolkit/Engine"
+python -m mobile_scanner methods
+python -m mobile_scanner bugreport --file <bugreport.zip> --output <new empty folder> --stalkerware-indicators <ioc.stix2>
+python -m mobile_scanner unsupported --device garmin --output <new empty folder>
+```
+
+It needs Python 3.9 or later and uses only the standard library. Nothing is installed.
+
+**Exit codes:**
+
+- `0`: report written
+- `2`: consent refused; nothing was read or written
+- `3`: method disabled
+- `4`: input or output refused
+
+## Methods
+
+| Method | State | Why |
+|---|---|---|
+| Android bug report file (user-exported) | **Enabled** | D1 |
+| Wear OS bug report file (user-exported) | **Enabled** | Same method. Coverage on watches is limited, and reports say so |
+| Live Android inspection over ADB | Disabled | Roadmap, Option C (D2). The Android SDK licence purpose question is still open |
+| AndroidQF collection | Disabled | Roadmap (D2). It writes and runs a collector on the device |
+| Wear OS over wireless debugging | Disabled | Depends on a reviewed AOSP adb (D3, research only) |
+| iPhone/iPad encrypted backup with MVT | Disabled | Apple licensing questions are open (D5) |
+| Apple Watch via the iPhone backup | Disabled | Depends on the iOS method |
+| Garmin / Fitbit account export review | Disabled | Not researched. The `unsupported` command gives a manual checklist |
+
+A disabled method raises `MethodDisabled` in code (`methods.require`). Its commands exit 3 before they ask for consent or touch any file.
+
+## Security architecture
+
+| Rule from the specification | How Phase 1 meets it |
+|---|---|
+| Explicit consent from the device user and data owners | `consent.py` asks five typed questions **before the file is opened**: device user, self-export, other data owners, all agreed, I CONSENT. A wrong answer, end of input or Ctrl+C stops the scan with nothing read or written. Only yes/no answers and a timestamp are recorded, never names. |
+| Authorized connections only | No device connection exists. The only input is a file the user selected. |
+| Read-only inspection; preserve source files | The file is opened read-only and hashed before and after the scan. A change is reported as "Scan incomplete". Archives are read in memory and **never extracted**. |
+| Local processing; no uploads | The package does not import any network module. A test blocks sockets and the scan still completes. |
+| Protect temporary forensic data | Nothing is extracted, so no temporary forensic files exist. The only output is the redacted report. |
+| Restricted permissions | The output folder must be new or empty. It gets mode 0700 on macOS/Linux. On Windows it gets `icacls /inheritance:r` with access only for the current user SID and SYSTEM. Files are created with `O_EXCL` and are never overwritten. |
+| Never retain passwords or credentials | No password is ever requested. Phase 1 needs none: the device passcode and the backup password are not involved. |
+| Redact personal information | Every evidence string and the device label pass through `redact.py`. It masks e-mail addresses, URL paths, MAC and IP addresses, coordinates, IMEI/MEID/ICCID/IMSI, long numbers, phone numbers, account names and SSIDs. It also masks the device serial and similar properties exactly. Package names and indicator values are kept because they are the evidence. Raw report text is never written. |
+| Disconnect safely | There is no connection. File handles are closed even when parsing fails. |
+| Never root, exploit, bypass, install, modify, delete, quarantine or execute | The package has no device, adb, install or delete code. A test checks the source for process launches; `storage.py` is the only module that starts a process, and only for `whoami` and `icacls` on the output folder. |
+| Guest builds | `Engine/mobile_scanner/` and its tests are not in `Build Preview.py`. `Tests/test_package_integration.py` fails if any of them appear in the Guest ZIP. |
+
+### Hostile input handling (`safeinput.py`)
+
+- The source must be a regular file and not a link. It must be non-empty and at most 2 GiB.
+- **Zip archives:** at most 20,000 entries.
+  - The main text is chosen from `main_entry.txt` or a single top-level `bugreport*.txt`.
+  - Entries with unsafe names (`..`, absolute paths, drive letters), links, encrypted entries and nested archives are never used.
+  - If such an entry could have been the report text, the scan is "Scan incomplete". Any other skipped entry is listed as a limitation.
+- **Decompression is counted on the bytes actually produced, not the sizes the archive claims.** The limits are:
+  - 512 MiB of report text
+  - 1 GiB in total
+  - a 200:1 ratio after the first MiB
+  - lines read in pieces of at most 1 MiB
+- Invalid UTF-8 is replaced, never executed or interpreted.
+
+## Classifications
+
+The six classifications are listed below, from most to least serious. That order also sets the overall result, with one exception: an incomplete scan outranks a configuration concern, so a partial scan is never read as mostly fine.
+
+1. **Known indicator detected:** only an exact package-name or domain match against an indicator file the owner supplied, at high confidence. The code refuses any other confidence.
+2. **Suspicious finding requiring review:** always low confidence, never proof of infection. It covers:
+   - a non-system app with accessibility access
+   - a non-system device owner, profile owner or administrator
+   - an app from outside a known store that holds two or more sensitive permissions
+3. **Scan incomplete:** sections the scan needs are missing, no indicator list was supplied, input was unsafe, or the file changed during the scan.
+4. **Inaccessible or unsupported:** device types with no approved method (the `unsupported` command).
+5. **Security configuration concern:** apps from outside a store, a security patch more than 180 days older than the report date, verified boot not green, a debuggable build, USB or wireless debugging on, the legacy unknown-sources setting, or app verification off.
+6. **No known indicators detected:** only when indicator lists were used and nothing matched. It is always shown with the banner "This scan cannot prove that a device is free of malware or spyware…", the list of what was **not** checked, and the indicator list dates.
+
+Every finding carries evidence, its source, a confidence level, limitations and next steps. The general next steps include personal-safety advice: removing a monitoring app can alert the person who installed it. Both report formats are checked for overstated wording before they are written (for example "malware-free", "device is safe" or "no malware").
+
+## Indicator files and licensing
+
+- Phase 1 **never downloads** indicators. The owner passes local STIX 2 files; only `app:id` and `domain-name:value` patterns are used, and other types are counted as not applicable.
+- No indicator data is bundled in the repository. Test indicators are invented (`com.example.fakespy`, `c2.fakespy-test.com`).
+- **Echap stalkerware-indicators (CC BY 4.0).** Any report that used them carries this attribution: "Indicators: Echap stalkerware-indicators (https://github.com/AssoEchap/stalkerware-indicators), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Not modified; read for matching only." This covers D4.
+- **mvt-indicators (MIT):** credited as such.
+- **Owner-supplied files:** marked "source and licence not verified".
+- The scanner does not use or bundle MVT, AndroidQF, adb or any Apple software. **The assessment planned to use MVT `check-bugreport` for this mode. Phase 1 uses its own small parser instead**, so it avoids installing a third-party tool and the open MVT License 1.1 questions.
+
+## Known limitations (be honest about these)
+
+- **The parser has been tested only against synthetic bug reports written from documented layouts.** Real reports vary by Android version and manufacturer. Sections the scan cannot find are reported as "Scan incomplete" rather than passed.
+- **Not checked:** APK files and signatures, network traffic, files and messages on the device, or anything not in the one report. Indicator matching covers only the lists supplied, up to their dates.
+- Wear OS watch reports may omit sections, and no indicator list targets watches.
+- Installer records can be missing for legitimate apps, so the "outside a known store" items are prompts for review only.
+- Redaction is pattern-based. Unusual formats of personal data may get through, so treat the report as personal data.
+- **The report folder is permission-restricted but not encrypted.** Delete it when it is no longer needed.
+- Consent cannot be technically proven. The consent screen reduces covert use but cannot prevent someone from lying to it.
+- **Windows:** the icacls check runs on the GitHub Windows runner only. Nothing has run on the owner's computer.
+
+## Testing (Phase 1)
+
+`Tests/test_mobile_scanner.py` contains 42 tests, with fixtures in `Tests/mobile_fixtures.py`. They run in the existing `guest-http` CI job on Ubuntu, Windows and macOS. They cover:
+
+- the method registry and the disabled commands
+- every consent refusal, end of input and interrupt
+- known, suspicious, configuration, none-known and incomplete outcomes
+- precedence, and the KNOWN-requires-high rule
+- blocked wording
+- CC BY, MIT and owner attribution
+- seeded personal details never appearing in either report or on the console
+- no files outside the output folder and no new temporary files
+- network blocked
+- the source unchanged and change detection
+- hostile inputs: zip slip, link entry, encrypted entry, nested archive, zip bomb ratio, total budget, long lines, bad zip, empty file, folder, invalid UTF-8, ambiguous main text, symlinked source, malformed indicator files
+- output folder refusal and permissions
+- Wear OS detection
+- unsupported-device guidance
+- `python -m` start-up
+
+**Not tested:**
+
+- real bug reports from any manufacturer
+- real Wear OS watches
+- the Windows ACL outside the CI runner
+- usability with real users
+
+## Roadmap (not started)
+
+| Phase | Item | Status |
+|---|---|---|
+| 2 | iOS encrypted backup with MVT | Blocked on the Apple items (D5). If built, the user types the backup password into MVT only (D6). |
+| 3 | Parser validation on real, consented bug reports | Needs authorised test devices and a documented manual procedure. |
+| 4 | Option C: ADB / AndroidQF | Roadmap only (D2). Needs separate approval. |
+| 5 | Wear OS over wireless debugging | Waiting on the AOSP adb review (D3). |
+| — | Dashboard integration | Not started. Phase 1 is a command-line tool only. |

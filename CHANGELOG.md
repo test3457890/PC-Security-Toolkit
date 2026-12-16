@@ -4,6 +4,20 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, feature branch `feature/mobile-wearable-scanner`, Phase 1)
+
+- New Owner-only `Engine/mobile_scanner/` (Python standard library only). It analyses one Android or Wear OS bug report file that the device user exported, locally and read-only. This is Option A, the approved method. No ADB, device connection, download or installation is involved.
+- How it handles consent and data:
+  - Consent is asked before the file is opened.
+  - Archives are read in memory with decompression limits and are never extracted.
+  - The source file is hashed before and after the scan.
+  - Reports are redacted and written to a new folder readable only by the current user.
+- Reports use the six classifications. A device is never declared clean.
+- Indicator files are supplied by the owner, never downloaded. Reports carry the CC BY 4.0 attribution when the Echap stalkerware indicators are used.
+- ADB, AndroidQF, Wear OS over wireless debugging, iOS backup (MVT), the Apple Watch method and vendor export review stay disabled in code.
+- Tests: 42 synthetic-data tests (`Tests/test_mobile_scanner.py`). The Guest package test now fails if any mobile scanner file appears in the Guest ZIP.
+- Limitation: validated on synthetic bug reports only. Not reviewed, merged or released.
+
 ## 2026-12-16 (unreleased, integration of PRs #10, #11 and #12)
 
 - Merged Network Rescue (#10), Watch Mode (#11) and Browser Privacy / Guest inventory / Owner Security Review (#12). Conflicts were only in the CI workflow, README and changelog; both sides were kept.

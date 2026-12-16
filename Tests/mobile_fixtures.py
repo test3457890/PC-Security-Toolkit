@@ -1,0 +1,120 @@
+"""Synthetic Android bug report fixtures for the mobile scanner tests.
+
+Everything here is invented: package names use the reserved example/test namespaces,
+personal details are fake, and no real device data or malware is involved. The layout
+follows the documented bug report structure (main_entry.txt naming the main text file,
+getprop and dumpsys sections).
+"""
+import io
+import json
+import zipfile
+
+# Fake personal details seeded into the report. None of them may appear in any output.
+PII = {
+    "serial": "PCSTSERIAL9X7Q",
+    "email": "jane.fixture@example.org",
+    "phone": "+44 20 7946 0958",
+    "imei": "356938035643809",
+    "ssid": "FixtureHomeWifi",
+    "gps": "51.50735, -0.12776",
+    "account": "jane.fixture.account@example.net",
+    "url_path": "secret-token-abc123",
+    "ip": "192.168.77.42",
+}
+
+SPY_APP = "com.example.fakespy"
+SPY_DOMAIN = "c2.fakespy-test.com"
+
+
+def report_text(*, patch="2026-11-05", boot="green", adb="0", watch=False, sideload=True, spy=True,
+                accessibility=True, admin=True, drop_sections=()):
+    chars = "nosdcard,watch" if watch else "nosdcard"
+    lines = [
+        "========================================================",
+        "== dumpstate: 2026-12-10 09:15:00",
+        "========================================================",
+        "------ SYSTEM PROPERTIES (getprop) ------",
+    ]
+    if "getprop" not in drop_sections:
+        lines += [
+            "[ro.build.version.release]: [15]",
+            f"[ro.build.version.security_patch]: [{patch}]",
+            f"[ro.build.characteristics]: [{chars}]",
+            "[ro.product.manufacturer]: [FixtureCo]",
+            "[ro.product.model]: [Fixture Phone 1]",
+            f"[ro.serialno]: [{PII['serial']}]",
+            f"[ro.boot.verifiedbootstate]: [{boot}]",
+            "[ro.debuggable]: [0]",
+        ]
+    lines += ["------ 0.010s was the duration of 'SYSTEM PROPERTIES' ------",
+              "------ LOGCAT (logcat -v threadtime -v printable -v uid -d *:v) ------",
+              f"12-10 09:00:01.000  1000  1234  1234 I AccountManager: Account {{name={PII['account']}, type=com.google}}",
+              f"12-10 09:00:02.000 10111  2222  2222 D Fixture: contact {PII['email']} phone {PII['phone']}",
+              f"12-10 09:00:03.000 10111  2222  2222 D Fixture: imei: {PII['imei']} SSID: \"{PII['ssid']}\" at {PII['gps']}",
+              f"12-10 09:00:04.000 10111  2222  2222 D Fixture: GET https://example.com/{PII['url_path']} from {PII['ip']}",
+              ]
+    if spy:
+        lines.append(f"12-10 09:00:05.000 10222  3333  3333 D Net: resolving {SPY_DOMAIN}")
+    lines += ["------ DUMPSYS (/system/bin/dumpsys) ------"]
+    if "package" not in drop_sections:
+        lines += ["-------------------------------------------------------------------------------",
+                  "DUMP OF SERVICE package:", "Packages:",
+                  "  Package [com.android.systemui] (aaa111):", "    userId=10010",
+                  "    codePath=/system_ext/priv-app/SystemUI", "    pkgFlags=[ SYSTEM HAS_CODE ALLOW_CLEAR_USER_DATA ]",
+                  "  Package [com.example.notes] (bbb222):", "    userId=10100", "    codePath=/data/app/~~x==/com.example.notes-1",
+                  "    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]", "    installerPackageName=com.android.vending",
+                  "    install permissions:", "      android.permission.INTERNET: granted=true"]
+        if sideload:
+            lines += ["  Package [com.example.sideloaded] (ccc333):", "    userId=10111", "    codePath=/data/app/~~y==/com.example.sideloaded-1",
+                      "    pkgFlags=[ HAS_CODE ]", "    installerPackageName=null", "    User 0: ceDataInode=1 installed=true",
+                      "      runtime permissions:", "        android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET ]",
+                      "        android.permission.RECORD_AUDIO: granted=true, flags=[ USER_SET ]",
+                      "        android.permission.READ_SMS: granted=true, flags=[ USER_SET ]"]
+        if spy:
+            lines += [f"  Package [{SPY_APP}] (ddd444):", "    userId=10222", f"    codePath=/data/app/~~z==/{SPY_APP}-1",
+                      "    pkgFlags=[ HAS_CODE ]", "    installerPackageName=com.google.android.packageinstaller"]
+        lines += ["", "Shared users:", "  SharedUser [android.uid.system] (eee555):"]
+    if "device_policy" not in drop_sections:
+        lines += ["-------------------------------------------------------------------------------", "DUMP OF SERVICE device_policy:",
+                  "Current Device Policy Manager state:", "  Enabled Device Admins (User 0, provisioningState: 0):"]
+        if admin:
+            lines += ["    com.example.sideloaded/com.example.sideloaded.AdminReceiver:", "      uid=10111"]
+        lines += ["  Device Owner: none"]
+    if "accessibility" not in drop_sections:
+        lines += ["-------------------------------------------------------------------------------", "DUMP OF SERVICE accessibility:",
+                  "ACCESSIBILITY MANAGER (dumpsys accessibility)", "User state[", "     attributes:{id=0, touchExplorationEnabled=false}"]
+        lines += ["     Enabled services:{{com.example.sideloaded/com.example.sideloaded.WatchService}}" if accessibility else "     Enabled services:{}"]
+        lines += ["]"]
+    lines += ["-------------------------------------------------------------------------------", "DUMP OF SERVICE settings:",
+              "Global Settings:", f"  _id:12 name:adb_enabled pkg:android default:0 defaultSystemSet:true value:{adb}",
+              "  _id:13 name:package_verifier_enable pkg:android value:1",
+              "------ 1.234s was the duration of 'DUMPSYS' ------"]
+    return "\n".join(lines) + "\n"
+
+
+def bugreport_zip(text=None, *, main_name="bugreport-fixture-AP1A-2026-12-10-09-15-00.txt", extra=None, pointer=True):
+    text = report_text() if text is None else text
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        if pointer:
+            z.writestr("main_entry.txt", main_name)
+        z.writestr(main_name, text)
+        z.writestr("version.txt", "2.0")
+        for name, data in (extra or {}).items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def stix_bundle(apps=(SPY_APP,), domains=(SPY_DOMAIN,), name="FakeSpy (synthetic test)"):
+    objects = [{"type": "malware", "id": "malware--00000000-0000-4000-8000-000000000001", "name": name, "is_family": False}]
+    n = 2
+    for value, kind in [(a, "app:id") for a in apps] + [(d, "domain-name:value") for d in domains]:
+        ind = f"indicator--00000000-0000-4000-8000-{n:012d}"
+        objects.append({"type": "indicator", "id": ind, "pattern_type": "stix", "pattern": f"[{kind} = '{value}']",
+                        "created": "2026-11-01T00:00:00Z", "modified": "2026-11-20T00:00:00Z"})
+        objects.append({"type": "relationship", "id": f"relationship--00000000-0000-4000-8000-{n + 500:012d}",
+                        "relationship_type": "indicates", "source_ref": ind, "target_ref": objects[0]["id"]})
+        n += 1
+    objects.append({"type": "indicator", "id": "indicator--00000000-0000-4000-8000-000000000999", "pattern_type": "stix",
+                    "pattern": "[file:hashes.sha256 = 'aa']"})
+    return json.dumps({"type": "bundle", "id": "bundle--00000000-0000-4000-8000-000000000000", "objects": objects})

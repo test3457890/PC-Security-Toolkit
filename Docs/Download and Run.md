@@ -47,6 +47,22 @@ repairs, partitions or writes raw disks during startup. Read-only scans can stil
 cause ordinary OS/browser activity records. Physical hardware/USB failures and all
 standard-account Windows configurations have not been validated.
 
+## Upgrade an existing copy
+
+There is no installer, so upgrading means replacing the folder:
+
+1. If you registered the Owner Security Review schedule, remove it first: run
+   `START HERE Security Review Windows.bat`, choose 5 and type `REMOVE`. The task points at
+   the old folder's path and refuses to run from anywhere else.
+2. If Watch Mode was set to start with Windows, stop it and delete its Startup shortcut.
+3. Keep anything you want from the old copy's `Reports` folder. Your reviews and hash-only
+   cases live in `%LOCALAPPDATA%\PC Security Toolkit Reviews` and are not touched.
+4. Extract the new version into a new folder, then delete the old folder.
+5. Browser companion: in the browser's extensions page, remove the old unpacked copy and
+   load `Browser Privacy` from the new folder. Your allowlists are stored by the browser per
+   extension install, so re-add any sites you keep signed in.
+6. Re-create the schedule from the new folder if you want it.
+
 ## Verify and build
 
 Compare the application's SHA-256 with SHA256SUMS.txt from the same successful run.

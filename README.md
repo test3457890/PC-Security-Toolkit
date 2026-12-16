@@ -101,7 +101,7 @@ The Windows Owner Mode dashboard adds a Browser Privacy & Tools tab. The optiona
 Chromium companion reviews cookie metadata, offers individual tracker removal and
 an exact-cookie allowlist, and supports opt-in periodic count-only review. It is
 not a malware scanner. Windows settings, Malwarebytes and an empty isolated Sandbox
-are optional launch targets. The Windows Owner Security Review console adds a selected-cache Defender scan, optional limited periodic review or Defender QuickScan, detection history and Hyper-V audit, hash-only persistent case records, and read-only secure-disposal preflight. Actual file erasure, custom quarantine and VM provisioning remain gated; Windows/browser validation is pending. See [the expansion scope and test plan](Docs/Browser%20Privacy%20and%20Security%20Expansion.md).
+are optional launch targets. The Windows Owner Security Review console adds a selected-cache Defender scan, optional limited periodic review or Defender QuickScan, detection history and Hyper-V audit, hash-only persistent case records, and read-only secure-disposal preflight. Actual file erasure, custom quarantine and VM provisioning remain gated. The companion also loads in Firefox 128+ and can keep chosen sites signed in. Defender, firewall and Task Scheduler behaviour was verified on a disposable Windows runner; branded browsers, Hyper-V VMs and Windows Sandbox still need a desktop Windows VM. See [the expansion scope](Docs/Browser%20Privacy%20and%20Security%20Expansion.md) and the [integration test report](Docs/Integration%20Test%20Report.md).
 
 ## Three separate USB roles
 

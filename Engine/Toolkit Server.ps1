@@ -17,7 +17,9 @@ $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 started from a PowerShell 7 window inherits PowerShell 7's module
 # path, which breaks built-in modules such as Microsoft.PowerShell.Security (signature checks).
 if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') {
-    $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules')) | Where-Object { $_ }) -join ';'
+    $userModules = [Environment]::GetFolderPath('MyDocuments')
+    if ($userModules) { $userModules = Join-Path $userModules 'WindowsPowerShell\Modules' }
+    $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
 foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', $dashboardName)) {

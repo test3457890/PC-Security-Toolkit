@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/phase4-network-bait`)
+
+- **Network bait (Phase 4, network).** Off until you turn it on (shield icon > Network bait, one admin prompt for a `LocalSubnet`-only firewall rule). On a network labelled Home only, Watch Mode opens fake printer (9100), camera (554), router-page (8081), remote-desktop (3389), FTP (21) and telnet (23) ports, skipping any already in use. Each accepts a connection, records the device, and closes it without reading anything. A touch from another device is a High alert naming the device (from Home Network when known), offers the go-offline countdown, and goes in the evidence report. **This was me** trusts a device. The listeners close as soon as the network is not Home. New: `Engine/Network Bait Library.ps1` (pure), `Tests/Network Bait Tests.ps1` (in CI), `Docs/Network Bait.md`.
+
 ## 2026-12-17 (unreleased, branch `build/build-plan-docs`)
 
 - **The Master Build Plan is in the repo.** `Docs/Master Build Plan.md`, the per-AI instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the Phase 0 and Phase 3 build briefs were written on 2026-12-11 but never reached main. The plan now has a status column: Phase 1 Spy Check merged, Phase 2 Defend buttons merged. It also records two owner decisions: Windows first, and Claude may merge its own pull requests after every required check passes.

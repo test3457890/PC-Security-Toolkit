@@ -68,6 +68,9 @@ jobs:
       - name: Defend button tests (fake data, changes nothing)
         shell: powershell
         run: '& "./Tests/Defend Tests.ps1"'
+      - name: Network bait tests (fake data, opens no port)
+        shell: powershell
+        run: '& "./Tests/Network Bait Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

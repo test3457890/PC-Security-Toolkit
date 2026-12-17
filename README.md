@@ -109,6 +109,8 @@ Every program's connections are shown with the **country and network owner**, lo
 
 **Defend buttons** (right-click the shield > Defend this PC): go offline (airplane mode), disconnect or forget this Wi-Fi, stop open networks joining by themselves, block an address on this PC, reset DNS, proxy and hosts, save an evidence report, and on school or work networks copy a short report for IT. After a High spying alert Watch Mode offers to go offline with a 30-second countdown you can cancel. Every change is a click; admin changes show the exact script first ([Defend buttons](Docs/Defend%20Buttons.md)).
 
+**Network bait** (Home networks only, off until you turn it on): fake printer, camera, router-page, remote-desktop, FTP and telnet ports that only something looking around your network would touch. They accept, record and close, and are reachable from your own network only ([Network bait](Docs/Network%20Bait.md)).
+
 [Read Watch Mode](Docs/Watch%20Mode.md). Option 2 is a one-time look at who your PC talks to and whether anyone is watching your traffic. Option 7 labels the current network as Home, School, Work or Public.
 
 ## Browser privacy and security tools (unreleased prototype)

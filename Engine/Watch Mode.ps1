@@ -37,6 +37,7 @@ $RootDir   = Split-Path -Parent $EngineDir
 . (Join-Path $EngineDir 'Spy Check Library.ps1')
 . (Join-Path $EngineDir 'Defend Library.ps1')
 . (Join-Path $EngineDir 'Defend Actions.ps1')
+. (Join-Path $EngineDir 'Network Bait Library.ps1')
 
 $LogDir      = Join-Path $RootDir "Reports\Watch Mode\$env:COMPUTERNAME"
 $ConfigDir   = Join-Path $RootDir 'Config'
@@ -92,6 +93,10 @@ $script:SpyBaseline = $null
 $script:SpyTick = 0
 $script:SpySeen = @{}
 $script:SpyLast = $null
+$script:BaitListeners = @{}
+$script:BaitTick = 0
+$script:BaitHome = $false
+$script:BaitLastTouch = $null
 $script:LastAlertAction = $null
 $script:InCountdown = $false
 $script:PendingOffline = $null
@@ -271,6 +276,75 @@ function Watch-SpyCheck {
     }
 }
 
+# ------------------------------------------------------------------------------ network bait (Phase 4)
+# Fake printer, camera, router page, remote desktop, FTP and telnet ports, open only while this PC is
+# on a network labelled Home and you turned bait on. Accept, record who, close. Nothing is read.
+function Get-NetworkBaitSettingsPath { Join-Path $env:LOCALAPPDATA 'PC Security Toolkit\network-bait.json' }
+function Get-NetworkBaitSettings {
+    $f = Get-NetworkBaitSettingsPath
+    $s = @{ enabled = $false; trusted = @(); disabled = @() }
+    if (Test-Path -LiteralPath $f) { try { $j = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json; $s.enabled = [bool]$j.enabled; $s.trusted = @($j.trusted | Where-Object { $_ }); $s.disabled = @($j.disabled | Where-Object { $_ }) } catch { } }
+    return $s
+}
+function Save-NetworkBaitSettings($S) { $f = Get-NetworkBaitSettingsPath; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; $S | ConvertTo-Json | Out-File -LiteralPath $f -Encoding utf8 }
+
+function Stop-NetworkBait {
+    foreach ($l in @($script:BaitListeners.Values)) { try { $l.Listener.Stop() } catch { } }
+    $script:BaitListeners = @{}
+}
+
+function Start-NetworkBait($Settings) {
+    $busy = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.LocalPort } | Sort-Object -Unique)
+    foreach ($b in Select-NetworkBait $busy $Settings.disabled) {
+        if ($script:BaitListeners.ContainsKey($b.port)) { continue }
+        try {
+            $l = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::IPv6Any), $b.port
+            $l.Server.DualMode = $true
+            $l.Start(4)
+            $script:BaitListeners[$b.port] = @{ Listener = $l; Bait = $b }
+        } catch { }
+    }
+}
+
+function Watch-NetworkBait {
+    $script:BaitTick++
+    if ($script:FirstPass -or ($script:BaitTick % 12) -eq 1) {
+        $s = Get-NetworkBaitSettings
+        $isHome = $false
+        if ($s.enabled) {
+            $id = Get-CurrentNetworkIdentity
+            if ($id) { $isHome = (Test-NetworkBaitAllowed (Resolve-NetworkLabel $id.Key (Import-NetworkLabels) $id.Category)).Ok }
+        }
+        $script:BaitHome = $isHome
+        if ($isHome) { Start-NetworkBait $s } elseif ($script:BaitListeners.Count) { Stop-NetworkBait }
+        $script:BaitSettings = $s
+    }
+    if (-not $script:BaitListeners.Count) { return }
+    $own = $null
+    foreach ($entry in @($script:BaitListeners.Values)) {
+        $n = 0
+        while ($n -lt 20 -and $entry.Listener.Pending()) {
+            $n++
+            $c = $entry.Listener.AcceptTcpClient()
+            $ep = $c.Client.RemoteEndPoint
+            $c.Close()   # dumb on purpose: nothing the other side sends is read
+            if (-not $own) { $own = @(Get-NetIPAddress -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress }) }
+            $ip = ([string]$ep.Address) -replace '^::ffff:', ''
+            $mac = [string](Get-NetNeighbor -IPAddress $ip -ErrorAction SilentlyContinue | Select-Object -First 1).LinkLayerAddress
+            $v = Get-NetworkBaitVerdict $ip $own $mac $script:BaitSettings.trusted
+            if (-not $v.Alert) { continue }
+            $device = $null
+            if (Get-Command Import-HomeStore -ErrorAction SilentlyContinue) {
+                try { $hs = Import-HomeStore (Get-HomeStorePath); $mk = ($mac -replace '[^0-9A-Fa-f]', '').ToUpperInvariant(); foreach ($nk in $hs.Networks.Keys) { $d = $hs.Networks[$nk].Devices[$mk]; if ($d) { $device = [pscustomobject]@{ Name = $(if ($d.Name) { $d.Name } else { $d.HostName }); Maker = $d.Vendor } } } } catch { }
+            }
+            $txt = Get-NetworkBaitAlertText $entry.Bait $v.Ip $mac $device
+            $script:BaitLastTouch = @{ Ip = $v.Ip; Mac = $mac; Time = Get-Date }
+            $script:Summary.Flags += "$((Get-Date).ToString('HH:mm')) [High] $($txt.Title)"
+            Write-WatchEvent 'Bait' 'High' $txt.Title $txt.Why $txt.Fix ([ordered]@{ RemoteAddress = $v.Ip; Mac = $mac; Port = $entry.Bait.port; Bait = $entry.Bait.id }) "bait|$($v.Ip)|$($entry.Bait.id)" $null
+        }
+    }
+}
+
 function Write-WatchError([string]$Part, $Err) {
     $msg = "$($Part): $($Err.Exception.Message)"
     if (Test-AlertAllowed $script:ErrorState $msg (Get-Date) 60) { Write-WatchEvent 'Error' 'Info' $msg '' '' $null }
@@ -282,6 +356,7 @@ function Invoke-WatchPass {
     try { Watch-Connections } catch { Write-WatchError 'Connection watcher' $_ }
     try { Watch-Changes } catch { Write-WatchError 'Change watcher' $_ }
     try { Watch-SpyCheck } catch { Write-WatchError 'Spy check' $_ }
+    try { Watch-NetworkBait } catch { Write-WatchError 'Network bait' $_ }
     $script:FirstPass = $false
 }
 
@@ -466,6 +541,41 @@ $miDefend.add_DropDownOpening({
 })
 [void]$miDefend.DropDownItems.Add('...')
 [void]$menu.Items.Add($miDefend)
+$miBait = New-Object System.Windows.Forms.ToolStripMenuItem 'Network bait (Home only)'
+$miBait.add_DropDownOpening({
+    $miBait.DropDownItems.Clear()
+    $s = Get-NetworkBaitSettings
+    $state = if (-not $s.enabled) { 'Off' } elseif ($script:BaitListeners.Count) { "On: $(@($script:BaitListeners.Values | ForEach-Object { $_.Bait.name }) -join ', ')" } else { 'On, but paused: this network is not labelled Home' }
+    $h = $miBait.DropDownItems.Add($state); $h.Enabled = $false
+    if (-not $s.enabled) {
+        $on = $miBait.DropDownItems.Add('Turn on (admin, once)')
+        $on.add_Click({
+            $msg = "Network bait opens fake printer, camera, router-page, remote-desktop, FTP and telnet ports on this PC, but only while you are on a network you labelled Home.`n`nThey accept a connection, note which device it was, and close it. Nothing is read from the device and nothing is sent back. Only devices on your own network can reach them, never the internet.`n`nAny device that knocks is looking around your network, so you get an alert. Turn it on?"
+            if ([System.Windows.Forms.MessageBox]::Show($msg, 'Network bait', 'OKCancel', 'Question') -ne 'OK') { return }
+            $s2 = Get-NetworkBaitSettings; $s2.enabled = $true; Save-NetworkBaitSettings $s2
+            $r = Start-DefendElevated (Get-NetworkBaitSetupScript @($script:NetworkBaitCatalog | ForEach-Object { $_.port })) 'Network bait firewall rule' $EngineDir (Join-Path $RootDir 'Logs')
+            $script:BaitTick = 0
+            $script:Notify.ShowBalloonTip(8000, 'Network bait', "Turned on. $($r.Message)", [System.Windows.Forms.ToolTipIcon]::Info)
+        })
+    } else {
+        $off = $miBait.DropDownItems.Add('Turn off')
+        $off.add_Click({
+            $s2 = Get-NetworkBaitSettings; $s2.enabled = $false; Save-NetworkBaitSettings $s2; Stop-NetworkBait
+            $r = Start-DefendElevated (Get-NetworkBaitRemoveScript) 'Remove network bait firewall rule' $EngineDir (Join-Path $RootDir 'Logs')
+            $script:Notify.ShowBalloonTip(8000, 'Network bait', "Turned off. $($r.Message)", [System.Windows.Forms.ToolTipIcon]::Info)
+        })
+    }
+    if ($script:BaitLastTouch) {
+        $me = $miBait.DropDownItems.Add("This was me: trust $($script:BaitLastTouch.Ip)")
+        $me.Enabled = [bool]$script:BaitLastTouch.Mac
+        $me.add_Click({
+            $s2 = Get-NetworkBaitSettings; $s2.trusted = @($s2.trusted) + @($script:BaitLastTouch.Mac) | Sort-Object -Unique; Save-NetworkBaitSettings $s2; $script:BaitSettings = $s2
+            $script:Notify.ShowBalloonTip(5000, 'Network bait', "Device $($script:BaitLastTouch.Mac) is trusted; it will not raise bait alerts again.", [System.Windows.Forms.ToolTipIcon]::Info)
+        })
+    }
+})
+[void]$miBait.DropDownItems.Add('...')
+[void]$menu.Items.Add($miBait)
 $miTest = $menu.Items.Add('Test the alarm')
 $miPause = $menu.Items.Add('Pause')
 [void]$menu.Items.Add('-')
@@ -491,7 +601,7 @@ $miPause.add_Click({
     $miPause.Text = if ($script:Paused) { 'Resume' } else { 'Pause' }
     $script:Notify.Text = if ($script:Paused) { 'PC Security Toolkit - Watch Mode (PAUSED)' } else { 'PC Security Toolkit - Watch Mode (watching)' }
 })
-$miStop.add_Click({ $script:Timer.Stop(); Save-Digest; $script:Notify.Visible = $false; $script:Notify.Dispose(); [System.Windows.Forms.Application]::Exit() })
+$miStop.add_Click({ $script:Timer.Stop(); Stop-NetworkBait; Save-Digest; $script:Notify.Visible = $false; $script:Notify.Dispose(); [System.Windows.Forms.Application]::Exit() })
 $script:Notify.add_BalloonTipClicked({ if ($script:LastAlertAction) { Start-Process $script:LastAlertAction } else { Start-Process explorer.exe $LogDir } })
 $script:Notify.add_DoubleClick({ $miSummary.PerformClick() })
 

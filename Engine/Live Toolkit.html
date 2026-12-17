@@ -1410,7 +1410,7 @@ const CONTROL_MANUAL = {
   defenderRealTime: { text: 'If another antivirus is installed, Windows turns this off on purpose. Otherwise turn it on in Windows Security > Virus & threat protection.', btn: '🛡️ Open Windows Security', privacy: 'security' },
 };
 function fixControlMatrixItem(key, infoKey, label) {
-  const meta = INFO[infoKey] || {};
+  const meta = INFO_DB[infoKey] || {};
   const fix = CONTROL_FIX_SCRIPTS[key];
   const det = (lastScan && lastScan.controlDetails || {})[key];
   const st = lastScan ? controlStatus(lastScan, key) : 'unknown';

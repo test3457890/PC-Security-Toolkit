@@ -291,6 +291,9 @@
   .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
   @keyframes pcstSpin { to { transform: rotate(360deg); } }
   @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+  #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #globalBusyBar.show { display: flex; }
+  .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
 </style>
 </head>
 <body>
@@ -302,6 +305,7 @@
       <p id="serverStatus">Checking the local USB server...</p>
     </div>
     <div class="head-actions">
+      <span id="netStatusPill" class="net-pill" title="Network status for optional online checks">🌐 Checking...</span>
       <span id="toast" class="toast" role="status"></span>
       <button class="btn btn-sec" id="navBackBtn" onclick="goBackTab()" disabled title="Go back to previous tab">&larr; Back</button>
       <button class="btn btn-sec" onclick="goTab('tab1')" title="Go to Overview & Advisor home">🏠 Home</button>
@@ -319,6 +323,12 @@
     <strong>⚠️ You opened the HTML file directly.</strong> Live scanning and 1-click controls need the local server. Double-click <code>START HERE Windows.bat</code> (Windows), <code>START HERE Mac.command</code> (Mac) or <code>START HERE Linux.sh</code> (Linux) in the toolkit folder instead. The Script Builder tab still works offline.
   </div>
 
+  <div id="globalBusyBar" role="status" aria-live="polite">
+    <span class="pcst-spin"></span>
+    <span id="globalBusyText" class="small" style="font-weight:600;white-space:nowrap;">Working...</span>
+    <div class="pcst-bar" style="flex:1;"><div class="pcst-bar-fill"></div></div>
+    <span id="globalBusyTime" class="small muted" style="font-variant-numeric:tabular-nums;white-space:nowrap;">0.0s</span>
+  </div>
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="tab1">📊 Overview & Advisor</button>
     <button class="tab-btn" data-tab="tab2">💾 Storage</button>
@@ -765,14 +775,80 @@ function esc(v) { return String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;
 function pretty(v) { return String(v ?? '').replace(/_/g, ' ').replace(/\s{2,}/g, ' ').trim(); }
 function $(id) { return document.getElementById(id); }
 
+const API_LABELS = {
+  '/api/scan': 'Scanning PC security & health',
+  '/api/ios-backup-info': 'Inspecting local iPhone backup & threat feeds',
+  '/api/android-backup-info': 'Inspecting local Android bug reports & threat feeds',
+  '/api/ollama': 'Running local Ollama AI analysis',
+  '/api/ai-chat': 'Asking AI Advisor',
+  '/api/canary': 'Checking Canary honeypot monitor',
+  '/api/snapshots': 'Loading recovery snapshots',
+};
+let busyActive = 0, busyTimer = null, busyStart = 0;
+function updateNetPill() {
+  const el = $('netStatusPill');
+  if (!el) return;
+  if (!navigator.onLine) {
+    el.textContent = '✈️ Offline (local checks only)';
+    el.style.color = 'var(--amber)';
+    return;
+  }
+  const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const spd = (c && c.downlink) ? ` (~${c.downlink} Mbps)` : '';
+  el.textContent = '🌐 Online' + spd;
+  el.style.color = 'var(--ok-text)';
+}
+window.addEventListener('online', updateNetPill);
+window.addEventListener('offline', updateNetPill);
+setTimeout(updateNetPill, 80);
+
+function beginBusy(path) {
+  busyActive++;
+  const bar = $('globalBusyBar');
+  const txt = $('globalBusyText');
+  const tm = $('globalBusyTime');
+  if (!bar) return;
+  let est = '';
+  try {
+    const prev = parseFloat(localStorage.getItem('pcst-time-' + path) || '0');
+    if (prev > 0.3) est = ` (est. ~${prev.toFixed(1)}s)`;
+  } catch (e) {}
+  if (txt) txt.textContent = (API_LABELS[path] || ('Running ' + path)) + est;
+  if (busyActive === 1) {
+    busyStart = performance.now();
+    bar.classList.add('show');
+    if (tm) tm.textContent = '0.0s';
+    busyTimer = setInterval(() => {
+      if (tm) tm.textContent = ((performance.now() - busyStart) / 1000).toFixed(1) + 's';
+    }, 100);
+  }
+}
+function endBusy(path, elapsedSec) {
+  try {
+    if (elapsedSec > 0.1) localStorage.setItem('pcst-time-' + path, elapsedSec.toFixed(2));
+  } catch (e) {}
+  busyActive = Math.max(0, busyActive - 1);
+  if (busyActive === 0) {
+    if (busyTimer) { clearInterval(busyTimer); busyTimer = null; }
+    const bar = $('globalBusyBar');
+    if (bar) bar.classList.remove('show');
+  }
+}
+
 async function api(path, body) {
+  const t0 = performance.now();
+  beginBusy(path);
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Toolkit-Token': TOKEN } };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-  const r = await fetch(path, opts);
-  let j = {};
-  try { j = await r.json(); } catch (e) {}
-  if (!r.ok && !j.message) j.message = 'Server error ' + r.status;
-  return j;
+  try {
+    const r = await fetch(path, opts);
+    let j = {};
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok && !j.message) j.message = 'Server error ' + r.status;
+    return j;
+  } finally {
+    endBusy(path, (performance.now() - t0) / 1000);
+  }
 }
 
 let toastTimer;
@@ -1636,6 +1712,9 @@ async function saveReport() {
   .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
   @keyframes pcstSpin { to { transform: rotate(360deg); } }
   @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+  #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #globalBusyBar.show { display: flex; }
+  .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
 </style></head><body>
 <h1>Security report: ${esc(d.hostname)}</h1><p>${esc(new Date().toLocaleString())} - ${esc(d.os)} - user ${esc(d.user)}</p>
 <h2>Score: ${esc(d.score)} / 100 - protected against ${yes.length} of ${yes.length + no.length} threats checked</h2>
@@ -1924,6 +2003,9 @@ function downloadIosBackupDoc() {
   .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
   @keyframes pcstSpin { to { transform: rotate(360deg); } }
   @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+  #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #globalBusyBar.show { display: flex; }
+  .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
 </style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
@@ -2064,6 +2146,9 @@ function downloadAndroidBackupDoc() {
   .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
   @keyframes pcstSpin { to { transform: rotate(360deg); } }
   @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+  #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #globalBusyBar.show { display: flex; }
+  .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
 </style></head><body><h1>PC Security Toolkit &mdash; Android Bug Report Analysis</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only</p>${rows}</body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');

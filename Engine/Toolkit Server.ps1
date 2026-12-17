@@ -1349,20 +1349,10 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 '/api/wifi-devices' {
                     try {
                         $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
-                        $ifIdx = if ($route) { $route.InterfaceIndex } else { $null }
+                        $ifIdx = if ($route) { [int]$route.InterfaceIndex } else { $null }
                         $gwIp = if ($route) { [string]$route.NextHop } else { '' }
-                        $localIpObj = if ($ifIdx) { Get-NetIPAddress -InterfaceIndex $ifIdx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1 } else { $null }
+                        $localIpObj = if ($null -ne $ifIdx) { Get-NetIPAddress -InterfaceIndex $ifIdx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1 } else { $null }
                         $localIp = if ($localIpObj) { [string]$localIpObj.IPAddress } else { '' }
-                        if ($localIp -match '^(\d+\.\d+\.\d+)\.\d+$') {
-                            $prefix = $Matches[1]
-                            $tasks = New-Object System.Collections.Generic.List[object]
-                            for ($i = 1; $i -le 254; $i++) {
-                                $p = New-Object System.Net.NetworkInformation.Ping
-                                $tasks.Add(@{ p = $p; t = $p.SendPingAsync("$prefix.$i", 140) })
-                            }
-                            Start-Sleep -Milliseconds 350
-                            foreach ($item in $tasks) { try { $item.p.Dispose() } catch {} }
-                        }
                         $ouiMap = @{
                             '00-1A-11'='Google'; '3C-5A-B4'='Google'; 'F4-F5-D8'='Google'; 'D8-EB-46'='Google'
                             '28-CF-E9'='Apple'; '3C-06-30'='Apple'; 'A4-83-E7'='Apple'; 'F0-18-98'='Apple'; 'BC-D0-74'='Apple'; '04-D3-CF'='Apple'
@@ -1376,31 +1366,32 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                             'DC-A9-04'='Intel'; '3C-97-0E'='Intel'; 'A4-34-D9'='Intel'; '8C-8D-28'='Intel'
                         }
                         $neighbors = @(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
-                            ($null -eq $ifIdx -or $_.InterfaceIndex -eq $ifIdx) -and
-                            $_.State -in @('Reachable','Stale','Delay','Probe','Permanent') -and
-                            $_.IPAddress -notmatch '^(224\.|239\.|255\.|127\.)' -and
+                            ($null -eq $ifIdx -or [int]$_.InterfaceIndex -eq $ifIdx) -and
+                            ([string]$_.State) -in @('Reachable','Stale','Delay','Probe','Permanent') -and
+                            ([string]$_.IPAddress) -notmatch '^(224\.|239\.|255\.|127\.)' -and
                             $_.LinkLayerAddress -and $_.LinkLayerAddress -ne '00-00-00-00-00-00' -and $_.LinkLayerAddress -ne 'FF-FF-FF-FF-FF-FF'
                         })
-                        $devices = New-Object System.Collections.Generic.List[object]
+                        $devices = @()
                         if ($localIp) {
-                            $devices.Add(@{ ip = $localIp; mac = 'This PC'; hostname = $env:COMPUTERNAME; vendor = 'This Computer'; role = 'This PC'; state = 'Active' })
+                            $devices += @{ ip = $localIp; mac = 'This PC'; hostname = $env:COMPUTERNAME; vendor = 'This Computer'; role = 'This PC'; state = 'Active' }
                         }
                         foreach ($n in $neighbors) {
-                            if ($n.IPAddress -eq $localIp) { continue }
+                            $nip = [string]$n.IPAddress
+                            if ($nip -eq $localIp) { continue }
                             $mac = ([string]$n.LinkLayerAddress).ToUpperInvariant()
                             $oui = if ($mac.Length -ge 8) { $mac.Substring(0, 8) } else { '' }
                             $vendor = if ($ouiMap.ContainsKey($oui)) { $ouiMap[$oui] } else { 'Unknown Vendor' }
                             $hostName = ''
                             try {
-                                $dnsTask = [System.Net.Dns]::GetHostEntryAsync($n.IPAddress)
-                                if ($dnsTask.Wait(180)) { $hostName = [string]$dnsTask.Result.HostName }
+                                $dnsTask = [System.Net.Dns]::GetHostEntryAsync($nip)
+                                if ($dnsTask.Wait(150)) { $hostName = [string]$dnsTask.Result.HostName }
                             } catch {}
-                            $role = if ($n.IPAddress -eq $gwIp) { 'Router / Gateway' } else { 'LAN Device' }
-                            $devices.Add(@{ ip = [string]$n.IPAddress; mac = $mac; hostname = $hostName; vendor = $vendor; role = $role; state = [string]$n.State })
+                            $role = if ($nip -eq $gwIp) { 'Router / Gateway' } else { 'LAN Device' }
+                            $devices += @{ ip = $nip; mac = $mac; hostname = $hostName; vendor = $vendor; role = $role; state = [string]$n.State }
                         }
-                        Send-Json $res @{ ok = $true; localIp = $localIp; gateway = $gwIp; devices = @($devices); count = $devices.Count }
+                        Send-Json $res @{ ok = $true; localIp = $localIp; gateway = $gwIp; devices = $devices; count = $devices.Count }
                     } catch {
-                        Send-Json $res @{ ok = $false; message = $_.Exception.Message; devices = @() } 500
+                        Send-Json $res @{ ok = $false; message = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"; devices = @() } 500
                     }
                 }
 

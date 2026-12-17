@@ -32,6 +32,9 @@ jobs:
       - name: Bug report diagnostic file redaction tests (fake data, no OS changes)
         shell: powershell
         run: '& "./Tests/Diagnostic Bundle Tests.ps1"'
+      - name: VPN launcher tests (fake paths, installs nothing)
+        shell: powershell
+        run: '& "./Tests/VPN Launcher Tests.ps1"'
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'

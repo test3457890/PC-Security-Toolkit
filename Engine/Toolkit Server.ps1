@@ -22,13 +22,14 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
+. (Join-Path $PSScriptRoot 'VPN Launchers.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -1139,6 +1140,36 @@ try {
                     Send-Json $res @{ ok = $true; text = ($lines -join "`n") }
                 }
 
+                '/api/vpn-status' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $folders = @{ 'ProgramFiles' = $env:ProgramFiles; 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)} }
+                    $list = @(Get-VpnStatusList $folders { param($p) Test-Path -LiteralPath $p -PathType Leaf })
+                    Send-Json $res @{ ok = $true; vpns = $list; winget = [bool](Get-Command winget.exe -ErrorAction SilentlyContinue) }
+                    break
+                }
+                '/api/vpn-open' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $def = Get-VpnDefinition ([string]$body.id)
+                    if (-not $def) { Send-Json $res @{ ok = $false; message = 'Unknown VPN.' } 400; break }
+                    $folders = @{ 'ProgramFiles' = $env:ProgramFiles; 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)} }
+                    $exe = Find-VpnClient $def $folders { param($p) Test-Path -LiteralPath $p -PathType Leaf }
+                    if (-not $exe) { Send-Json $res @{ ok = $false; missing = $def.id; message = "$($def.name) is not installed on this PC." }; break }
+                    $launch = if (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue) { Start-VerifiedVendorProcess -Path $exe -Vendor $def.vendor } else { @{ ok = $false; reason = 'verification_module_missing' } }
+                    if ($launch.ok) { Send-Json $res @{ ok = $true; message = "Opened $($def.name) (signed by $($launch.organization))." } }
+                    else { Send-Json $res @{ ok = $false; message = "$($def.name) was found, but its digital signature did not match $($def.name)'s publisher ($($launch.reason)), so it was not started. Reinstall it from $($def.site)." } 409 }
+                    break
+                }
+                '/api/vpn-install' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $def = Get-VpnDefinition ([string]$body.id)
+                    if (-not $def) { Send-Json $res @{ ok = $false; message = 'Unknown VPN.' } 400; break }
+                    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+                        Start-Process $def.site -ErrorAction SilentlyContinue
+                        Send-Json $res @{ ok = $true; message = "winget is not on this PC, so the official $($def.name) download page was opened instead." }; break
+                    }
+                    Send-Json $res (Start-Elevated (Get-VpnInstallScript $def) "Install $($def.id).ps1" "installing $($def.name)")
+                    break
+                }
                 '/api/diagnostic-bundle' {
                     # Builds one ZIP the user can attach to a bug report: their description, the
                     # dashboard's activity and debug logs, the server logs and a scan summary, with

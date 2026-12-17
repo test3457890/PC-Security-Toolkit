@@ -39,8 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Bloatware Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Bloatware Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -1381,7 +1380,8 @@ try {
                     Send-Json $res (Start-Elevated (Get-WpbtScript $wpBlock) 'Firmware reinstalls.ps1' $(if ($wpBlock) { 'stopping firmware reinstalls' } else { 'allowing firmware reinstalls' }))
                     break
                 }
-                '/api/phone-home-ai' {                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                '/api/phone-home-ai' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     $phBlock = [string]$body.action -ne 'allow'
                     $phRegion = if ([string]$body.region -eq 'russia') { 'russia' } else { 'china' }; $phLabel = (Get-AiRegion $phRegion).label
                     Send-Json $res (Start-Elevated (Get-AiHostsScript $phBlock $phRegion) "$phLabel AI sites.ps1" $(if ($phBlock) { "blocking $phLabel AI sites" } else { "unblocking $phLabel AI sites" }))

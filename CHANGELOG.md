@@ -7,6 +7,9 @@ This record summarizes verified repository development milestones, not necessari
 ## 2026-12-17 (unreleased, branch `build/flag-chat`)
 
 - **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
+## 2026-12-17 (unreleased, branch `build/bloatware`)
+
+- **Bloatware check** (Privacy & Network). Finds trial antivirus, preinstalled games and streaming apps, driver updaters, PC cleaners, toolbars and apps from companies in China or Russia. Each item says honestly whether it sells your data, sends it abroad, shows adverts or is just clutter. Tick and remove through Verified Run (Store apps for all users; desktop programs open their own uninstaller). Drivers, PC-maker update tools and Windows parts are never listed. Also detects and can switch off firmware reinstalls (WPBT). Logic in `Engine/Bloatware Policy.ps1`, tests in `Tests/Bloatware Policy Tests.ps1` (run in CI), guide in `Docs/Bloatware Check.md`.
 ## 2026-12-17 (unreleased, branch `build/win7-theme`)
 
 - **Windows 7 Aero theme.** A new theme in Pick a Theme; the existing themes are unchanged. It gives the dashboard a blue Windows 7 desktop, white windows with glass title bars, glossy grey buttons that glow blue on hover, a dark glass taskbar for the tabs, Windows 7 list headers, text boxes and balloon-style notices, Aero-framed dialogs, the green Windows 7 progress bar and Windows 7 scrollbars. The theme id is `aero`, because saved theme names are letters only.

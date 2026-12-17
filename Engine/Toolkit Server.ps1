@@ -22,11 +22,12 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
+. (Join-Path $PSScriptRoot 'Control Details.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -574,7 +575,11 @@ function Invoke-FastScan {
     $mp = Get-MpComputerStatus
     $mpPref = Get-MpPreference
     $llmnr = (Get-ItemProperty "HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient").EnableMulticast
-    $wifiNB = (Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Where-Object { $_.Description -match 'Wi-Fi|Wireless|WLAN' } | Select-Object -First 1).TcpipNetbiosOptions
+    # NetBIOS: look at every connected adapter so the details can say which one is on and why.
+    $nbAdapters = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" -ErrorAction SilentlyContinue)
+    $listen139 = @(Get-NetTCPConnection -LocalPort 139 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
+    $nbReport = Get-NetbiosReport $nbAdapters $listen139
+    $wifiNB = switch ($nbReport.status) { 'protected' { 2 } 'exposed' { 0 } default { $null } }
     $ra = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance").fAllowToGetHelp
     $autorun = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer").NoDriveTypeAutoRun
     $recall = (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI").DisableAIDataAnalysis
@@ -593,8 +598,9 @@ function Invoke-FastScan {
     $uacOn = Get-ObservedFlag (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA
     $bl = $null
     try { $bl = (New-Object -ComObject Shell.Application).NameSpace('C:').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch {}
-    $bitlockerOn = ($bl -in @(1, 3, 6))
-    $bitlockerKnown = ($null -ne $bl -and $bl -ne 0)
+    $diskReport = Get-DiskEncryptionReport $bl ([string]$os.Caption)
+    $bitlockerOn = ($diskReport.status -eq 'protected')
+    $bitlockerKnown = ($diskReport.status -in @('protected', 'exposed'))
     $secureBoot = Get-ObservedFlag (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
     $sigAge = $mp.AntivirusSignatureAge
     $lastPatch = Get-CimInstance Win32_QuickFixEngineering | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
@@ -757,6 +763,25 @@ function Invoke-FastScan {
             clipboardOff = Get-ObservedFlag $clipHist 0
             adIdOff = Get-ObservedFlag $adId 0
             doSvcHttpOnly = Get-ObservedFlag $doMode 0
+        }
+        controlDetails = [ordered]@{
+            defenderRealTime = Get-ValueControlReport 'defenderRealTime' $mp.RealTimeProtectionEnabled
+            defenderNetProt = Get-ValueControlReport 'defenderNetProt' $mpPref.EnableNetworkProtection
+            firewallOn = Get-FirewallReport $fwProfiles
+            uacOn = Get-ValueControlReport 'uacOn' (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA
+            bitlockerOn = $diskReport
+            secureBootOn = Get-ValueControlReport 'secureBootOn' (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
+            llmnrOff = Get-ValueControlReport 'llmnrOff' $llmnr
+            wifiNetbiosOff = $nbReport
+            ntlmv2Only = Get-ValueControlReport 'ntlmv2Only' $ntlm
+            usbAutorunOff = Get-ValueControlReport 'usbAutorunOff' $autorun
+            remoteAssistOff = Get-ValueControlReport 'remoteAssistOff' $ra
+            recallBlocked = Get-ValueControlReport 'recallBlocked' $recall
+            typingBlocked = Get-ValueControlReport 'typingBlocked' $typing
+            bingSearchOff = Get-ValueControlReport 'bingSearchOff' $bingOff
+            clipboardOff = Get-ValueControlReport 'clipboardOff' $clipHist
+            adIdOff = Get-ValueControlReport 'adIdOff' $adId
+            doSvcHttpOnly = Get-ValueControlReport 'doSvcHttpOnly' $doMode
         }
         findings = $findings
     }
@@ -1654,6 +1679,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                         'apple-devices' { Start-Process 'ms-windows-store://search/?query=Apple%20Devices' }
                         'itunes'        { Start-Process 'ms-windows-store://search/?query=iTunes' }
                         'accounts'      { Start-Process 'ms-settings:otherusers' }
+                        'device-encryption' { Start-Process 'ms-settings:deviceencryption' }
                         'platform-tools' { Start-Process 'https://developer.android.com/tools/releases/platform-tools' }
                         'androidqf'     { Start-Process 'https://github.com/mvt-project/androidqf/releases/latest' }
                         'android-tools' { foreach ($sub in 'adb', 'androidqf') { New-Item -ItemType Directory -Path (Join-Path $rootDir "Tools\$sub") -Force | Out-Null }; Start-Process explorer.exe "`"$(Join-Path $rootDir 'Tools')`"" }

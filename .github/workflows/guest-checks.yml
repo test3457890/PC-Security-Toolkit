@@ -26,6 +26,9 @@ jobs:
       - name: Watch Mode logic tests (fake data, no OS changes)
         shell: powershell
         run: '& "./Tests/Watch Mode Tests.ps1"'
+      - name: Privacy matrix details tests (fake data, no OS changes)
+        shell: powershell
+        run: '& "./Tests/Control Details Tests.ps1"'
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'

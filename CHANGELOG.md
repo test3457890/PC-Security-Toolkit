@@ -4,6 +4,14 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/matrix-explain`)
+
+- **Privacy & Network matrix explains itself.** Click any tile to see what the toolkit found on this PC, what it means, and (for EXPOSED tiles) exactly what ⚡ Fix will change and how to undo it. Each tile also shows a one-line summary. New pure library `Engine/Control Details.ps1` with 51 fake-data tests (`Tests/Control Details Tests.ps1`, added to CI). Plain-words page: `Docs/Privacy Matrix.md`.
+- New tile states: **UNKNOWN** (Windows would not say) and **N/A** (does not apply, for example no Wi-Fi connected). Before, anything unreadable showed as EXPOSED.
+- Fixed: Disk Encryption showed EXPOSED on Windows 11 Home when Windows reported no status. It now shows UNKNOWN, explains Home's Device encryption, and opens that Settings page.
+- Fixed: the Wi-Fi NetBIOS check looked only at the first Wi-Fi adapter and used a different adapter match from its Fix. It now checks every Wi-Fi adapter, lists every adapter (virtual ones such as VirtualBox, WSL and GNS3 are labelled as reachable only from this PC) and shows where port 139 is open.
+- Fixed: the NetBIOS ⚡ Fix firewall rule was named `PCST ...`, which Recovery Mode does not recognise, so restoring a snapshot left it behind. It is now `Toolkit Block NetBIOS 139 (Wi-Fi)`, applies to Wi-Fi only, and is not added twice.
+
 ## 2026-12-16 (unreleased, feature branch `feature/mobile-wearable-scanner`, Phase 1)
 
 - New Owner-only `Engine/mobile_scanner/` (Python standard library only). It analyses one Android or Wear OS bug report file that the device user exported, locally and read-only. This is Option A, the approved method. No ADB, device connection, download or installation is involved.

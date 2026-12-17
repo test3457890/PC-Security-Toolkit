@@ -147,6 +147,10 @@
 
   .score-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
   .score-circle { width: 120px; height: 120px; border-radius: 50%; border: 6px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--panel); flex-shrink: 0; box-shadow: var(--glow); }
+  /* After a scan the ring fills to the score while the number counts up (animateScore). */
+  .score-circle.ring { border-color: transparent !important; background:
+      radial-gradient(closest-side, var(--panel) calc(100% - 9px), transparent calc(100% - 8px)),
+      conic-gradient(var(--ring-color, var(--accent)) calc(var(--p, 0) * 1%), var(--border) 0); }
   .score-num { font-size: 2rem; font-weight: 800; line-height: 1; }
   .stat-pill { background: var(--panel); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font-size: .82rem; display: inline-block; margin: 3px 6px 3px 0; }
   .finding { background: var(--panel); border-left: 4px solid var(--amber); padding: 8px 10px; border-radius: 6px; font-size: .84rem; margin-bottom: 8px; }
@@ -189,6 +193,12 @@
   .badge-on { background: var(--ok-soft); color: var(--ok-text); }
   .badge-off { background: var(--bad-soft); color: var(--bad-text); }
   .badge-info { background: var(--accent-soft); color: var(--accent); }
+  .badge-unknown { background: var(--accent-soft); color: var(--muted); }
+  .status-tile.clickable { cursor: pointer; }
+  .status-tile.clickable:hover { border-color: var(--accent); }
+  .tile-sum { display: block; font-size: .72rem; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+  .ctl-found { margin: 6px 0 10px; padding-left: 18px; font-size: .84rem; }
+  .ctl-found li { margin: 3px 0; }
 
   .profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 16px; }
   .profile-btn { background: var(--card); border: 2px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; text-align: left; font-family: inherit; }
@@ -321,16 +331,16 @@
     box-shadow: 0 0 8px rgba(34,197,94,.45);
     animation: pcstVistaGrow 2.2s steps(14, end) infinite;
   }
-  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
-  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
-  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
+  :root[data-scrollbar="hidden"], :root[data-scrollbar="hidden"] * { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"], :root[data-scrollbar="slim"] * { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar, :root[data-scrollbar="slim"] *::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track, :root[data-scrollbar="slim"] *::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb, :root[data-scrollbar="slim"] *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"], :root[data-scrollbar="accent"] * { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar, :root[data-scrollbar="accent"] *::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track, :root[data-scrollbar="accent"] *::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb, :root[data-scrollbar="accent"] *::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -1092,7 +1102,7 @@ const INFO_DB = {
   outbound: { title: 'Programs Talking to the Internet', what: 'Programs on this computer actively connected to the internet right now.', why: 'Helps you spot unknown programs phoning home.', safe: 'Browsers, OneDrive, Teams, Discord and svchost are normal.' },
   startup: { title: 'Startup Apps', what: 'Programs that start automatically when you sign in.', why: 'Too many slow down start-up and use RAM in the background.', safe: 'Disabling just means the app waits until you open it. A snapshot is saved first so you can undo it.' },
   backdoors: { title: 'Backdoor Checks & Risky Extensions', what: 'Checks the Sticky Keys / Utilman login-screen trick and IFEO debugger hijacks, plus known tracking or adware browser extensions.', why: 'If Sticky Keys or IFEO is tampered with, someone can bypass the login screen. Coupon extensions track your browsing.', safe: '"Valid" and "0 found" mean clean.' },
-  matrix: { title: 'Security & Privacy Control Matrix', what: 'Live status of the key security and privacy settings.', why: 'PROTECTED means it is on or locked down; EXPOSED means Windows is using a less safe default.', safe: 'Fix red items in the Script Builder.' },
+  matrix: { title: 'Security & Privacy Control Matrix', what: 'Live status of the key security and privacy settings.', why: 'PROTECTED means it is on or locked down; EXPOSED means Windows is using a less safe default; UNKNOWN means Windows would not say, so the toolkit does not guess; N/A means it does not apply right now (for example no Wi-Fi connected). Click any tile to see exactly what was found on this PC and why.', safe: 'Click a tile, read what ⚡ Fix will change, then decide. Nothing changes without you typing RUN.' },
   restorePoint: { title: 'System Restore Point', what: 'A Windows snapshot of system files and the registry taken right before changes.', why: 'Windows System Restore can roll the whole PC back to this moment. The toolkit also saves its own snapshot on the USB that you can restore from the Recovery Mode tab.', safe: 'Always recommended.' },
   ssdTrim: { title: 'SSD ReTrim', what: 'Tells your SSD which deleted blocks are free.', why: 'Keeps SSD write speed up after freeing space.', safe: 'Standard Windows maintenance.' },
   oneDrive: { title: 'OneDrive Cloud-Only', what: 'Keeps OneDrive files in the cloud until you open them.', why: 'Can free 20 to 70 GB with zero file deletion.', safe: 'Needs internet to open a cloud-only file.' },
@@ -1264,7 +1274,8 @@ async function runLiveScan() {
   lastScan = d; platform = d.platform || platform;
 
   const color = d.score >= 85 ? 'var(--green)' : (d.score >= 60 ? 'var(--amber)' : 'var(--red)');
-  $('scoreNum').textContent = d.score; $('scoreNum').style.color = color; $('scoreCircle').style.borderColor = color;
+  $('scoreNum').style.color = color; $('scoreCircle').style.borderColor = color;
+  animateScore(Number(d.score) || 0, color);
   $('sysIdentity').textContent = `${d.hostname} - User: ${d.user} (${d.os})`;
   trackScore(d);
 
@@ -1304,12 +1315,16 @@ async function runLiveScan() {
     : `<tr><td colspan="4" style="color:var(--ok-text)">No known tracking or bloatware extensions.</td></tr>`;
 
   const labels = CONTROL_LABELS[platform] || CONTROL_LABELS.Windows;
+  const BADGES = { protected: ['badge-on', 'PROTECTED'], exposed: ['badge-off', 'EXPOSED'], unknown: ['badge-unknown', 'UNKNOWN'], na: ['badge-unknown', 'N/A'] };
   $('controlsGrid').innerHTML = labels.map(([lbl, key, info]) => {
-    const ok = !!(d.controls || {})[key];
-    const fixBtn = (!ok && platform === 'Windows')
-      ? `<button class="btn btn-primary btn-sm" style="padding:2px 8px;min-height:22px;font-size:.74rem;" onclick="fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')">⚡ Fix</button>`
+    const st = controlStatus(d, key);
+    const det = (d.controlDetails || {})[key];
+    const [cls, word] = BADGES[st];
+    const fixBtn = (st === 'exposed' && platform === 'Windows')
+      ? `<button class="btn btn-primary btn-sm" style="padding:2px 8px;min-height:22px;font-size:.74rem;" onclick="event.stopPropagation();fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')">⚡ Fix</button>`
       : '';
-    return `<div class="status-tile"><span class="tile-left">${esc(lbl)} <button class="info-btn" onclick="showInfo('${info}')">i</button></span><span class="row" style="gap:6px;align-items:center;">${fixBtn}<span class="badge ${ok ? 'badge-on' : 'badge-off'}">${ok ? 'PROTECTED' : 'EXPOSED'}</span></span></div>`;
+    const sum = det && det.summary ? `<span class="tile-sum">${esc(det.summary)}</span>` : '';
+    return `<div class="status-tile clickable" title="Click for what was found and why" onclick="fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')"><span class="tile-left"><span>${esc(lbl)}${sum}</span> <button class="info-btn" onclick="event.stopPropagation();showInfo('${info}')">i</button></span><span class="row" style="gap:6px;align-items:center;">${fixBtn}<span class="badge ${cls}">${word}</span></span></div>`;
   }).join('');
 
   renderProtection();
@@ -1321,7 +1336,9 @@ const CONTROL_FIX_SCRIPTS = {
   wifiNetbiosOff: {
     label: 'Block Wi-Fi NetBIOS Port 139',
     why: 'Windows leaves legacy NetBIOS-over-TCP/IP (port 139) enabled on Wi-Fi by default. On public Wi-Fi (airports, hotels, coffee shops), attackers can use it to probe your PC name and SMB shares. Disabling it on Wi-Fi does not affect normal internet browsing.',
-    script: `New-NetFirewallRule -DisplayName 'PCST Block NetBIOS 139 (Wi-Fi)' -Direction Inbound -Protocol TCP -LocalPort 139 -Action Block -Profile Public,Private -Enabled True -ErrorAction SilentlyContinue | Out-Null\nGet-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | Where-Object { $_.Description -match 'Wi-Fi|Wireless|802\\.11' } | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]2 } | Out-Null }\nWrite-Host 'Wi-Fi NetBIOS (port 139) disabled and blocked.' -ForegroundColor Green`
+    changes: 'Sets NetBIOS to Off on every real Wi-Fi adapter (virtual adapters such as VirtualBox, WSL and GNS3 are left alone) and adds one firewall rule, "Toolkit Block NetBIOS 139 (Wi-Fi)", that blocks incoming port 139 on Wi-Fi only. Browsing, file sharing over port 445 and printers keep working.',
+    undo: 'Recovery Mode saves a snapshot first. Restoring it sets NetBIOS back and removes the firewall rule.',
+    script: `if (-not (Get-NetFirewallRule -DisplayName 'Toolkit Block NetBIOS 139 (Wi-Fi)' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName 'Toolkit Block NetBIOS 139 (Wi-Fi)' -Direction Inbound -Protocol TCP -LocalPort 139 -InterfaceType Wireless -Action Block -Profile Any -Enabled True | Out-Null }\nGet-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | Where-Object { $_.Description -match 'Wi-?Fi|Wireless|WLAN|802\\.11' -and $_.Description -notmatch 'Virtual|VirtualBox|VMware|Hyper-V|TAP-|Wintun|WireGuard' } | ForEach-Object { Write-Host ('NetBIOS off on: ' + $_.Description); Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]2 } | Out-Null }\nWrite-Host 'Wi-Fi NetBIOS (port 139) disabled and blocked.' -ForegroundColor Green`
   },
   llmnrOff: {
     label: 'Disable LLMNR Name Spoofing',
@@ -1359,30 +1376,75 @@ const CONTROL_FIX_SCRIPTS = {
     script: `Set-MpPreference -PUAProtection Enabled\nWrite-Host 'Defender PUA blocking enabled.' -ForegroundColor Green`
   }
 };
+// Fill the score ring and count the number up from 0, so people notice where the score
+// stops and ask why. Skipped (shown at once) for people who turn off animations in Windows.
+let scoreAnimFrame = 0;
+function animateScore(target, color) {
+  const circle = $('scoreCircle'), num = $('scoreNum');
+  circle.classList.add('ring'); circle.style.setProperty('--ring-color', color);
+  cancelAnimationFrame(scoreAnimFrame);
+  const set = v => { num.textContent = Math.round(v); circle.style.setProperty('--p', v.toFixed(1)); };
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return set(target);
+  const start = performance.now(), ms = 900 + target * 12;
+  const step = now => {
+    const t = Math.min(1, (now - start) / ms), eased = 1 - Math.pow(1 - t, 3);
+    set(target * eased);
+    if (t < 1) scoreAnimFrame = requestAnimationFrame(step);
+  };
+  set(0); scoreAnimFrame = requestAnimationFrame(step);
+}
+
+// protected | exposed | unknown | na. Uses the server's details when present; an unreadable
+// value is UNKNOWN, never EXPOSED.
+function controlStatus(d, key) {
+  const det = (d.controlDetails || {})[key];
+  if (det && ['protected', 'exposed', 'unknown', 'na'].includes(det.status)) return det.status;
+  const v = (d.controls || {})[key];
+  return v === true ? 'protected' : v === false ? 'exposed' : 'unknown';
+}
+const STATUS_WORDS = { protected: 'PROTECTED', exposed: 'EXPOSED', unknown: 'UNKNOWN (could not tell)', na: 'N/A (does not apply right now)' };
+// Things that are switched in Windows Settings or firmware rather than by a script.
+const CONTROL_MANUAL = {
+  bitlockerOn: { text: 'Encryption is turned on by you in Windows, not by a script, so you can save the recovery key as you go.', btn: '🔐 Open Device encryption settings', open: 'device-encryption' },
+  secureBootOn: { text: 'Secure Boot is switched in the PC firmware (BIOS/UEFI) menu. Check your PC maker\'s instructions first; changing it can stop Linux or other boot drives from starting.' },
+  defenderRealTime: { text: 'If another antivirus is installed, Windows turns this off on purpose. Otherwise turn it on in Windows Security > Virus & threat protection.', btn: '🛡️ Open Windows Security', privacy: 'security' },
+};
 function fixControlMatrixItem(key, infoKey, label) {
   const meta = INFO[infoKey] || {};
   const fix = CONTROL_FIX_SCRIPTS[key];
-  $('modalTitle').textContent = '⚡ Fix: ' + label;
-  const whyText = (fix && fix.why) || meta.why || meta.what || 'This setting is currently using a less-safe Windows default.';
-  const safeText = meta.safe || 'A Recovery Mode snapshot is saved first so you can undo this anytime.';
-  if (fix) {
-    $('modalBody').innerHTML = `
-      <p><strong>Why it shows EXPOSED:</strong> ${esc(whyText)}</p>
-      <div class="modal-box"><strong>Safety:</strong> ${esc(safeText)}</div>
-      <details style="margin:8px 0;"><summary class="small" style="cursor:pointer;">Preview exact PowerShell command</summary><pre style="margin-top:6px;font-size:.76rem;">${esc(fix.script)}</pre></details>
+  const det = (lastScan && lastScan.controlDetails || {})[key];
+  const st = lastScan ? controlStatus(lastScan, key) : 'unknown';
+  const manual = CONTROL_MANUAL[key];
+  $('modalTitle').textContent = (st === 'exposed' ? '⚡ ' : '🔎 ') + label + ': ' + STATUS_WORDS[st];
+  const found = det && det.found && det.found.length
+    ? `<p style="margin-bottom:2px;"><strong>What the toolkit found on this PC:</strong></p><ul class="ctl-found">${det.found.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
+    : '';
+  const meaning = (det && det.meaning) || (fix && fix.why) || meta.why || meta.what || 'This setting is using a less-safe Windows default.';
+  let action = '';
+  if (st === 'exposed' && fix && platform === 'Windows') {
+    action = `
+      <div class="modal-box"><strong>What ⚡ Fix will change:</strong> ${esc(fix.changes || fix.why)}<br><strong>Undo:</strong> ${esc(fix.undo || 'Recovery Mode saves a snapshot first, so you can restore the old setting.')}</div>
+      <details style="margin:8px 0;"><summary class="small" style="cursor:pointer;">Preview the exact PowerShell it runs</summary><pre style="margin-top:6px;font-size:.76rem;">${esc(fix.script)}</pre></details>
+      <p class="small muted">Nothing changes until you click below, approve the Windows prompt and type RUN.</p>
       <div class="row" style="margin-top:12px;gap:8px;">
         <button class="btn btn-primary" onclick="runControlMatrixFix('${esc(key)}')">⚡ Fix This Now (Verified Run)</button>
-        <button class="btn btn-sec" onclick="closeInfo(); goTab('tab5')">⚙️ Open Script Builder</button>
+        <button class="btn btn-sec" onclick="closeInfo()">Leave it</button>
       </div>`;
-  } else {
-    $('modalBody').innerHTML = `
-      <p><strong>Why it shows EXPOSED:</strong> ${esc(whyText)}</p>
-      <div class="modal-box"><strong>How to fix:</strong> ${esc(safeText)}</div>
+  } else if ((st === 'exposed' || st === 'unknown') && manual) {
+    const btn = manual.open ? `<button class="btn btn-primary" onclick="runAction('/api/open', { what: '${manual.open}' })">${manual.btn}</button>`
+      : manual.privacy ? `<button class="btn btn-primary" onclick="privacyOpen('${manual.privacy}')">${manual.btn}</button>` : '';
+    action = `<div class="modal-box"><strong>How to change it:</strong> ${esc(manual.text)}</div><div class="row" style="margin-top:12px;gap:8px;">${btn}<button class="btn btn-sec" onclick="closeInfo()">Close</button></div>`;
+  } else if (st === 'exposed') {
+    action = `
+      <div class="modal-box"><strong>How to fix:</strong> ${esc(meta.safe || 'Pick it in the Script Builder; a Recovery Mode snapshot is saved first so you can undo it.')}</div>
       <div class="row" style="margin-top:12px;gap:8px;">
         <button class="btn btn-primary" onclick="closeInfo(); goTab('tab5')">⚙️ Fix in Script Builder</button>
-        <button class="btn btn-sec" onclick="privacyOpen('security')">🛡️ Open Windows Security</button>
+        <button class="btn btn-sec" onclick="closeInfo()">Leave it</button>
       </div>`;
+  } else {
+    action = `<div class="row" style="margin-top:12px;"><button class="btn btn-sec" onclick="closeInfo()">Close</button></div>`;
   }
+  $('modalBody').innerHTML = `${found}<p><strong>What it means:</strong> ${esc(meaning)}</p>${action}`;
   $('infoModal').classList.add('open');
 }
 async function runControlMatrixFix(key) {
@@ -1929,7 +1991,7 @@ function offlineAdvisorReply(q) {
     const issues = [];
     if (d.wifi && d.wifi.connected && d.wifi.auth === 'Open') issues.push(`you are on an OPEN network (${d.wifi.ssid}) with no password - use a VPN or phone hotspot`);
     if (!d.controls.llmnrOff) issues.push('LLMNR is ON (lets attackers grab your password hash)');
-    if (!d.controls.wifiNetbiosOff) issues.push('Wi-Fi NetBIOS port 139 is ON');
+    if (d.controls.wifiNetbiosOff === false) issues.push('Wi-Fi NetBIOS port 139 is ON');
     if (d.controls.firewallOn === false) issues.push('the firewall is OFF on some networks');
     if (!d.controls.doSvcHttpOnly) issues.push('Windows Update P2P sharing is ON');
     return issues.length === 0
@@ -2152,16 +2214,16 @@ async function saveReport() {
     box-shadow: 0 0 8px rgba(34,197,94,.45);
     animation: pcstVistaGrow 2.2s steps(14, end) infinite;
   }
-  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
-  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
-  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
+  :root[data-scrollbar="hidden"], :root[data-scrollbar="hidden"] * { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"], :root[data-scrollbar="slim"] * { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar, :root[data-scrollbar="slim"] *::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track, :root[data-scrollbar="slim"] *::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb, :root[data-scrollbar="slim"] *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"], :root[data-scrollbar="accent"] * { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar, :root[data-scrollbar="accent"] *::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track, :root[data-scrollbar="accent"] *::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb, :root[data-scrollbar="accent"] *::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -2483,16 +2545,16 @@ function downloadIosBackupDoc() {
     box-shadow: 0 0 8px rgba(34,197,94,.45);
     animation: pcstVistaGrow 2.2s steps(14, end) infinite;
   }
-  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
-  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
-  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
+  :root[data-scrollbar="hidden"], :root[data-scrollbar="hidden"] * { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"], :root[data-scrollbar="slim"] * { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar, :root[data-scrollbar="slim"] *::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track, :root[data-scrollbar="slim"] *::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb, :root[data-scrollbar="slim"] *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"], :root[data-scrollbar="accent"] * { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar, :root[data-scrollbar="accent"] *::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track, :root[data-scrollbar="accent"] *::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb, :root[data-scrollbar="accent"] *::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -2666,16 +2728,16 @@ function downloadAndroidBackupDoc() {
     box-shadow: 0 0 8px rgba(34,197,94,.45);
     animation: pcstVistaGrow 2.2s steps(14, end) infinite;
   }
-  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
-  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
-  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
-  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
-  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
+  :root[data-scrollbar="hidden"], :root[data-scrollbar="hidden"] * { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"], :root[data-scrollbar="slim"] * { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar, :root[data-scrollbar="slim"] *::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track, :root[data-scrollbar="slim"] *::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb, :root[data-scrollbar="slim"] *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"], :root[data-scrollbar="accent"] * { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar, :root[data-scrollbar="accent"] *::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track, :root[data-scrollbar="accent"] *::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb, :root[data-scrollbar="accent"] *::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }

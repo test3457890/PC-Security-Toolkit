@@ -156,6 +156,12 @@ try {
             $programs = [Environment]::GetFolderPath('Programs')
             $desktop = [Environment]::GetFolderPath('Desktop')
             $shell = New-Object -ComObject WScript.Shell
+            # Owner Mode starts with no console window: conhost --headless runs PowerShell with no
+            # window at all (Windows 10 1809+ / 11); the server shows dialogs and stops by itself
+            # when the dashboard closes. Without conhost the visible batch file is used.
+            $conhost = Join-Path $system 'conhost.exe'
+            $psExe = Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe'
+            $serverPs1 = Join-Path $appDir 'Engine\Toolkit Server.ps1'
             foreach ($dir in @($programs, $desktop)) {
                 $shortcutPath = Join-Path $dir 'PC Security Toolkit.lnk'
                 $shortcut = $shell.CreateShortcut($shortcutPath)
@@ -166,6 +172,23 @@ try {
                     $shortcut.IconLocation = "$iconPath,0"
                 }
                 $shortcut.Save()
+
+                $ownerPath = Join-Path $dir 'PC Security Toolkit (Owner Mode).lnk'
+                $owner = $shell.CreateShortcut($ownerPath)
+                if (Test-Path -LiteralPath $conhost -PathType Leaf) {
+                    $owner.TargetPath = $conhost
+                    $owner.Arguments = "--headless `"$psExe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$serverPs1`" -Mode Owner -Hidden"
+                    $owner.WindowStyle = 7
+                } else {
+                    $owner.TargetPath = (Join-Path $appDir 'START HERE Owner Mode Windows.bat')
+                    $owner.Arguments = ''
+                }
+                $owner.WorkingDirectory = $appDir
+                $owner.Description = 'PC Security Toolkit (Owner Mode - your own PC, no console window)'
+                if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
+                    $owner.IconLocation = "$iconPath,0"
+                }
+                $owner.Save()
             }
             Write-Host "Shortcuts ready in Start Menu and Desktop."
         }

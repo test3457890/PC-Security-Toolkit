@@ -2407,6 +2407,7 @@ async function loadHoneypots() {
   const s = j.settings;
   box.innerHTML = `<p class="small muted" style="margin-top:0;">Decoys that nothing legitimate should touch. Windows records a touch and starts the toolkit's alert <b>only then</b>: no background program, no CPU use while you work. Your local AI (if Ollama is running, never a Chinese-made model) explains what happened.</p>
     ${j.partial ? '<p class="small" style="color:var(--amber)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
+    ${j.installed && j.outdated ? `<p class="small" style="color:var(--amber)"><b>Security update:</b> re-arm the honeypots so their alert runs from a folder only administrators can change. <button class="btn btn-sec btn-sm" onclick="setupHoneypots('setup')">🔒 Re-arm honeypots</button></p>` : ''}
     <div class="grid-3">${tiles}</div>
     <div class="row" style="margin-top:10px;">
       ${j.installed ? `<button class="btn btn-sec btn-sm" onclick="testHoneypot()">🧪 Test: trip a decoy</button><button class="btn btn-red btn-sm" onclick="setupHoneypots('remove')">Remove honeypots</button>`

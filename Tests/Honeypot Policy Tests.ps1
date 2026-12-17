@@ -10,7 +10,9 @@ function Assert([bool]$Condition, [string]$Name) {
 }
 
 $docs = 'X:\Users\fake\Documents'; $desk = 'X:\Users\fake\Desktop'; $sys = 'C:\WINDOWS\system32'
-$paths = @{ documents = $docs; desktop = $desk; engineDir = 'X:\App\Engine'; stateFile = 'X:\App\Logs\PC\honeypots.json'; userSid = 'S-1-5-21-1-2-3-1001'; userId = 'PC\fake'; system32 = $sys }
+$fakeHashes = @{ 'Honeypot Alert.ps1' = ('A' * 64); 'Honeypot Policy.ps1' = ('b' * 64); 'Phone Home Policy.ps1' = ('C' * 64) }
+$paths = @{ documents = $docs; desktop = $desk; engineDir = 'X:\App\Engine'; stateFile = 'X:\Data\PC Security Toolkit\Honeypots\State\honeypots.json'; userSid = 'S-1-5-21-1-2-3-1001'; userId = 'PC\fake'; system32 = $sys
+            programData = 'X:\Data'; requestDir = 'X:\App\Logs\PC'; configDir = 'X:\App\Config'; sourceHashes = $fakeHashes }
 
 Write-Host '== Catalog ==' -ForegroundColor Cyan
 $cat = @(Get-HoneypotCatalog $docs $desk)
@@ -50,7 +52,36 @@ Assert ($setup -match '0CCE921D' -and $setup -match '0CCE921E' -and $setup -matc
 Assert ($setup -match 'Inclusion Setting') 'saves old audit settings first'
 Assert ($setup -match 'Disable-LocalUser') 'decoy account disabled'
 Assert ($setup -match 'RandomNumberGenerator') 'decoy password is random'
-Assert ($setup -notmatch 'Remove-Item|Stop-Process|Format-|del ') 'setup deletes and kills nothing'
+$setupOtherLines = @($setup -split "`r`n" | Where-Object { $_ -notmatch "^if \(\(Get-FileHash -LiteralPath 'X:\\Data\\PC Security Toolkit\\Honeypots\\Engine\\" })
+Assert (($setupOtherLines -join "`n") -notmatch 'Remove-Item|Stop-Process|Format-|del ') 'setup deletes and kills nothing (except a copy that failed its hash check)'
+
+Write-Host '== Locked alert script (no admin task runs a user-writable file) ==' -ForegroundColor Cyan
+$sx = [xml](([regex]::Match($setup, "(?s)\`$taskXml = @'\r\n(.*?)\r\n'@")).Groups[1].Value)
+$ux = [xml](([regex]::Match($setup, "(?s)\`$undoXml = @'\r\n(.*?)\r\n'@")).Groups[1].Value)
+$lockedAlert = 'X:\Data\PC Security Toolkit\Honeypots\Engine\Honeypot Alert.ps1'
+foreach ($pair in @(@('alert', $sx), @('undo', $ux))) {
+    $a = [string]$pair[1].Task.Actions.Exec.Arguments
+    Assert ($a.Contains("-File `"$lockedAlert`"")) "$($pair[0]) task runs the locked copy"
+    Assert (-not $a.Contains('X:\App\Engine')) "$($pair[0]) task never runs a file from the toolkit folder"
+    Assert ($a.Contains('-StateDir "X:\Data\PC Security Toolkit\Honeypots\State"') -and $a.Contains('-RequestDir "X:\App\Logs\PC"') -and $a.Contains('-ConfigDir "X:\App\Config"')) "$($pair[0]) task gets its folders"
+}
+foreach ($n in 'Honeypot Alert.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1') {
+    Assert ($setup.Contains("Copy-Item -LiteralPath 'X:\App\Engine\$n' -Destination 'X:\Data\PC Security Toolkit\Honeypots\Engine\$n' -Force")) "copies $n to the locked folder"
+    Assert ($setup.Contains("-ne '$($fakeHashes[$n].ToUpperInvariant())'")) "checks $n against the hash shown when you clicked"
+}
+$lockAt = $setup.IndexOf('Set-Acl -LiteralPath $dir'); $copyAt = $setup.IndexOf('Copy-Item -LiteralPath ''X:\App\Engine\Honeypot Alert.ps1'''); $regAt = $setup.IndexOf('Register-ScheduledTask')
+Assert ($lockAt -gt 0 -and $lockAt -lt $copyAt -and $copyAt -lt $regAt) 'locks the folder, then copies, then registers the tasks'
+Assert ($setup.Contains("`$dir = 'X:\Data\PC Security Toolkit'")) 'locks the whole PC Security Toolkit folder in ProgramData'
+Assert ($setup -match 'SetAccessRuleProtection\(\$true, \$false\)' -and $setup -match "SetOwner\(\(New-Object Security\.Principal\.SecurityIdentifier 'S-1-5-32-544'\)\)") 'fresh protected ACL owned by Administrators'
+Assert ($setup -match "/reset /T") 'resets anything planted inside before arming'
+Assert ($setup.Contains("@('S-1-5-32-545', 'ReadAndExecute')") -and -not ($setup -match "S-1-5-32-545', '(Modify|FullControl|Write)")) 'Users can only read'
+$badHashes = $fakeHashes.Clone(); $badHashes['Honeypot Alert.ps1'] = ''
+$p2 = $paths.Clone(); $p2.sourceHashes = $badHashes
+$threw = $false; try { $null = Get-HoneypotSetupScript $p2 } catch { $threw = $true }
+Assert $threw 'refuses to build a setup without the hash of every copied file'
+Assert ($setup.Contains("Copy-Item -LiteralPath 'X:\App\Logs\PC\honeypot quarantine.json'")) 'brings old blocks along so they can still be undone'
+. (Join-Path $root 'Engine\Family Schedule.ps1')
+Assert (((Get-LockedFolderLines) -join "`n") -ceq ((Get-ScheduleLockLines) -join "`n")) 'Family Schedule locks its folder the same way'
 Assert ($setup -match 'NotContentIndexed') 'decoys left out of Windows Search'
 $remove = Get-HoneypotRemoveScript $paths
 $err = $null; [void][Management.Automation.PSParser]::Tokenize($remove, [ref]$err)
@@ -59,6 +90,8 @@ Assert ($remove -match 'Unregister-ScheduledTask' -and $remove -match 'Remove-Lo
 Assert ($remove -match 'auditpol\.exe /set') 'remove restores auditing'
 Assert ($remove -notmatch 'Remove-Item -LiteralPath .X:\\Users\\fake\\Documents. ') 'never removes Documents itself'
 Assert ($remove -match "\^\\\{\[0-9A-Fa-f-\]\{36\}\\\}\$") 'only restores well-formed audit GUIDs'
+Assert ($remove.Contains("Remove-Item -LiteralPath 'X:\Data\PC Security Toolkit\Honeypots\Engine' -Recurse")) 'remove takes away the locked script copy'
+Assert (-not $remove.Contains("Remove-Item -LiteralPath 'X:\Data\PC Security Toolkit\Honeypots\State'")) 'remove keeps the alert history and block list'
 
 Write-Host '== Verdicts ==' -ForegroundColor Cyan
 $v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\Old Backups (do not delete)\passwords-2025.xlsx.txt"; processName = 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe' } $sys

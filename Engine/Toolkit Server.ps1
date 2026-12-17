@@ -423,6 +423,16 @@ function Get-InstalledAppList([bool]$Fresh) {
     return $list
 }
 
+# Honeypot history and blocks live in the admin-only ProgramData folder since the alert script
+# moved there; honeypots set up by an older version kept them in this PC's Logs folder.
+function Get-HoneypotDataFile([string]$Name) {
+    $locked = Join-Path (Get-HoneypotHome $env:ProgramData).state $Name
+    if (Test-Path -LiteralPath $locked) { return $locked }
+    $legacy = Join-Path $logDir $Name
+    if (Test-Path -LiteralPath $legacy) { return $legacy }
+    return $locked
+}
+
 function Get-PhoneHomeFindings([bool]$Fresh) {
     if (-not $Fresh -and $script:phoneHomeCache -and ((Get-Date) - $script:phoneHomeCache.at).TotalMinutes -lt 5) { return $script:phoneHomeCache.list }
     $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -1325,16 +1335,25 @@ try {
                 }
                 '/api/honeypots' {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
-                    $hpState = Read-JsonFile (Join-Path $logDir 'honeypots.json')
+                    $hpState = Read-JsonFile (Get-HoneypotDataFile 'honeypots.json')
                     $hpTask = Get-ScheduledTask -TaskPath '\PC Security Toolkit\' -TaskName 'PCST Honeypot Alert' -ErrorAction SilentlyContinue
+                    # Needs re-arming if the task still runs a script from the toolkit folder (older
+                    # versions), or the locked copy no longer matches this version of the toolkit.
+                    $hpOutdated = $false
+                    if ($hpTask) {
+                        $hpRunsFrom = [string]($hpTask.Actions | Select-Object -First 1).Arguments
+                        $hpLocked = (Get-HoneypotHome $env:ProgramData).engine
+                        $hpOutdated = -not $hpRunsFrom.Contains("`"$hpLocked\")
+                        if (-not $hpOutdated) { foreach ($n in $script:HoneypotCopiedFiles) { $a = Join-Path $hpLocked $n; if (-not (Test-Path -LiteralPath $a) -or (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $engineDir $n) -Algorithm SHA256).Hash) { $hpOutdated = $true } } }
+                    }
                     $hpAlerts = @()
-                    $hpAlertsFile = Join-Path $logDir 'honeypot alerts.jsonl'
+                    $hpAlertsFile = Get-HoneypotDataFile 'honeypot alerts.jsonl'
                     if (Test-Path -LiteralPath $hpAlertsFile) { $hpAlerts = @(Get-Content -LiteralPath $hpAlertsFile -Tail 30 -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_ -and $_.status -ne 'ignored' }) }
                     [array]::Reverse($hpAlerts)
-                    $hpQuar = @(); $q = Read-JsonFile (Join-Path $logDir 'honeypot quarantine.json'); if ($q) { $hpQuar = @($q) }
+                    $hpQuar = @(); $q = Read-JsonFile (Get-HoneypotDataFile 'honeypot quarantine.json'); if ($q) { $hpQuar = @($q) }
                     $hpSettings = Read-JsonFile (Join-Path $configDir 'honeypot settings.json')
                     Send-Json $res @{
-                        ok = $true; installed = [bool]($hpState -and $hpTask); partial = [bool](($hpState -or $hpTask) -and -not ($hpState -and $hpTask))
+                        ok = $true; installed = [bool]($hpState -and $hpTask); partial = [bool](($hpState -or $hpTask) -and -not ($hpState -and $hpTask)); outdated = $hpOutdated
                         catalog = @(Get-HoneypotCatalog ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')))
                         alerts = @($hpAlerts | Select-Object -First 15); quarantine = @($hpQuar | Where-Object { $_.active })
                         settings = @{ autoQuarantine = [bool]($hpSettings -and $hpSettings.autoQuarantine); countdown = (Get-CountdownSeconds $hpSettings) }
@@ -1343,8 +1362,12 @@ try {
                 }
                 '/api/honeypot-setup' {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $hpHashes = @{}; foreach ($n in $script:HoneypotCopiedFiles) { $hpHashes[$n] = (Get-FileHash -LiteralPath (Join-Path $engineDir $n) -Algorithm SHA256).Hash }
+                    # Setup writes state to the locked folder; Remove reads it from wherever it is.
+                    $hpStateFile = if ([string]$body.action -eq 'remove') { Get-HoneypotDataFile 'honeypots.json' } else { Join-Path (Get-HoneypotHome $env:ProgramData).state 'honeypots.json' }
                     $hpPaths = @{ documents = [Environment]::GetFolderPath('MyDocuments'); desktop = [Environment]::GetFolderPath('Desktop'); engineDir = $engineDir
-                                  stateFile = (Join-Path $logDir 'honeypots.json'); userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                                  programData = $env:ProgramData; requestDir = $logDir; configDir = $configDir; sourceHashes = $hpHashes
+                                  stateFile = $hpStateFile; userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
                                   userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name; system32 = [Environment]::SystemDirectory }
                     $hpScript = if ([string]$body.action -eq 'remove') { Get-HoneypotRemoveScript $hpPaths } else { Get-HoneypotSetupScript $hpPaths }
                     $hpLabel = if ([string]$body.action -eq 'remove') { 'removing honeypots' } else { 'setting up honeypots' }
@@ -1372,7 +1395,7 @@ try {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     $uid = [string]$body.id
                     if ($uid -notmatch '^[0-9a-f]{12}$') { Send-Json $res @{ ok = $false; message = 'Unknown block.' } 400; break }
-                    $q = Read-JsonFile (Join-Path $logDir 'honeypot quarantine.json')
+                    $q = Read-JsonFile (Get-HoneypotDataFile 'honeypot quarantine.json')
                     if (-not ($q | Where-Object { [string]$_.id -eq $uid -and $_.active })) { Send-Json $res @{ ok = $false; message = 'That block is not active.' }; break }
                     Write-JsonFile (Join-Path $logDir 'honeypot undo request.json') @{ id = $uid; at = (Get-Date).ToString('o') }
                     try { Start-ScheduledTask -TaskPath '\PC Security Toolkit\' -TaskName 'PCST Honeypot Undo' -ErrorAction Stop; Send-Json $res @{ ok = $true; message = 'Confirm in the Windows box that just opened.' } }

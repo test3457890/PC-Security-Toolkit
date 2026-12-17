@@ -262,15 +262,9 @@ function Get-QuarantineRuleName($Target) {
     return ('Toolkit Quarantine ' + ($label -replace '[^A-Za-z0-9 ._:\-]', '_'))
 }
 
-# Chinese-made model families the advisor never picks (the owner's choice). Matched on the model
-# name before the first ':' or '/'.
-function Test-ChineseModelName([string]$Name) {
-    $base = ($Name -split '[:/]')[0].ToLowerInvariant()
-    foreach ($f in 'qwen', 'qwq', 'deepseek', 'yi', 'glm', 'chatglm', 'codegeex', 'internlm', 'baichuan', 'minicpm', 'kimi', 'moonshot', 'ernie', 'hunyuan', 'step', 'doubao', 'marco-o1', 'skywork', 'xverse', 'aquila') {
-        if ($base -eq $f -or $base.StartsWith($f)) { return $true }
-    }
-    return $false
-}
+# Chinese-made model families are never picked (the owner's choice). Shared matcher in Phone Home Policy.ps1.
+. ([IO.Path]::Combine($PSScriptRoot, 'Phone Home Policy.ps1'))
+function Test-ChineseModelName([string]$Name) { return (Test-ChineseModelId $Name) }
 
 # Pick a local chat model for alert review: never embedding models, never Chinese-made models.
 function Select-ReviewModel([string[]]$Names, [string]$Preferred) {

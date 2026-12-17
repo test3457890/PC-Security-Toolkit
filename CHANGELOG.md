@@ -7,6 +7,11 @@ This record summarizes verified repository development milestones, not necessari
 ## 2026-12-17 (unreleased, branch `build/flag-chat`)
 
 - **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
+## 2026-12-17 (unreleased, branch `build/local-checks`)
+
+- **Run every check on your own PC.** `Tests/Run All Checks.ps1` runs the same checks as GitHub: every PowerShell suite listed in the workflow (read from the workflow, so the list stays current), the Python suite, an Engine parse, the ASCII rule and node --check on the page. It prints PASS or FAIL for each, and `-SkipPython` skips the 8-minute Python run.
+- **macOS test job removed.** The toolkit is Windows-first, and GitHub's Mac runners often stalled until they were cancelled without running a step, which held up every merge. The Python suite still runs on Ubuntu and Windows. `guest-http (macos-latest)` was also removed from main's required checks.
+
 ## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
 
 - **Stop phoning home now covers Russia too, the same way as China.**

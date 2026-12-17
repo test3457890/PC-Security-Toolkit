@@ -4,6 +4,12 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/family-schedules`)
+
+- **Family Plan sections.** The page is split into tabs: Kids & hours, Websites, Schedules, Safe browsing & DNS, Test my blocks, iPad / iPhone.
+- **Timed blocks**, for example "no social media 21:00-07:00 on school nights". A SYSTEM task runs only at the start and end times, at start-up and at sign-in, and rewrites its own marked hosts section. Its runner holds its own logic and settings in an Administrators-only folder. Recovery's "remove Family Plan" removes the task, the section and the runner.
+- **Test my blocks** asks this PC's resolver what each blocked site points to. Timed blocks are expected to be reachable outside their hours. It also shows browser rules, SafeSearch and the DNS filter. Read-only. See `Docs/Family Plan Schedules and Block Test.md`.
+
 ## 2026-12-16 (unreleased, branch `build/phone-home`)
 
 - **Stop phoning home.** A new card lists installed apps from companies based in China (Wondershare, ByteDance, Tencent, NetEase and others). **Block internet** adds outbound firewall rules ("Toolkit Block Outbound ...") for the app's program files, so it keeps working offline. Updates that add files show as partly blocked.

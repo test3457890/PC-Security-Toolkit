@@ -44,6 +44,9 @@ jobs:
       - name: Phone-home policy tests (fake apps and hosts text, blocks nothing)
         shell: powershell
         run: '& "./Tests/Phone Home Policy Tests.ps1"'
+      - name: Family schedule tests (fake clock and hosts text, changes nothing)
+        shell: powershell
+        run: '& "./Tests/Family Schedule Tests.ps1"'
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'

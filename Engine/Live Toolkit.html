@@ -100,7 +100,7 @@
 
   /* ================= BASE ================= */
   * { box-sizing: border-box; }
-  html { background: var(--bg); overscroll-behavior-y: none; }
+  html { background: var(--bg); overscroll-behavior: none; } /* stops the browser's own swipe-back leaving the dashboard */
   body { margin: 0; min-height: 100vh; overflow-x: clip; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
   .container { max-width: 1380px; margin: 0 auto; padding: 18px 16px 48px; position: relative; z-index: 1; }
   code { font-family: var(--mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
@@ -194,6 +194,16 @@
   .badge-off { background: var(--bad-soft); color: var(--bad-text); }
   .badge-info { background: var(--accent-soft); color: var(--accent); }
   .badge-unknown { background: var(--accent-soft); color: var(--muted); }
+  .nav-pair { display: inline-flex; gap: 2px; }
+  .nav-pair .nav-arrow { min-width: 38px; font-size: 1rem; }
+  .nav-pair .nav-arrow:first-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+  .nav-pair .nav-arrow:last-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; font-size: 1.15rem; }
+  .nav-pair .nav-arrow:disabled { opacity: .45; cursor: default; }
+  .swipe-notice { position: fixed; top: 50%; z-index: 300; pointer-events: none; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); box-shadow: 0 4px 18px rgba(0,0,0,.4); font-weight: 700; animation: swipeNotice 650ms ease-out both; }
+  .swipe-notice[data-direction="back"] { left: 14px; --swipe-offset: -18px; }
+  .swipe-notice[data-direction="forward"] { right: 14px; --swipe-offset: 18px; }
+  @keyframes swipeNotice { 0% { opacity: 0; transform: translate(var(--swipe-offset), -50%); } 25%, 75% { opacity: 1; transform: translate(0, -50%); } 100% { opacity: 0; transform: translate(0, -50%); } }
+  @media (prefers-reduced-motion: reduce) { .swipe-notice { animation: none; transform: translate(0, -50%); } }
   .status-tile.clickable { cursor: pointer; }
   .status-tile.clickable:hover { border-color: var(--accent); }
   .tile-sum { display: block; font-size: .72rem; color: var(--muted); margin-top: 2px; line-height: 1.25; }
@@ -357,7 +367,10 @@
     <div class="head-actions">
       <span id="netStatusPill" class="net-pill" title="Network status for optional online checks">🌐 Checking...</span>
       <span id="toast" class="toast" role="status"></span>
-      <button class="btn btn-sec" id="navBackBtn" onclick="goBackTab()" disabled title="Go back to previous tab">&larr; Back</button>
+      <span class="nav-pair" role="group" aria-label="Tab history">
+        <button class="btn btn-sec nav-arrow" id="navBackBtn" onclick="goBackTab()" disabled title="Back (Alt+Left, mouse back button, or swipe right on the touchpad)" aria-label="Back">&lsaquo; Back</button>
+        <button class="btn btn-sec nav-arrow" id="navFwdBtn" onclick="goForwardTab()" disabled title="Forward (Alt+Right, mouse forward button, or swipe left on the touchpad)" aria-label="Forward">&rsaquo;</button>
+      </span>
       <button class="btn btn-sec" onclick="goTab('tab1')" title="Go to Overview & Advisor home">🏠 Home</button>
       <button class="btn btn-sec" onclick="openSettingsHub()" title="Themes, feature toggles, Honeypot/Canary, AI & Voice">⚙️ Settings</button>
       <button class="btn btn-primary" onclick="runLiveScan()">🔍 Rescan PC</button>
@@ -919,32 +932,79 @@ function endBusy(path, elapsedSec) {
 }
 
 const SUPPORT_EMAIL = 'techtipsalwaysoutside@protonmail.com';
-const pcstUserLog = [];
-const pcstDevLog = [];
+// Two-layer log. The activity log is plain words for you; the debug log has the technical
+// detail. Both are kept in this browser (so they survive closing the app, for a later bug
+// report), and every WARN/ERROR is also written to the server's log file in the Logs folder.
+// Passwords are never logged: callers pass labels, not form values.
+const USER_LOG_MAX = 300, DEV_LOG_MAX = 800;
+let pcstUserLog = [], pcstDevLog = [];
+try {
+  const saved = JSON.parse(localStorage.getItem('pcst-logs-v1') || '{}');
+  if (Array.isArray(saved.user)) pcstUserLog = saved.user.slice(-USER_LOG_MAX);
+  if (Array.isArray(saved.dev)) pcstDevLog = saved.dev.slice(-DEV_LOG_MAX);
+} catch (e) {}
+let logSaveTimer = 0;
+function saveLogsSoon() {
+  clearTimeout(logSaveTimer);
+  logSaveTimer = setTimeout(() => { try { localStorage.setItem('pcst-logs-v1', JSON.stringify({ user: pcstUserLog, dev: pcstDevLog })); } catch (e) {} }, 400);
+}
+let logForwardTimes = [];
+function forwardLogToServer(line) {
+  // At most 20 a minute, so a looping error cannot flood the log file.
+  if (typeof isLocalServer === 'undefined' || !isLocalServer || typeof TOKEN === 'undefined') return;
+  const now = Date.now(); logForwardTimes = logForwardTimes.filter(t => now - t < 60000);
+  if (logForwardTimes.length >= 20) return;
+  logForwardTimes.push(now);
+  try { fetch('/api/client-log', { method: 'POST', headers: { 'X-Toolkit-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: line.slice(0, 600) }) }).catch(() => {}); } catch (e) {}
+}
 function logEvent(userMsg, devDetail, level) {
-  const ts = new Date().toISOString();
-  const shortTs = new Date().toLocaleTimeString();
+  const now = new Date();
   const lv = (level || 'INFO').toUpperCase();
   if (userMsg) {
-    pcstUserLog.push(`[${shortTs}] ${lv}: ${userMsg}`);
-    if (pcstUserLog.length > 80) pcstUserLog.shift();
+    pcstUserLog.push(`[${now.toLocaleDateString()} ${now.toLocaleTimeString()}] ${lv}: ${userMsg}`);
+    if (pcstUserLog.length > USER_LOG_MAX) pcstUserLog.splice(0, pcstUserLog.length - USER_LOG_MAX);
   }
-  const detailStr = typeof devDetail === 'string' ? devDetail : JSON.stringify(devDetail || {});
-  pcstDevLog.push(`${ts} [${lv}] ${userMsg || ''} ${detailStr}`.trim());
-  if (pcstDevLog.length > 200) pcstDevLog.shift();
+  let detailStr = '';
+  try { detailStr = typeof devDetail === 'string' ? devDetail : (devDetail ? JSON.stringify(devDetail) : ''); } catch (e) { detailStr = String(devDetail); }
+  const devLine = `${now.toISOString()} [${lv}] ${userMsg || ''} ${detailStr}`.trim();
+  pcstDevLog.push(devLine);
+  if (pcstDevLog.length > DEV_LOG_MAX) pcstDevLog.splice(0, pcstDevLog.length - DEV_LOG_MAX);
+  saveLogsSoon();
+  if (lv === 'WARN' || lv === 'ERROR') forwardLogToServer(`${lv} ${userMsg || ''} ${detailStr}`.trim());
+  const live = $('diagLogPreview'); if (live && live.dataset.mode && live.dataset.mode !== 'server') switchDiagLogView(live.dataset.mode);
+}
+function clearDiagLogs() {
+  pcstUserLog = []; pcstDevLog = [];
+  try { localStorage.removeItem('pcst-logs-v1'); } catch (e) {}
+  logEvent('Logs cleared by you', '', 'INFO');
 }
 window.addEventListener('error', (ev) => {
-  logEvent('UI script error: ' + (ev.message || 'unknown'), { file: ev.filename, line: ev.lineno, col: ev.colno }, 'ERROR');
+  logEvent('Something went wrong in the dashboard: ' + (ev.message || 'unknown error'), { file: (ev.filename || '').split('/').pop(), line: ev.lineno, col: ev.colno, stack: ev.error && ev.error.stack ? String(ev.error.stack).slice(0, 800) : '' }, 'ERROR');
 });
 window.addEventListener('unhandledrejection', (ev) => {
-  logEvent('Unhandled async error', String(ev.reason || ''), 'ERROR');
+  const r = ev.reason;
+  logEvent('A background task failed: ' + (r && r.message ? r.message : String(r || 'unknown')), r && r.stack ? String(r.stack).slice(0, 800) : '', 'ERROR');
 });
+(function () {
+  // Also catch console warnings and errors (from this page's own code).
+  for (const kind of ['warn', 'error']) {
+    const orig = console[kind] && console[kind].bind(console);
+    if (!orig) continue;
+    console[kind] = (...args) => {
+      try { logEvent('', 'console.' + kind + ': ' + args.map(a => (a && a.stack) ? a.stack : (typeof a === 'string' ? a : JSON.stringify(a))).join(' ').slice(0, 800), kind === 'warn' ? 'WARN' : 'ERROR'); } catch (e) {}
+      orig(...args);
+    };
+  }
+})();
+logEvent('Dashboard opened', { ua: navigator.userAgent, screen: `${screen.width}x${screen.height}` }, 'INFO');
 
 async function api(path, body) {
   const t0 = performance.now();
   beginBusy(path);
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  const timeoutMs = (path === '/api/ollama' || path === '/api/ai-chat') ? 35000 : 25000;
+  // The server waits up to 5 minutes for a local AI; the page must wait at least as long,
+  // or it gives up while the answer is still coming.
+  const timeoutMs = (path === '/api/ai-chat') ? 310000 : (path === '/api/ollama') ? 130000 : (path === '/api/diagnostic-bundle') ? 60000 : 25000;
   const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Toolkit-Token': TOKEN } };
   if (ctrl) opts.signal = ctrl.signal;
@@ -955,7 +1015,9 @@ async function api(path, body) {
     try { j = await r.json(); } catch (e) {}
     if (!r.ok && !j.message) j.message = 'Server error ' + r.status;
     const ms = Math.round(performance.now() - t0);
-    logEvent(`${API_LABELS[path] || path} (${r.ok ? 'OK' : 'HTTP ' + r.status})`, { path, status: r.status, ms, ok: !!j.ok, theme: document.documentElement.dataset.theme }, r.ok ? 'INFO' : 'WARN');
+    const failed = !r.ok || j.ok === false;
+    logEvent(`${API_LABELS[path] || path} (${r.ok ? (j.ok === false ? 'did not work' : 'OK') : 'HTTP ' + r.status})${failed && j.message ? ': ' + String(j.message).slice(0, 200) : ''}`,
+      { path, status: r.status, ms, ok: j.ok }, !r.ok ? 'ERROR' : (j.ok === false ? 'WARN' : 'INFO'));
     return j;
   } catch (err) {
     const isAbort = err && err.name === 'AbortError';
@@ -987,24 +1049,79 @@ function privacyOpen(what) { return runAction('/api/privacy-open', { what }); }
 // ============================================================================
 // Tabs
 // ============================================================================
-const tabHistory = [];
+// Browser-style tab history: Back and Forward, like Edge, Chrome or Claude. Opening a new tab
+// after going back drops the old "forward" pages, the same way a browser does.
+const navStack = ['tab1'];
+let navIndex = 0;
 let currentTabId = 'tab1';
 function updateBackBtn() {
-  const b = $('navBackBtn');
-  if (b) b.disabled = tabHistory.length === 0;
+  const b = $('navBackBtn'), f = $('navFwdBtn');
+  if (b) b.disabled = navIndex <= 0;
+  if (f) f.disabled = navIndex >= navStack.length - 1;
 }
-function goBackTab() {
-  if (!tabHistory.length) return;
-  const prev = tabHistory.pop();
-  updateBackBtn();
-  goTab(prev, true);
+function navMove(step, notice) {
+  const i = navIndex + step;
+  if (i < 0 || i >= navStack.length) return false;
+  navIndex = i;
+  goTab(navStack[i], true);
+  if (notice) showSwipeNotice(step);
+  return true;
 }
+function goBackTab() { return navMove(-1); }
+function goForwardTab() { return navMove(1); }
+let swipeNoticeEl = null;
+function showSwipeNotice(step) {
+  if (swipeNoticeEl) swipeNoticeEl.remove();
+  const n = document.createElement('div');
+  n.className = 'swipe-notice'; n.dataset.direction = step < 0 ? 'back' : 'forward';
+  n.textContent = step < 0 ? '‹ Back' : 'Forward ›'; n.setAttribute('aria-hidden', 'true');
+  document.body.append(n); swipeNoticeEl = n;
+  setTimeout(() => n.remove(), 680);
+}
+// Native back/forward: mouse side buttons, Alt+Left / Alt+Right, and a two-finger
+// horizontal swipe on a touchpad (same approach as StudyGOAT).
+window.addEventListener('mouseup', e => {
+  if (e.button === 3 || e.button === 4) { e.preventDefault(); navMove(e.button === 3 ? -1 : 1, true); }
+});
+window.addEventListener('keydown', e => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); navMove(e.key === 'ArrowLeft' ? -1 : 1, true); }
+});
+let swipeDistance = 0, lastWheelTime = -Infinity, lastSwipeDirection = 0;
+window.addEventListener('wheel', e => {
+  const now = performance.now();
+  if (now - lastWheelTime > 180) { swipeDistance = 0; lastSwipeDirection = 0; }
+  lastWheelTime = now;
+  if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+  if (e.deltaMode !== 0 || Math.abs(e.deltaX) <= 1.5 * Math.abs(e.deltaY)) { swipeDistance = 0; return; }
+  const direction = Math.sign(e.deltaX);
+  if (direction === lastSwipeDirection) return;
+  if (document.querySelector('.modal-backdrop.open')) return;
+  for (const node of e.composedPath()) {
+    if (!(node instanceof Element)) continue;
+    if (node.matches('input,textarea,select,[contenteditable]')) return;
+    // Let tables and code boxes that scroll sideways keep their own scrolling.
+    if (node.scrollWidth > node.clientWidth + 1 && (node === document.scrollingElement || /^(auto|scroll)$/.test(getComputedStyle(node).overflowX))) return;
+  }
+  if (Math.sign(swipeDistance) !== direction) swipeDistance = 0;
+  swipeDistance += e.deltaX;
+  if (Math.abs(swipeDistance) < 90) return;
+  lastSwipeDirection = direction; swipeDistance = 0;
+  // Fingers moving right give a negative horizontal delta: that means Back.
+  navMove(direction, true);
+}, { passive: true });
 document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.addEventListener('click', () => goTab(b.dataset.tab)));
 function goTab(id, fromBack) {
   if (!id || !$(id)) return;
+  if (id !== currentTabId) {
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="${id}"]`);
+    logEvent('Opened tab: ' + (tabBtn ? tabBtn.textContent.trim() : id), '', 'INFO');
+  }
   if (!fromBack && id !== currentTabId) {
-    tabHistory.push(currentTabId);
-    if (tabHistory.length > 30) tabHistory.shift();
+    navStack.splice(navIndex + 1);
+    navStack.push(id);
+    if (navStack.length > 30) navStack.shift();
+    navIndex = navStack.length - 1;
   }
   currentTabId = id;
   updateBackBtn();
@@ -1488,43 +1605,74 @@ async function loadCacheSizes() {
 // ============================================================================
 function askPreset(q) { $('chatInput').value = q; sendChat(); }
 
-let advisorVoiceOn = false;
-let advisorHandsFree = false;
+// ---- Voice: settings are remembered between visits. ----
+const VOICE_PREFS_KEY = 'pcst-voice-prefs';
+function loadVoicePrefs() { try { return Object.assign({ speak: false, handsFree: false, rate: 1.0, voice: '' }, JSON.parse(localStorage.getItem(VOICE_PREFS_KEY) || '{}')); } catch (e) { return { speak: false, handsFree: false, rate: 1.0, voice: '' }; } }
+function saveVoicePrefs() { try { localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({ speak: advisorVoiceOn, handsFree: advisorHandsFree, rate: voiceRate, voice: voiceName })); } catch (e) {} }
+const _vp = loadVoicePrefs();
+let advisorVoiceOn = !!_vp.speak;
+let advisorHandsFree = !!_vp.handsFree;
+let voiceRate = Math.min(1.6, Math.max(0.6, Number(_vp.rate) || 1.0));
+let voiceName = String(_vp.voice || '');
 let advisorRec = null;
+let voiceNoSpeechCount = 0;
+function updateVoiceButton() { const btn = $('voiceSpeakBtn'); if (btn) btn.textContent = advisorVoiceOn ? '🔊 Voice on' : '🔇 Voice off'; }
+setTimeout(updateVoiceButton, 0);
+function stopSpeaking() { if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} } }
 function toggleAdvisorVoice() {
   advisorVoiceOn = !advisorVoiceOn;
-  const btn = $('voiceSpeakBtn');
-  if (btn) btn.textContent = advisorVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
-  if (!advisorVoiceOn && 'speechSynthesis' in window) {
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-  }
+  updateVoiceButton();
+  if (!advisorVoiceOn) stopSpeaking();
+  saveVoicePrefs();
 }
 function toggleHandsFreeVoice() {
   advisorHandsFree = !advisorHandsFree;
   if (advisorHandsFree && !advisorVoiceOn) toggleAdvisorVoice();
-  toast(advisorHandsFree ? 'Hands-free voice loop ON (auto-listens after reply)' : 'Hands-free voice loop OFF');
+  voiceNoSpeechCount = 0;
+  saveVoicePrefs();
+  toast(advisorHandsFree ? 'Hands-free ON: after each spoken reply it listens again. Say nothing twice in a row to stop.' : 'Hands-free OFF');
 }
-function speakAdvisorReply(text) {
+// Voices that run on this PC ("local") never send the text anywhere; online voices do.
+function availableVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  return window.speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)).sort((a, b) => (b.localService - a.localService) || a.name.localeCompare(b.name));
+}
+function pickVoice() {
+  const vs = availableVoices();
+  return vs.find(v => v.name === voiceName) || vs.find(v => v.localService && v.default) || vs.find(v => v.localService) || null;
+}
+function setVoiceName(n) { voiceName = n; saveVoicePrefs(); testVoice(); }
+function setVoiceRate(r) { voiceRate = Math.min(1.6, Math.max(0.6, Number(r) || 1)); saveVoicePrefs(); const l = $('voiceRateLabel'); if (l) l.textContent = voiceRate.toFixed(1) + 'x'; }
+function testVoice() { const was = advisorVoiceOn; advisorVoiceOn = true; speakAdvisorReply('Hi. This is how the advisor will sound.', true); advisorVoiceOn = was; }
+function speakAdvisorReply(text, noLoop) {
   if (!advisorVoiceOn || !('speechSynthesis' in window)) return;
   try {
-    window.speechSynthesis.cancel();
+    stopSpeaking();
     const cleaned = String(text || '')
-      .replace(/```[\s\S]*?```/g, 'See the code block on screen.')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/```[\s\S]*?```/g, ' There is a script on screen. ')
       .replace(/\[Local AI:[^\]]+\]/g, '')
-      .replace(/[*_`#]/g, '')
+      .replace(/https?:\/\/\S+/g, 'the link on screen')
+      .replace(/[*_`#>|]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 1200);
+      .slice(0, 2500);
     if (!cleaned) return;
-    const u = new SpeechSynthesisUtterance(cleaned);
-    u.rate = 1.03;
-    u.onend = () => {
-      if (advisorHandsFree && !advisorRec) {
-        setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 350);
-      }
-    };
-    window.speechSynthesis.speak(u);
-  } catch (e) {}
+    // Speak sentence by sentence: browsers can stop long single utterances part-way.
+    const parts = cleaned.match(/[^.!?]+[.!?]*\s*/g) || [cleaned];
+    const chunks = [];
+    for (const p of parts) { if (chunks.length && (chunks[chunks.length - 1] + p).length < 220) chunks[chunks.length - 1] += p; else chunks.push(p); }
+    const voice = pickVoice();
+    chunks.forEach((c, i) => {
+      const u = new SpeechSynthesisUtterance(c.trim());
+      u.rate = voiceRate;
+      if (voice) u.voice = voice;
+      if (i === chunks.length - 1) u.onend = () => {
+        if (!noLoop && advisorHandsFree && !advisorRec) setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 400);
+      };
+      window.speechSynthesis.speak(u);
+    });
+  } catch (e) { logEvent('Could not speak the reply', String(e), 'WARN'); }
 }
 const HEADER_BTN_KEYS = [
   { id: 'hdrHitmanPro', label: 'Run HitmanPro button' },
@@ -1587,38 +1735,84 @@ try {
   const savedSb = localStorage.getItem('pcst-scrollbar-style');
   if (savedSb && savedSb !== 'default') document.documentElement.dataset.scrollbar = savedSb;
 } catch (e) {}
-function switchDiagLogView(mode) {
+async function switchDiagLogView(mode) {
   const pre = $('diagLogPreview');
   if (!pre) return;
-  const lines = mode === 'dev' ? pcstDevLog : pcstUserLog;
-  pre.textContent = lines.length ? lines.join('\n') : '(No events logged in this session yet.)';
+  pre.dataset.mode = mode;
+  document.querySelectorAll('[data-logtab]').forEach(b => b.classList.toggle('btn-primary', b.dataset.logtab === mode));
+  const errorsOnly = $('diagErrorsOnly') && $('diagErrorsOnly').checked;
+  let lines;
+  if (mode === 'server') {
+    pre.textContent = 'Loading the server log...';
+    try {
+      const j = await api('/api/logs');
+      const today = (j.files || []).find(f => /^toolkit /.test(f.name));
+      const t = today ? await api('/api/log-read', { file: today.name }) : null;
+      lines = t && t.text ? t.text.split('\n') : [];
+    } catch (e) { lines = ['(Could not read the server log.)']; }
+  } else lines = mode === 'dev' ? pcstDevLog : pcstUserLog;
+  if (errorsOnly) lines = lines.filter(l => /\b(WARN|ERROR)\b/.test(l));
+  pre.textContent = lines.length ? lines.join('\n') : (errorsOnly ? '(No warnings or errors. Good.)' : '(Nothing logged yet.)');
+  pre.scrollTop = pre.scrollHeight;
 }
-function buildSupportEmailBody() {
-  const kind = ($('fbKind') && $('fbKind').value) || 'Bug Report';
-  const title = ($('fbTitle') && $('fbTitle').value.trim()) || 'PC Security Toolkit Feedback';
-  const notes = ($('fbNotes') && $('fbNotes').value.trim()) || '(No details entered)';
-  const includeDev = $('fbIncludeDev') ? $('fbIncludeDev').checked : true;
-  let body = `${kind}: ${title}\n\nDetails:\n${notes}\n\nEnvironment: Theme=${document.documentElement.dataset.theme || 'graphite'}, Online=${navigator.onLine}, Date=${new Date().toISOString()}\n`;
-  if (pcstUserLog.length) body += `\n--- User Activity Log (recent) ---\n${pcstUserLog.slice(-15).join('\n')}\n`;
-  if (includeDev && pcstDevLog.length) body += `\n--- Developer Debug Log (no passwords) ---\n${pcstDevLog.slice(-25).join('\n')}\n`;
-  return { subject: `PC Security Toolkit ${kind}: ${title}`, body };
+function copyDiagLog() {
+  const pre = $('diagLogPreview');
+  if (pre && navigator.clipboard) navigator.clipboard.writeText(pre.textContent).then(() => showToast('Copied the log.'));
 }
-function sendSupportEmail() {
-  const { subject, body } = buildSupportEmailBody();
+function feedbackForm() {
+  return {
+    kind: ($('fbKind') && $('fbKind').value) || 'Bug Report',
+    title: ($('fbTitle') && $('fbTitle').value.trim()) || 'PC Security Toolkit Feedback',
+    notes: ($('fbNotes') && $('fbNotes').value.trim()) || '',
+    attach: $('fbIncludeDev') ? $('fbIncludeDev').checked : true,
+  };
+}
+function buildSupportEmailBody(bundle) {
+  const f = feedbackForm();
+  let body = `${f.kind}: ${f.title}\n\nWhat happened:\n${f.notes || '(No details entered)'}\n\nTheme=${document.documentElement.dataset.theme || 'graphite'}, Online=${navigator.onLine}, ${new Date().toISOString()}\n`;
+  if (bundle && bundle.ok) {
+    body += `\nDIAGNOSTIC FILE: please attach "${bundle.name}" to this email. It is in the toolkit's ${bundle.folder} folder (a File Explorer window opened with it selected; drag it into this email). It holds ${bundle.files.length} files, ${bundle.sizeKB} KB, with names, passwords and keys removed.\n`;
+  } else if (f.attach) {
+    const errs = pcstDevLog.filter(l => /\b(WARN|ERROR)\b/.test(l)).slice(-12);
+    if (errs.length) body += `\n--- Recent warnings and errors ---\n${errs.join('\n')}\n`;
+  }
+  return { subject: `PC Security Toolkit ${f.kind}: ${f.title}`, body };
+}
+// Makes the diagnostic ZIP on this PC. Nothing is sent; you attach it yourself.
+async function createDiagnosticFile(reveal) {
+  if (!isLocalServer) { needServer(); return null; }
+  const f = feedbackForm();
+  const out = $('fbStatus');
+  if (out) out.textContent = 'Making the diagnostic file...';
+  const j = await api('/api/diagnostic-bundle', {
+    kind: f.kind, title: f.title, notes: f.notes, reveal: !!reveal,
+    userLog: pcstUserLog, devLog: pcstDevLog,
+    client: `${navigator.userAgent} | theme ${document.documentElement.dataset.theme || 'graphite'} | ${screen.width}x${screen.height}`,
+  });
+  if (out) out.innerHTML = j && j.ok
+    ? `✅ Saved <b>${esc(j.name)}</b> (${esc(j.sizeKB)} KB) in <code>${esc(j.folder)}</code>.<details style="margin-top:4px;"><summary class="small" style="cursor:pointer;">What is inside</summary><ul class="ctl-found">${j.files.map(x => `<li>${esc(x)}</li>`).join('')}</ul><span class="small muted">Your user name, PC name, profile folder, Wi-Fi name, emails, passwords and keys were replaced. Open the ZIP to check before you send it.</span></details>`
+    : `<span style="color:var(--bad-text);">${esc((j && j.message) || 'Could not make the diagnostic file.')}</span>`;
+  return j;
+}
+async function sendSupportEmail() {
+  const f = feedbackForm();
+  const bundle = (f.attach && isLocalServer) ? await createDiagnosticFile(true) : null;
+  const { subject, body } = buildSupportEmailBody(bundle);
   try {
     const saved = JSON.parse(localStorage.getItem('pcst-feedback-history') || '[]');
-    saved.push({ at: new Date().toISOString(), subject, body });
+    saved.push({ at: new Date().toISOString(), subject, diagnostic: bundle && bundle.ok ? bundle.name : null });
     localStorage.setItem('pcst-feedback-history', JSON.stringify(saved.slice(-20)));
   } catch (e) {}
-  const fbOut = $('fbStatus');
-  if (fbOut) fbOut.innerHTML = `Opening your mail app to <b>${SUPPORT_EMAIL}</b> — press Send there, or click <b>Copy Email Text</b> if no mail app opens.`;
+  logEvent(`Bug report draft opened (${f.kind})`, { diagnostic: bundle && bundle.ok ? bundle.name : 'none' }, 'INFO');
+  const out = $('fbStatus');
+  if (out) out.insertAdjacentHTML('beforeend', `<div style="margin-top:6px;">📧 Opening your mail app to <b>${SUPPORT_EMAIL}</b>. ${bundle && bundle.ok ? 'Drag the selected ZIP from File Explorer into the email, then press Send.' : 'Press Send there.'} No mail app? Click <b>Copy Email Text</b>.</div>`);
   window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.slice(0, 1800))}`;
 }
 function copySupportEmail() {
-  const { subject, body } = buildSupportEmailBody();
+  const { subject, body } = buildSupportEmailBody(null);
   const full = `To: ${SUPPORT_EMAIL}\nSubject: ${subject}\n\n${body}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(full).then(() => showToast('Copied report & logs for ' + SUPPORT_EMAIL));
+    navigator.clipboard.writeText(full).then(() => showToast('Copied the report text for ' + SUPPORT_EMAIL + '. Attach the diagnostic file too.'));
   }
 }
 function openSettingsHub() {
@@ -1680,27 +1874,47 @@ function openSettingsHub() {
           <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${advisorVoiceOn ? 'checked' : ''} onchange="toggleAdvisorVoice()"> Speak replies aloud</label>
           <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${advisorHandsFree ? 'checked' : ''} onchange="toggleHandsFreeVoice()"> Hands-free conversation loop</label>
         </div>
+        <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;">Voice:
+            <select onchange="setVoiceName(this.value)" style="padding:4px 8px;max-width:260px;">${availableVoices().map(v => `<option value="${esc(v.name)}"${(pickVoice() || {}).name === v.name ? ' selected' : ''}>${esc(v.name)}${v.localService ? ' (on this PC)' : ' (online)'}</option>`).join('') || '<option value="">Default</option>'}</select>
+          </label>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;">Speed:
+            <input type="range" min="0.6" max="1.6" step="0.1" value="${voiceRate}" oninput="setVoiceRate(this.value)"> <span id="voiceRateLabel">${voiceRate.toFixed(1)}x</span>
+          </label>
+          <button class="btn btn-sec btn-sm" onclick="testVoice()">▶️ Test voice</button>
+        </div>
+        <div class="small muted" style="margin-top:4px;">"On this PC" voices keep replies private. Voice <i>typing</i> (🎤 Talk) uses the browser's online speech service; you are asked once before it is used.</div>
       </div>
       <div class="finding LOW">
-        <b>📋 Dual-Layer Diagnostic Logs</b>
-        <div class="row" style="margin:6px 0;gap:6px;">
-          <button class="btn btn-sec btn-sm" onclick="switchDiagLogView('user')">👤 User Log</button>
-          <button class="btn btn-sec btn-sm" onclick="switchDiagLogView('dev')">🛠️ Developer Debug Log</button>
+        <b>📋 Diagnostic Logs</b>
+        <div class="small muted" style="margin-top:2px;">Kept on this PC. Warnings and errors are also saved to the Logs folder, so they are still there after a restart.</div>
+        <div class="row" style="margin:6px 0;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-sec btn-sm" data-logtab="user" onclick="switchDiagLogView('user')">👤 What I did</button>
+          <button class="btn btn-sec btn-sm" data-logtab="dev" onclick="switchDiagLogView('dev')">🛠️ Debug detail</button>
+          <button class="btn btn-sec btn-sm" data-logtab="server" onclick="switchDiagLogView('server')">🖥️ Server log (today)</button>
+          <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="diagErrorsOnly" onchange="switchDiagLogView(($('diagLogPreview')||{}).dataset.mode||'user')"> Warnings &amp; errors only</label>
         </div>
-        <pre id="diagLogPreview" style="max-height:130px;overflow:auto;font-size:.76rem;margin:0;"></pre>
+        <pre id="diagLogPreview" style="max-height:170px;overflow:auto;font-size:.76rem;margin:0;"></pre>
+        <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sec btn-sm" onclick="copyDiagLog()">📋 Copy</button>
+          <button class="btn btn-sec btn-sm" onclick="openThing('logs')">📂 Open Logs folder</button>
+          <button class="btn btn-sec btn-sm" onclick="clearDiagLogs()">🧹 Clear dashboard log</button>
+        </div>
       </div>
       <div class="finding LOW">
         <b>🐛 Report a Bug / 💡 Suggestions &amp; Feedback</b>
-        <div class="small muted" style="margin:4px 0 6px;">Opens a draft addressed to <code>${SUPPORT_EMAIL}</code> (you press Send in your mail app; nothing is emailed silently).</div>
+        <div class="small muted" style="margin:4px 0 6px;">Makes a diagnostic file (your description + logs, with names, passwords and keys removed), shows it in File Explorer, and opens an email draft to <code>${SUPPORT_EMAIL}</code>. You drag the file into the email and press Send; nothing is sent by the toolkit.</div>
         <div class="row" style="gap:6px;margin-bottom:6px;">
           <select id="fbKind" style="padding:5px 8px;"><option value="Bug Report">Bug Report</option><option value="Suggestion">Suggestion / Idea</option><option value="Theme Feedback">Theme / UI Feedback</option></select>
           <input type="text" id="fbTitle" placeholder="Short summary..." style="flex:1;min-width:160px;">
         </div>
         <textarea id="fbNotes" rows="3" placeholder="Describe what happened or your suggestion..." style="width:100%;margin-bottom:6px;font-family:inherit;"></textarea>
         <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-          <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="fbIncludeDev" checked> Attach sanitized Developer Debug Log</label>
-          <button class="btn btn-primary btn-sm" onclick="sendSupportEmail()">📧 Email ${SUPPORT_EMAIL}</button>
+          <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="fbIncludeDev" checked> Include diagnostic file (logs)</label>
+          <button class="btn btn-primary btn-sm" onclick="sendSupportEmail()">📧 Make file &amp; email ${SUPPORT_EMAIL}</button>
+          <button class="btn btn-sec btn-sm" onclick="createDiagnosticFile(true)">📦 Just make the file</button>
           <button class="btn btn-sec btn-sm" onclick="copySupportEmail()">📋 Copy Email Text</button>
+          <button class="btn btn-sec btn-sm" onclick="openThing('diagnostics')">📂 Diagnostics folder</button>
         </div>
         <div id="fbStatus" class="small muted" style="margin-top:6px;"></div>
       </div>
@@ -1722,33 +1936,57 @@ function toggleAdvisorMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('voiceMicBtn');
   if (!SR) {
-    toast('Voice input requires Microsoft Edge or Chrome.');
+    toast('Voice input needs Microsoft Edge or Chrome.');
     return;
   }
   if (advisorRec) {
     try { advisorRec.stop(); } catch (e) {}
     return;
   }
-  if (!advisorVoiceOn) toggleAdvisorVoice();
+  // Talking over the advisor stops it speaking (barge-in).
+  stopSpeaking();
+  // Browser voice typing is not done on this PC: Edge sends the audio to Microsoft, Chrome to
+  // Google. Say so once and let the user choose; typing questions stays on this PC.
+  try {
+    if (localStorage.getItem('pcst-voice-consent') !== 'yes') {
+      if (!confirm('Voice typing uses your browser\'s online speech service (Microsoft in Edge, Google in Chrome), so what you say is sent there to be turned into text.\n\nTyped questions, the local AI and spoken replies with a local voice stay on this PC.\n\nUse voice typing?')) { logEvent('Voice typing declined (privacy)', '', 'INFO'); return; }
+      localStorage.setItem('pcst-voice-consent', 'yes');
+    }
+  } catch (e) {}
   const rec = new SR();
   rec.lang = 'en-US';
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
   advisorRec = rec;
-  if (btn) btn.textContent = '⏹️ Listening...';
+  let finalText = '', heard = false;
+  if (btn) btn.textContent = '⏹️ Listening... (click to stop)';
   rec.onresult = (ev) => {
-    const transcript = (ev.results && ev.results[0] && ev.results[0][0]) ? ev.results[0][0].transcript : '';
-    if (transcript) {
-      $('chatInput').value = transcript;
-      sendChat();
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const t = ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) finalText += t; else interim += t;
     }
+    heard = true;
+    $('chatInput').value = (finalText + interim).trim();
   };
   rec.onerror = (ev) => {
-    toast('Mic error: ' + (ev.error || 'unavailable'));
+    const msgs = {
+      'not-allowed': 'The microphone is blocked. Allow it in the address bar (or Windows Settings > Privacy > Microphone).',
+      'service-not-allowed': 'Voice typing is turned off in this browser.',
+      'no-speech': 'I did not hear anything.',
+      'audio-capture': 'No microphone was found.',
+      'network': 'Voice typing needs the internet (it uses the browser\'s online speech service).',
+    };
+    if (ev.error === 'no-speech') voiceNoSpeechCount++;
+    if (ev.error !== 'aborted') toast(msgs[ev.error] || ('Microphone problem: ' + (ev.error || 'unknown')), ev.error !== 'no-speech');
+    logEvent('Voice typing problem: ' + (ev.error || 'unknown'), '', ev.error === 'no-speech' ? 'INFO' : 'WARN');
+    if (voiceNoSpeechCount >= 2 && advisorHandsFree) { advisorHandsFree = false; saveVoicePrefs(); toast('Hands-free stopped after two silent turns.'); }
   };
   rec.onend = () => {
     advisorRec = null;
     if (btn) btn.textContent = '🎤 Talk';
+    const q = $('chatInput').value.trim();
+    if (heard && q) { voiceNoSpeechCount = 0; sendChat(); }
   };
   try { rec.start(); } catch (e) {
     advisorRec = null;
@@ -1786,11 +2024,21 @@ async function sendChat() {
   box.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
   box.scrollTop = box.scrollHeight;
   if (aiCfg && aiCfg.mode === 'ai') {
-    const wait = document.createElement('div'); wait.className = 'msg bot muted'; wait.textContent = '🤔 Thinking...';
+    // Local models can take a minute or more on a laptop, so show the time and allow Stop.
+    const wait = document.createElement('div'); wait.className = 'msg bot muted';
+    wait.innerHTML = '🤔 Thinking... <span class="ai-elapsed">0s</span> <button class="btn btn-sec btn-sm" style="margin-left:6px;padding:1px 8px;min-height:20px;">Stop</button>';
     box.appendChild(wait); box.scrollTop = box.scrollHeight;
+    const t0 = Date.now(); let stopped = false;
+    const tick = setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000), el = wait.querySelector('.ai-elapsed');
+      if (el) el.textContent = s + 's' + (s > 20 && aiIsLocal(aiProvider(), aiCfg.customBase) ? ' (local AI on this PC can take a while, especially the first time)' : '');
+    }, 1000);
+    wait.querySelector('button').onclick = () => { stopped = true; clearInterval(tick); wait.remove(); $('chatSend').disabled = false; logEvent('AI question stopped by you', '', 'INFO'); };
     $('chatSend').disabled = true;
     let j;
     try { j = await api('/api/ai-chat', { question: q, history: aiHistory.slice(-8) }); } catch (e) { j = { ok: false, message: 'Could not reach the toolkit server.' }; }
+    clearInterval(tick);
+    if (stopped) return;
     $('chatSend').disabled = false; wait.remove();
     if (j.ok && j.answer) {
       aiHistory.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer });

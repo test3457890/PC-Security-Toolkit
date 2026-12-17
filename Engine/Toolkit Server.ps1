@@ -22,12 +22,13 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
+. (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -1138,6 +1139,58 @@ try {
                     Send-Json $res @{ ok = $true; text = ($lines -join "`n") }
                 }
 
+                '/api/diagnostic-bundle' {
+                    # Builds one ZIP the user can attach to a bug report: their description, the
+                    # dashboard's activity and debug logs, the server logs and a scan summary, with
+                    # names, paths and secrets removed. Saved under Reports\Diagnostics; never sent.
+                    if ($method -cne 'POST') { Send-Json $res @{ ok = $false; message = 'POST required.' } 405; break }
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $work = Join-Path $env:TEMP ('PCST-diag-' + [guid]::NewGuid().ToString('N'))
+                    try {
+                        New-Item -ItemType Directory -Path $work -Force | Out-Null
+                        $outDir = Join-Path $reportsDir 'Diagnostics'
+                        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+                        $pairs = @(@($env:USERPROFILE, '%USERPROFILE%'), @(($env:USERPROFILE -replace '\\', '\\'), '%USERPROFILE%'), @($env:COMPUTERNAME, 'THIS-PC'), @($env:USERNAME, 'USER'))
+                        if ($script:lastScan -and $script:lastScan.wifi -and $script:lastScan.wifi.ssid) { $pairs += ,@([string]$script:lastScan.wifi.ssid, 'WIFI-NAME') }
+                        $clean = { param($t) Get-TailText (Get-RedactedText ([string]$t) $pairs @($token)) }
+                        $files = New-Object System.Collections.ArrayList
+                        $save = { param($name, $text) [IO.File]::WriteAllText((Join-Path $work $name), (& $clean $text), (New-Object Text.UTF8Encoding($false))); [void]$files.Add($name) }
+
+                        & $save 'dashboard activity log.txt' ((@($body.userLog) | Select-Object -Last 400 | ForEach-Object { [string]$_ }) -join "`r`n")
+                        & $save 'dashboard debug log.txt' ((@($body.devLog) | Select-Object -Last 800 | ForEach-Object { [string]$_ }) -join "`r`n")
+                        $serverLogs = @(Get-ChildItem -LiteralPath $logDir -Filter 'toolkit *.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3)
+                        if ($body.includeRunLogs -ne $false) { $serverLogs += @(Get-ChildItem -LiteralPath $logDir -Filter 'run *.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 5) }
+                        foreach ($f in $serverLogs) { & $save ("server log - " + $f.Name -replace '\.log$', '.txt') (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) }
+                        if ($script:lastScan) {
+                            $d = $script:lastScan
+                            $scanSummary = [ordered]@{ os = $d.os; score = $d.score; freeDiskPct = $d.freePct; patchDays = $d.patchDays; wifiSecurity = $(if ($d.wifi) { $d.wifi.auth }); controls = $d.controls
+                                details = $(if ($d.controlDetails) { $o = [ordered]@{}; foreach ($k in $d.controlDetails.Keys) { $o[$k] = "$($d.controlDetails[$k].status): $($d.controlDetails[$k].summary)" }; $o })
+                                findings = @($d.findings | ForEach-Object { "[$($_.severity)] $($_.title)" }) }
+                            & $save 'last scan summary.json' ($scanSummary | ConvertTo-Json -Depth 5)
+                        }
+                        $serverFile = Join-Path $engineDir 'Toolkit Server.ps1'
+                        $envInfo = [ordered]@{
+                            'Windows' = "$((Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).Caption) build $([Environment]::OSVersion.Version)"
+                            'PowerShell' = "$($PSVersionTable.PSVersion)"
+                            'Toolkit mode' = $(if ($script:guestMode) { 'Guest' } else { 'Owner' })
+                            'Toolkit build' = "$((Get-Item -LiteralPath $serverFile).LastWriteTime.ToString('s')) / $((Get-FileHash -LiteralPath $serverFile -Algorithm SHA256).Hash.Substring(0, 12))"
+                            'Dashboard' = ([string]$body.client -replace '[\r\n]+', ' ')
+                            'Created' = (Get-Date).ToString('s')
+                        }
+                        $summary = Get-DiagnosticSummaryText ([string]$body.kind) ([string]$body.title) ([string]$body.notes) $envInfo @($files)
+                        [IO.File]::WriteAllText((Join-Path $work 'READ ME - report.txt'), (& $clean $summary), (New-Object Text.UTF8Encoding($false)))
+                        $zipName = 'PCST Diagnostics {0}.zip' -f (Get-Date -Format 'yyyy-MM-dd HH-mm-ss')
+                        $zip = Join-Path $outDir $zipName
+                        Compress-Archive -Path (Join-Path $work '*') -DestinationPath $zip -Force -ErrorAction Stop
+                        Write-Log 'INFO' "Diagnostic file created: $zipName ($($files.Count + 1) files)"
+                        if ($body.reveal) { Start-Process explorer.exe -ArgumentList ('/select,"' + $zip + '"') }
+                        Send-Json $res @{ ok = $true; name = $zipName; folder = 'Reports\Diagnostics'; files = @(@('READ ME - report.txt') + @($files)); sizeKB = [math]::Ceiling((Get-Item -LiteralPath $zip).Length / 1KB); message = "Saved $zipName in Reports\Diagnostics." }
+                    } catch {
+                        Write-Log 'ERROR' "Diagnostic file failed: $($_.Exception.Message)"
+                        Send-Json $res @{ ok = $false; message = "Could not create the diagnostic file: $($_.Exception.Message)" } 500
+                    } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+                }
+
                 '/api/client-log' {
                     $msg = [string]$body.message
                     if ($msg.Length -gt 600) { $msg = $msg.Substring(0, 600) }
@@ -1257,12 +1310,22 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
 
                 '/api/ollama' {
                     try {
-                        $tags = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 2
-                        $model = $tags.models[0].name
-                        $payload = @{ model = $model; prompt = [string]$body.prompt; stream = $false } | ConvertTo-Json
-                        $aiRes = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/generate" -Method Post -Body $payload -ContentType "application/json" -TimeoutSec 25
-                        Send-Json $res @{ ok = $true; model = $model; answer = $aiRes.response }
-                    } catch { Send-Json $res @{ ok = $false; answer = "" } }
+                        $tags = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3
+                        # Embedding models (for example nomic-embed-text) cannot chat; skip them.
+                        # Use the model picked in AI settings if it is installed, else the newest chat model.
+                        $chatModels = @($tags.models | Where-Object { $_.name -notmatch 'embed' } | Sort-Object { [string]$_.modified_at } -Descending | ForEach-Object { [string]$_.name })
+                        $wanted = [string](Get-AiSettings).model
+                        $model = if ($wanted -and $chatModels -contains $wanted) { $wanted } else { $chatModels | Select-Object -First 1 }
+                        if (-not $model) { Send-Json $res @{ ok = $false; answer = ''; message = 'Ollama is running but has no chat model. Run: ollama pull gemma3:1b' }; break }
+                        $payload = [Text.Encoding]::UTF8.GetBytes((@{ model = $model; prompt = [string]$body.prompt; stream = $false } | ConvertTo-Json -Compress))
+                        $aiRes = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/generate" -Method Post -Body $payload -ContentType 'application/json; charset=utf-8' -TimeoutSec 120
+                        $answer = ([regex]::Replace([string]$aiRes.response, '(?s)<think>.*?</think>', '')).Trim()
+                        Write-Log 'INFO' "Local Ollama answer from $model"
+                        Send-Json $res @{ ok = [bool]$answer; model = $model; answer = $answer; message = $(if (-not $answer) { "$model sent back an empty answer." }) }
+                    } catch {
+                        Write-Log 'WARN' "Local Ollama failed: $($_.Exception.Message)"
+                        Send-Json $res @{ ok = $false; answer = ''; message = "Local AI (Ollama) did not answer: $($_.Exception.Message)" }
+                    }
                 }
                 '/api/ios-backup-info' {
                     $py = Get-Command python -ErrorAction SilentlyContinue
@@ -1680,6 +1743,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                         'itunes'        { Start-Process 'ms-windows-store://search/?query=iTunes' }
                         'accounts'      { Start-Process 'ms-settings:otherusers' }
                         'device-encryption' { Start-Process 'ms-settings:deviceencryption' }
+                        'diagnostics'   { $d = Join-Path $reportsDir 'Diagnostics'; New-Item -ItemType Directory -Path $d -Force | Out-Null; Start-Process explorer.exe "`"$d`"" }
                         'platform-tools' { Start-Process 'https://developer.android.com/tools/releases/platform-tools' }
                         'androidqf'     { Start-Process 'https://github.com/mvt-project/androidqf/releases/latest' }
                         'android-tools' { foreach ($sub in 'adb', 'androidqf') { New-Item -ItemType Directory -Path (Join-Path $rootDir "Tools\$sub") -Force | Out-Null }; Start-Process explorer.exe "`"$(Join-Path $rootDir 'Tools')`"" }

@@ -1252,6 +1252,7 @@ const INFO_DB = {
   phoneHome: { title: 'Stop phoning home', what: 'Finds installed apps from companies based in China (for example Wondershare Filmora, CapCut, WeChat, WPS Office) and can stop them reaching the internet. Also blocks Chinese AI chat sites, and the Advisor never uses Chinese-made AI models.', why: 'These companies fall under Chinese data laws that can require handing data to the state. Blocking their network access keeps your files and usage data on this PC while the apps keep working offline.', safe: 'Each block is an outbound Windows Firewall rule named \u0022Toolkit Block Outbound ...\u0022 for that one program file; the AI site block is a marked section of the hosts file. Both go through Verified Run, and Allow again or Recovery Mode undoes them. Nothing is uninstalled or deleted.' },
   honeypots: { title: 'Honeypots', what: 'Decoys that nothing legitimate should ever touch: fake password, crypto-seed and tax files, a fake saved server password in the registry, and a disabled account called admin_backup.', why: 'Malware and intruders go looking for exactly these. Windows records the touch in its Security log and starts the toolkit alert only at that moment, so there is no monitoring program running and no CPU cost. Windows Defender and Search reading the files are recognised and ignored.', safe: 'Set up and Remove each go through Verified Run with a recovery snapshot. A block is a Windows Firewall rule named "Toolkit Quarantine ..." - the program or device just loses network access; nothing is deleted or killed, and Undo (or Recovery Mode) removes it. Auto-block is off unless you turn it on.' },
   vpn: { title: 'VPN', what: 'A VPN sends your internet traffic through an encrypted tunnel to the VPN company, so the café, hotel or airport Wi-Fi cannot see or change what you do.', why: 'Proton VPN, Mullvad and IVPN are listed because each has an independently audited no-logs policy and lets you sign up without giving much personal information. Proton has a free plan; Mullvad and IVPN need no email address. A VPN does not stop malware or phishing, and the VPN company can see your traffic instead of the Wi-Fi owner.', safe: 'Open only starts the app after checking its digital signature belongs to that VPN company. Install runs winget in a window where you see the script, type RUN and accept the licence yourself; winget refuses an installer whose fingerprint does not match.' },
+  vpnTrust: { title: 'VPN already on this PC', what: 'Checks which VPN apps are installed and whether a VPN or tunnel is connected right now, and says whether each one can be trusted.', why: 'A VPN sees all of your traffic. Some free VPNs sell your connection or your browsing data, or are owned where the law can make them hand data over. Reputable paid VPNs with an audited no-logs policy (for example NordVPN, ExpressVPN, Surfshark, Windscribe, Private Internet Access) are fine to keep, as are the three offered here.', safe: 'Read-only. The toolkit never removes, blocks or switches off a VPN. It only explains what was reported about it, and when, so you can decide.' },
   restorePoint: { title: 'System Restore Point', what: 'A Windows snapshot of system files and the registry taken right before changes.', why: 'Windows System Restore can roll the whole PC back to this moment. The toolkit also saves its own snapshot on the USB that you can restore from the Recovery Mode tab.', safe: 'Always recommended.' },
   ssdTrim: { title: 'SSD ReTrim', what: 'Tells your SSD which deleted blocks are free.', why: 'Keeps SSD write speed up after freeing space.', safe: 'Standard Windows maintenance.' },
   oneDrive: { title: 'OneDrive Cloud-Only', what: 'Keeps OneDrive files in the cloud until you open them.', why: 'Can free 20 to 70 GB with zero file deletion.', safe: 'Needs internet to open a cloud-only file.' },
@@ -2357,7 +2358,24 @@ async function loadVpns() {
         ? `<button class="btn btn-primary btn-sm" onclick="openVpn('${esc(v.id)}')">▶ Open</button>`
         : `<button class="btn btn-sec btn-sm" onclick="installVpn('${esc(v.id)}','${esc(v.name)}')">⬇ Install</button>`}
         <button class="btn btn-sec btn-sm" onclick="window.open('${esc(v.site)}','_blank','noopener')">Website</button></span>
-    </div>`).join('') + (j.winget ? '' : '<p class="small muted">winget is not on this PC, so Install opens the official download page.</p>');
+    </div>`).join('') + (j.winget ? '' : '<p class="small muted">winget is not on this PC, so Install opens the official download page.</p>') + renderVpnTrust(j);
+}
+// Which VPN is already on this PC, and whether to trust it. Read-only: the toolkit never removes
+// or switches off a VPN. A trustworthy one is left alone; a data-selling one gets a warning.
+function renderVpnTrust(j) {
+  const s = j.trustSummary; if (!s) return '';
+  const badge = { ours: ['badge-on', 'TRUSTED'], ok: ['badge-on', 'FINE TO KEEP'], avoid: ['badge-off', 'NOT RECOMMENDED'], unknown: ['badge-unknown', 'UNKNOWN'] };
+  const color = { warn: 'var(--red)', info: 'var(--amber)', good: 'var(--green)', none: 'var(--muted)' }[s.level] || 'var(--muted)';
+  const rows = (j.trust || []).map(f => {
+    const [cls, label] = badge[f.verdict] || badge.unknown;
+    const state = [f.active ? 'connected now' : '', f.installed ? 'installed' : ''].filter(Boolean).join(', ');
+    return `<div class="finding ${f.verdict === 'avoid' ? 'HIGH' : f.verdict === 'unknown' ? 'MEDIUM' : 'LOW'}">
+      <span class="badge ${cls}">${label}</span> <b>${esc(f.name)}</b> <span class="small muted">${esc(state)}</span>
+      <div class="small" style="margin-top:4px;">${esc(f.reason)}</div>
+      ${f.verdict === 'avoid' ? '<div class="small" style="margin-top:4px;">Consider switching to one of the VPNs above, then uninstall it from Windows Settings &gt; Apps. The toolkit will not remove it for you.</div>' : ''}</div>`;
+  }).join('');
+  return `<div style="grid-column:1/-1;"><h3 style="margin-top:14px;">VPN already on this PC <button class="info-btn" onclick="showInfo('vpnTrust')">i</button></h3>
+    <p class="small" style="color:${color};margin-top:0;"><b>${esc(s.text)}</b></p>${rows}</div>`;
 }
 async function openVpn(id) {
   const j = await api('/api/vpn-open', { id });

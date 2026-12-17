@@ -35,6 +35,9 @@ jobs:
       - name: VPN launcher tests (fake paths, installs nothing)
         shell: powershell
         run: '& "./Tests/VPN Launcher Tests.ps1"'
+      - name: VPN trust tests (fake app and adapter lists)
+        shell: powershell
+        run: '& "./Tests/VPN Trust Tests.ps1"'
       - name: Launch policy tests (random port, loopback only, hidden-mode stop)
         shell: powershell
         run: '& "./Tests/Launch Policy Tests.ps1"'

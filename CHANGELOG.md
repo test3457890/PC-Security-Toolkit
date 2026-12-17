@@ -8,6 +8,14 @@ This record summarizes verified repository development milestones, not necessari
 
 - **Offline natural voice for the Advisor.** Optional install (about 197 MB, no admin): whisper.cpp listens and Piper speaks with the natural-sounding Lessac voice, both on this PC. Your local Ollama model or the offline rules still answer. The Conversation button then works like a phone call: it stops listening when you pause, answers aloud, and listens again, and nothing goes to Microsoft or Google. Every download is pinned to a version and checked against its SHA-256 before it's kept. Logic in `Engine/Offline Voice.ps1`, tests in `Tests/Offline Voice Tests.ps1` (run in CI), guide in `Docs/Offline Voice.md`.
 - **Slower Windows Vista loading bar.** The segmented bar now takes 5 seconds per sweep instead of 2.2, closer to the real Vista bar.
+## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
+
+- **Stop phoning home now covers Russia too, the same way as China.**
+  - Apps from Russian companies: Kaspersky, Doctor Web, Yandex, VK / Mail.ru, Lesta Games and 1C. Each can be blocked from the internet with per-program firewall rules, and Allow again undoes it. For the two antiviruses the card warns that blocking stops virus updates and suggests Windows Security instead. Companies that left Russia (Wargaming, ABBYY, Telegram, JetBrains) aren't listed.
+  - Russian AI sites: GigaChat, Kandinsky, YandexGPT / Alice and Shedevrum get their own hosts-file block, separate from the Chinese one. Yandex search and Sber banking keep working.
+  - Russian-made AI models (GigaChat, YandexGPT, T-Pro, Saiga, Vikhr and others) are never used by the Advisor or the honeypot review, and are listed with a Remove button if they're in Ollama.
+  - Tests: `Tests/Phone Home Policy Tests.ps1`.
+- **Fix: an app could stay PARTLY BLOCKED forever.** Windows PowerShell's `*.exe` search also matched leftovers like `WSHelper.exe_temp` (an empty file from a 2024 Wondershare update). The block script rightly skipped it, but the count still included it. Now only real `.exe` files are counted.
 
 ## 2026-12-17 (unreleased, branch `build/score-ring`)
 

@@ -94,7 +94,7 @@ $recent[$key] = $now.ToString('o')
 $recent | ConvertTo-Json | Set-Content -LiteralPath $recentFile -Encoding UTF8
 
 # ---------------------------------------------------------------------------- Local AI review
-# Only if Ollama is already running on this PC. Never starts it, never uses Chinese-made models,
+# Only if Ollama is already running on this PC. Never starts it, never uses Chinese- or Russian-made models,
 # and nothing leaves the computer.
 $ai = $null
 try {

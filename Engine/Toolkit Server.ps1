@@ -10,10 +10,27 @@
 # they do not protect against a compromised host or privileged browser extension.
 # ==============================================================================
 
-param([switch]$NoBrowser, [ValidateRange(1,65535)][int]$Port = 8765, [ValidateSet('Guest', 'Owner')][string]$Mode = 'Guest')
+# -Port 0 (default): a random free port each launch (see Engine\Launch Policy.ps1).
+# -Hidden: started with no console window (by the shortcut). Messages become dialogs, and the
+#   server stops by itself after the dashboard is closed.
+param([switch]$NoBrowser, [ValidateRange(0,65535)][int]$Port = 0, [ValidateSet('Guest', 'Owner')][string]$Mode = 'Guest', [switch]$Hidden)
+
+function Show-ToolkitMessage([string]$Text, [string]$Kind = 'Information', [string]$Buttons = 'OK') {
+    if (-not $Hidden) {
+        Write-Host $Text -ForegroundColor $(if ($Kind -eq 'Error') { 'Red' } elseif ($Kind -eq 'Warning') { 'Yellow' } else { 'White' })
+        if ($Buttons -eq 'OK') { return 'OK' }
+        $answer = Read-Host 'Type YES to continue'
+        return $(if ($answer -ieq 'YES') { 'Yes' } else { 'No' })
+    }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        return [string][Windows.Forms.MessageBox]::Show($Text, 'PC Security Toolkit', $Buttons, $Kind)
+    } catch { return 'No' }
+}
 
 # A missing safety policy or dashboard must stop startup before any listener is created.
 $ErrorActionPreference = 'Stop'
+trap { if ($Hidden) { Show-ToolkitMessage ("The toolkit could not start:`n`n" + $_.Exception.Message) 'Error' | Out-Null }; break }
 # Windows PowerShell 5.1 started from a PowerShell 7 window inherits PowerShell 7's module
 # path, which breaks built-in modules such as Microsoft.PowerShell.Security (signature checks).
 if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') {
@@ -22,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -30,6 +47,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
 . (Join-Path $PSScriptRoot 'VPN Launchers.ps1')
+. (Join-Path $PSScriptRoot 'Launch Policy.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -50,11 +68,8 @@ if ($PSVersionTable.PSEdition -ne 'Core') {
 # "Constrained Language" mode, where the toolkit cannot start. Explain how to fix it.
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
     Write-Host ''
-    Write-Host '  Windows is running the toolkit in restricted mode, so it cannot start.' -ForegroundColor Yellow
-    Write-Host '  Application control or administrator policy may require this mode.' -ForegroundColor Yellow
-    Write-Host '  Respect that restriction. Ask the device administrator for an approved option.' -ForegroundColor Gray
-    Write-Host ''
-    Read-Host 'Press Enter to close' | Out-Null
+    $msg = "Windows is running the toolkit in restricted mode, so it cannot start.`nApplication control or administrator policy may require this mode.`nRespect that restriction. Ask the device administrator for an approved option."
+    if ($Hidden) { Show-ToolkitMessage $msg 'Warning' | Out-Null } else { Write-Host $msg -ForegroundColor Yellow; Read-Host 'Press Enter to close' | Out-Null }
     exit
 }
 
@@ -93,8 +108,8 @@ function Write-Log([string]$Level, [string]$Message) {
 }
 
 # ------------------------------------------------------------------------------
-# Start the listener. Port 8765 normally; if something else has it, pick a random free
-# port (the address changes each time, and it is still only reachable from this PC).
+# Start the listener on 127.0.0.1 only. With no -Port, a random free port each launch;
+# with -Port N (tests), that port, or a random free one if it is busy.
 # ------------------------------------------------------------------------------
 function Open-ToolkitAppWindow([string]$url) {
     $candidates = @(
@@ -119,8 +134,52 @@ function Start-Listener([int]$p) {
     $l.TimeoutManager.EntityBody = [TimeSpan]::FromSeconds(10)
     try { $l.Start(); return $l } catch { return $null }
 }
-$listener = Start-Listener $port
-if (-not $listener) {
+$requestedModeName = if ($script:guestMode) { 'guest' } else { 'owner' }
+$requestedPort = [int]$Port   # $port below is the same variable (PowerShell ignores case)
+$sessionFile = Join-Path $logDir 'server session.json'
+$recentPortsFile = Join-Path $logDir 'recent ports.json'
+
+# Owner Mode started from the hidden shortcut asks once per PC and user (instead of the
+# batch file's "Type YES"), so a USB stick moved to a friend's PC asks again.
+if ($Hidden -and -not $script:guestMode) {
+    $confirmFile = Join-Path $logDir 'owner confirmed.json'
+    $confirmRecord = $null; try { $confirmRecord = Get-Content -LiteralPath $confirmFile -Raw | ConvertFrom-Json } catch {}
+    if (-not (Test-OwnerConfirmed $confirmRecord $env:COMPUTERNAME $env:USERNAME)) {
+        $answer = Show-ToolkitMessage ("Owner Mode can change this computer's settings. Every change shows you its script first and only runs after you type RUN.`n`nUse it ONLY on a computer you own or are responsible for.`n`nIs this your own computer?") 'Question' 'YesNo'
+        if ($answer -ne 'Yes') { exit }
+        try { @{ key = (Get-OwnerConfirmKey $env:COMPUTERNAME $env:USERNAME); confirmed = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $confirmFile -Encoding UTF8 } catch {}
+    }
+}
+
+# Owner Mode: if this PC already has a running Owner server, open that one instead.
+if ($requestedPort -eq 0 -and -not $script:guestMode) {
+    $saved = $null; try { $saved = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json } catch {}
+    if (Test-SessionReusable $saved 'owner' { param($procId) [bool](Get-Process -Id $procId -ErrorAction SilentlyContinue) }) {
+        try {
+            $page = Invoke-WebRequest -Uri "http://127.0.0.1:$($saved.port)/" -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0
+            if (Test-ToolkitReuse -RequestedMode $requestedModeName -ObservedMode ([string]$page.Headers['X-Toolkit-Mode']) -StatusCode ([int]$page.StatusCode)) {
+                Write-Host "The toolkit is already running - opening it in app mode." -ForegroundColor Green
+                if (-not $NoBrowser) { Open-ToolkitAppWindow "http://127.0.0.1:$($saved.port)/" }
+                exit
+            }
+        } catch {}
+    }
+}
+
+if ($requestedPort -eq 0) {
+    # No fixed port: a random one from the dynamic range, chosen with the crypto RNG, skipping
+    # the last few used and any that 127.0.0.1 cannot bind.
+    $recent = @(); try { $recent = @((Get-Content -LiteralPath $recentPortsFile -Raw | ConvertFrom-Json) | ForEach-Object { [int]$_ }) } catch {}
+    $cryptoRng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $rngBytes = New-Object byte[] 4
+    $nextRandom = { $cryptoRng.GetBytes($rngBytes); [BitConverter]::ToUInt32($rngBytes, 0) }
+    $canBind = { param($p) try { $t = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $p); $t.Start(); $t.Stop(); $true } catch { $false } }
+    $port = Select-ToolkitPort -Recent $recent -NextRandom $nextRandom -CanBind $canBind
+    $cryptoRng.Dispose()
+}
+$listener = $null
+if ($port -gt 0) { $listener = Start-Listener $port }
+if (-not $listener -and $requestedPort -gt 0) {
     try {
         $requestedMode = if ($script:guestMode) { 'guest' } else { 'owner' }
         $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0
@@ -135,15 +194,33 @@ if (-not $listener) {
             Write-Host ("Port {0} is used by a toolkit in {1} mode. Starting a separate {2} session instead." -f $port, $observedMode, $requestedMode) -ForegroundColor Yellow
         }
     } catch {}
+}
+if (-not $listener) {
     for ($i = 0; $i -lt 5 -and -not $listener; $i++) {
         $probe = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
         $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
         $listener = Start-Listener $port
     }
-    if (-not $listener) { Write-Host 'Could not open a local port. Restart the PC and try again.' -ForegroundColor Red; Write-Log 'ERROR' 'Could not open any local port'; Read-Host 'Press Enter to close' | Out-Null; exit }
-    Write-Host "Port 8765 was busy, so the toolkit is using port $port instead." -ForegroundColor Yellow
+    if (-not $listener) {
+        Write-Log 'ERROR' 'Could not open any local port'
+        if ($Hidden) { Show-ToolkitMessage 'Could not open a local port. Restart the PC and try again.' 'Error' | Out-Null }
+        else { Write-Host 'Could not open a local port. Restart the PC and try again.' -ForegroundColor Red; Read-Host 'Press Enter to close' | Out-Null }
+        exit
+    }
+    if ($requestedPort -gt 0) { Write-Host "Port $requestedPort was busy, so the toolkit is using port $port instead." -ForegroundColor Yellow }
 }
 $prefix = "http://127.0.0.1:$port/"
+# Belt and braces: never serve on anything but this PC's own loopback address.
+if (-not (Test-LoopbackOnlyPrefix $prefix) -or @($listener.Prefixes | Where-Object { -not (Test-LoopbackOnlyPrefix $_) }).Count) {
+    $listener.Stop(); Write-Log 'ERROR' "Refused to serve on $prefix"; exit
+}
+if (-not $script:guestMode) {
+    # Remember the port (never the token) so a second launch reopens this server, and so the
+    # next launches avoid it for a while. Guest Mode writes nothing to the PC.
+    try { @{ port = $port; pid = $PID; mode = 'owner'; started = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $sessionFile -Encoding UTF8 } catch {}
+    try { $oldRecent = @(); try { $oldRecent = @((Get-Content -LiteralPath $recentPortsFile -Raw | ConvertFrom-Json) | ForEach-Object { [int]$_ }) } catch {}
+          ConvertTo-Json -InputObject @(Update-RecentPorts -Recent $oldRecent -Port $port) | Set-Content -LiteralPath $recentPortsFile -Encoding UTF8 } catch {}
+}
 Write-Log 'INFO' "Owner Mode toolkit started on $prefix by $env:USERNAME (PowerShell $($PSVersionTable.PSVersion))"
 
 Write-Host "==================================================================" -ForegroundColor Cyan
@@ -1059,9 +1136,31 @@ function Save-FamilySettings($incoming) {
 # ------------------------------------------------------------------------------
 # Request loop
 # ------------------------------------------------------------------------------
+# Hidden mode has no window to close, so the server stops by itself: 20 seconds after the
+# dashboard says it is closing (unless it is reopened), or after 15 minutes with no requests.
+$script:clock = [Diagnostics.Stopwatch]::StartNew()
+$script:lastRequest = 0.0
+$script:closeRequestedAt = -1.0
+$script:lastCheck = 0.0
 try {
+    $pending = $null
     while ($listener.IsListening) {
-        $ctx = $listener.GetContext()
+        if (-not $pending) { $pending = $listener.GetContextAsync() }
+        if (-not $pending.Wait(5000)) {
+            if ($Hidden) {
+                $now = $script:clock.Elapsed.TotalSeconds
+                # A long gap between checks means the PC was asleep: that is not idle time.
+                if (($now - $script:lastCheck) -gt 60) { $script:lastRequest = $now; $script:closeRequestedAt = -1.0 }
+                $script:lastCheck = $now
+                $decision = Get-IdleDecision -Now $now -LastRequest $script:lastRequest -CloseRequestedAt $script:closeRequestedAt
+                if ($decision -ne 'run') { Write-Log 'INFO' "Hidden server stopping ($decision)."; break }
+            }
+            continue
+        }
+        try { $ctx = $pending.Result } catch { $pending = $null; continue }
+        $pending = $null
+        $script:lastRequest = $script:clock.Elapsed.TotalSeconds
+        $script:lastCheck = $script:lastRequest
         $req = $ctx.Request
         $res = $ctx.Response
         $path = $req.Url.AbsolutePath
@@ -1992,6 +2091,14 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     Send-Json $res (Start-Recovery $action $snapPath)
                 }
 
+                '/api/ping' {
+                    Send-Json $res @{ ok = $true; hidden = [bool]$Hidden }
+                }
+                '/api/page-closed' {
+                    # Only the hidden server acts on it; a visible one keeps its window.
+                    if ($Hidden) { $script:closeRequestedAt = $script:clock.Elapsed.TotalSeconds; $script:lastRequest = $script:closeRequestedAt }
+                    Send-Json $res @{ ok = $true }
+                }
                 '/api/shutdown' {
                     Send-Json $res @{ ok = $true; message = "Server shutting down cleanly." }
                     $listener.Stop()
@@ -2007,4 +2114,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
 } finally {
     $listener.Stop()
     $listener.Close()
+    if (-not $script:guestMode) {
+        try { $s = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json; if ([int]$s.pid -eq $PID) { Remove-Item -LiteralPath $sessionFile -Force } } catch {}
+    }
 }

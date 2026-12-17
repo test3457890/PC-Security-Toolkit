@@ -863,6 +863,15 @@
 // ============================================================================
 const TOKEN = (document.querySelector('meta[name="toolkit-token"]') || {}).content || '';
 const isLocalServer = location.protocol.startsWith('http') && !TOKEN.startsWith('%%');
+// Hidden server (no console window): a quiet ping keeps it running while this page is open,
+// and closing the page lets it stop by itself. Not logged, so the activity log stays readable.
+if (isLocalServer) {
+  const quiet = (path, extra) => fetch(path, Object.assign({ method: 'POST', headers: { 'X-Toolkit-Token': TOKEN, 'Content-Type': 'application/json' }, body: '{}' }, extra || {})).catch(() => {});
+  setInterval(() => quiet('/api/ping'), 120000);   // also while minimised, so the server stays up
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) quiet('/api/ping'); });
+  window.addEventListener('pagehide', () => quiet('/api/page-closed', { keepalive: true }));
+  window.addEventListener('pageshow', e => { if (e.persisted) quiet('/api/ping'); });   // restored from back/forward cache
+}
 let lastScan = null;
 let platform = 'Windows';
 

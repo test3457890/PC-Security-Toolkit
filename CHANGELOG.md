@@ -4,6 +4,11 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/hidden-launch`)
+
+- **No console window.** The installer's new "PC Security Toolkit (Owner Mode)" shortcut starts the server with `conhost --headless ... -Hidden`. "Is this your own computer?" becomes a Yes/No dialog, remembered per PC and user as a hash. Startup errors show as dialogs. The server stops by itself 20 s after the dashboard closes, or after 15 minutes with no requests; the page pings every 2 minutes. The batch files are unchanged.
+- **No fixed port.** Without `-Port`, each launch uses a random port in 49152-65535 from the crypto RNG, skips the last 8 used and checks it can bind. The server refuses to start unless the prefix is exactly `http://127.0.0.1:<port>/`. A second launch reopens the running Owner server, using a session file that holds port, pid and mode, never the token. New pure library `Engine/Launch Policy.ps1` with tests in CI. See `Docs/Hidden Launch and Random Port.md`.
+
 ## 2026-12-16 (unreleased, branch `build/vpn-launchers`)
 
 - **VPN buttons** on Privacy & Network for Proton VPN, Mullvad and IVPN. Open starts the installed app only after its signature is checked against that VPN company. Install runs `winget install --id <id> --exact --source winget` through Verified Run, so you see the script and type RUN. winget checks the installer's fingerprint, and you accept the VPN's licence yourself; the toolkit never auto-accepts or installs silently. With no winget, the official download page opens. New pure library `Engine/VPN Launchers.ps1` with fake-path tests (`Tests/VPN Launcher Tests.ps1`, in CI). See `Docs/VPN Buttons.md`.

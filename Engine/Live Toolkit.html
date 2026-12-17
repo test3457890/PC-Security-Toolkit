@@ -549,6 +549,11 @@
       <p class="small muted" style="margin-top:0;">Use a VPN on public or hotel Wi-Fi. <b>Open</b> starts the app if it is installed (after checking its digital signature). <b>Install</b> uses winget, Windows' own installer, in a window where you see the script, type RUN and accept the VPN's licence yourself.</p>
       <div class="grid-3" id="vpnList"><p class="muted">Checking which VPNs are installed...</p></div>
     </div>
+    <div class="card" id="honeyCard">
+      <h2><span class="h-left">🪤 Honeypots <button class="info-btn" onclick="showInfo('honeypots')">i</button></span>
+        <button class="btn btn-sec btn-sm" onclick="loadHoneypots()">🔄 Refresh</button></h2>
+      <div id="honeyBody"><p class="muted">Checking...</p></div>
+    </div>
   </section>
 
   <!-- TAB 5: SCRIPT BUILDER -->
@@ -1148,7 +1153,7 @@ function goTab(id, fromBack) {
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (id === 'tab6') setMobileGroup(currentMobileGroup);
-  if (id === 'tab4') loadVpns();
+  if (id === 'tab4') { loadVpns(); loadHoneypots(); }
   if (id === 'tab7') loadFamily();
   if (id === 'tab8') loadSnapshots();
   if (id === 'tab9') { renderProtection(); loadLogs(); }
@@ -1239,6 +1244,7 @@ const INFO_DB = {
   startup: { title: 'Startup Apps', what: 'Programs that start automatically when you sign in.', why: 'Too many slow down start-up and use RAM in the background.', safe: 'Disabling just means the app waits until you open it. A snapshot is saved first so you can undo it.' },
   backdoors: { title: 'Backdoor Checks & Risky Extensions', what: 'Checks the Sticky Keys / Utilman login-screen trick and IFEO debugger hijacks, plus known tracking or adware browser extensions.', why: 'If Sticky Keys or IFEO is tampered with, someone can bypass the login screen. Coupon extensions track your browsing.', safe: '"Valid" and "0 found" mean clean.' },
   matrix: { title: 'Security & Privacy Control Matrix', what: 'Live status of the key security and privacy settings.', why: 'PROTECTED means it is on or locked down; EXPOSED means Windows is using a less safe default; UNKNOWN means Windows would not say, so the toolkit does not guess; N/A means it does not apply right now (for example no Wi-Fi connected). Click any tile to see exactly what was found on this PC and why.', safe: 'Click a tile, read what ⚡ Fix will change, then decide. Nothing changes without you typing RUN.' },
+  honeypots: { title: 'Honeypots', what: 'Decoys that nothing legitimate should ever touch: fake password, crypto-seed and tax files, a fake saved server password in the registry, and a disabled account called admin_backup.', why: 'Malware and intruders go looking for exactly these. Windows records the touch in its Security log and starts the toolkit alert only at that moment, so there is no monitoring program running and no CPU cost. Windows Defender and Search reading the files are recognised and ignored.', safe: 'Set up and Remove each go through Verified Run with a recovery snapshot. A block is a Windows Firewall rule named "Toolkit Quarantine ..." - the program or device just loses network access; nothing is deleted or killed, and Undo (or Recovery Mode) removes it. Auto-block is off unless you turn it on.' },
   vpn: { title: 'VPN', what: 'A VPN sends your internet traffic through an encrypted tunnel to the VPN company, so the café, hotel or airport Wi-Fi cannot see or change what you do.', why: 'Proton VPN, Mullvad and IVPN are listed because each has an independently audited no-logs policy and lets you sign up without giving much personal information. Proton has a free plan; Mullvad and IVPN need no email address. A VPN does not stop malware or phishing, and the VPN company can see your traffic instead of the Wi-Fi owner.', safe: 'Open only starts the app after checking its digital signature belongs to that VPN company. Install runs winget in a window where you see the script, type RUN and accept the licence yourself; winget refuses an installer whose fingerprint does not match.' },
   restorePoint: { title: 'System Restore Point', what: 'A Windows snapshot of system files and the registry taken right before changes.', why: 'Windows System Restore can roll the whole PC back to this moment. The toolkit also saves its own snapshot on the USB that you can restore from the Recovery Mode tab.', safe: 'Always recommended.' },
   ssdTrim: { title: 'SSD ReTrim', what: 'Tells your SSD which deleted blocks are free.', why: 'Keeps SSD write speed up after freeing space.', safe: 'Standard Windows maintenance.' },
@@ -2355,6 +2361,53 @@ async function installVpn(id, name) {
   if (!confirm(`Install ${name}?\n\nWindows will ask for permission, then a window shows the install script. Type RUN, then accept ${name}'s licence in that window. winget checks the installer's fingerprint before it runs.\n\nAfterwards click "Check again".`)) return;
   const j = await api('/api/vpn-install', { id });
   showToast(j.message, !j.ok);
+}
+// ---------------- Honeypots (passive, event-triggered) ----------------
+async function loadHoneypots() {
+  const box = $('honeyBody'); if (!box) return;
+  if (!isLocalServer || platform !== 'Windows') { box.innerHTML = '<p class="muted">Honeypots need the toolkit server on Windows.</p>'; return; }
+  const j = await api('/api/honeypots');
+  if (!j || !j.ok) { box.innerHTML = `<p class="muted">${esc((j && j.message) || 'Could not check honeypots.')}</p>`; return; }
+  const sevCls = s => s === 'HIGH' ? 'badge-off' : 'badge-unknown';
+  const tiles = j.catalog.map(c => `<div class="status-tile" style="flex-direction:column;align-items:stretch;gap:4px;">
+      <span class="row" style="justify-content:space-between;"><b>${esc(c.name)}</b><span class="badge ${j.installed ? 'badge-on' : 'badge-unknown'}">${j.installed ? 'ARMED' : 'NOT SET UP'}</span></span>
+      <span class="tile-sum">${esc(c.what)}</span><span class="tile-sum"><b>Trips when:</b> ${esc(c.trips)}</span></div>`).join('');
+  const quar = j.quarantine.length ? `<h3>Blocked by a honeypot</h3>` + j.quarantine.map(q => `<div class="finding HIGH" style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+      <span><b>${esc(q.rule)}</b><br><span class="small muted">${esc(q.reason || '')} · ${esc(new Date(q.created).toLocaleString())}</span></span>
+      <button class="btn btn-sec btn-sm" onclick="undoQuarantine('${esc(q.id)}')">↩ Undo</button></div>`).join('') : '';
+  const alerts = j.alerts.length ? `<h3>Recent alerts</h3>` + j.alerts.map(a => `<div class="finding ${a.severity === 'HIGH' ? 'HIGH' : 'MEDIUM'}">
+      <span class="badge ${sevCls(a.severity)}">${esc(a.severity || '')}</span> <b>${esc(a.summary || '')}</b>
+      <span class="small muted">· ${esc(new Date(a.time).toLocaleString())} · ${esc({ quarantined: 'blocked', you: 'you said it was you', 'review-later': 'decide later', shown: 'shown', repeat: 'repeat, not re-asked', 'block-failed': 'block failed' }[a.status] || a.status)}</span>
+      ${a.ai ? `<div class="small" style="margin-top:4px;">🤖 ${esc(a.ai)}</div>` : ''}</div>`).join('') : '<p class="small muted">No alerts yet.</p>';
+  const s = j.settings;
+  box.innerHTML = `<p class="small muted" style="margin-top:0;">Decoys that nothing legitimate should touch. Windows records a touch and starts the toolkit's alert <b>only then</b>: no background program, no CPU use while you work. Your local AI (if Ollama is running, never a Chinese-made model) explains what happened.</p>
+    ${j.partial ? '<p class="small" style="color:var(--amber)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
+    <div class="grid-3">${tiles}</div>
+    <div class="row" style="margin-top:10px;">
+      ${j.installed ? `<button class="btn btn-sec btn-sm" onclick="testHoneypot()">🧪 Test: trip a decoy</button><button class="btn btn-red btn-sm" onclick="setupHoneypots('remove')">Remove honeypots</button>`
+                    : `<button class="btn btn-green btn-sm" onclick="setupHoneypots('setup')">🪤 Set up honeypots</button>`}
+    </div>
+    <label class="opt-item" style="margin-top:10px;"><input type="checkbox" id="honeyAuto" ${s.autoQuarantine ? 'checked' : ''} onchange="saveHoneySettings()">
+      <span><span class="opt-label">Auto-block if I don't answer within <input type="number" id="honeyCountdown" min="15" max="600" value="${esc(s.countdown)}" style="width:64px" onchange="saveHoneySettings()"> seconds</span>
+      <span class="opt-sub">Off: an alert only asks. On: an unanswered alert blocks the program or device with a firewall rule. Nothing is deleted; Undo removes the block. This is the one place the toolkit acts without a click, so it is off until you turn it on.</span></span></label>
+    ${quar}${alerts}`;
+}
+async function setupHoneypots(action) {
+  const msg = action === 'remove'
+    ? 'Remove the honeypots? The decoy files, decoy account, registry key and alert task are removed and Windows auditing goes back to how it was. Existing blocks stay until you click Undo.'
+    : 'Set up the honeypots?\n\n- 4 decoy files (Documents\\Old Backups and Desktop)\n- a fake saved password in the registry\n- a disabled decoy account "admin_backup"\n- Windows auditing for those, and a task that runs only when one is touched\n\nWindows asks for permission, a recovery snapshot is saved, and you type RUN.';
+  if (!confirm(msg)) return;
+  const j = await api('/api/honeypot-setup', { action });
+  showToast(j.message, !j.ok);
+}
+async function testHoneypot() { const j = await api('/api/honeypot-test', {}); showToast(j.message, !j.ok); setTimeout(loadHoneypots, 15000); }
+async function saveHoneySettings() {
+  const j = await api('/api/honeypot-settings', { autoQuarantine: $('honeyAuto').checked, countdown: +$('honeyCountdown').value });
+  showToast(j.message, !j.ok);
+}
+async function undoQuarantine(id) {
+  const j = await api('/api/honeypot-undo', { id }); showToast(j.message, !j.ok);
+  if (j.ok) setTimeout(loadHoneypots, 4000);
 }
 async function launchMalwarebytes() {
   if (!isLocalServer) return needServer();

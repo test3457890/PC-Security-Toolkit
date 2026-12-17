@@ -1,0 +1,118 @@
+# Honeypot Policy Tests.ps1 - pure tests for Engine\Honeypot Policy.ps1. Fake data only; changes nothing.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File "Tests\Honeypot Policy Tests.ps1"
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'Engine\Honeypot Policy.ps1')
+
+$script:Failures = 0
+function Assert([bool]$Condition, [string]$Name) {
+    if ($Condition) { Write-Host "  PASS  $Name" -ForegroundColor Green } else { Write-Host "  FAIL  $Name" -ForegroundColor Red; $script:Failures++ }
+}
+
+$docs = 'X:\Users\fake\Documents'; $desk = 'X:\Users\fake\Desktop'; $sys = 'C:\WINDOWS\system32'
+$paths = @{ documents = $docs; desktop = $desk; engineDir = 'X:\App\Engine'; stateFile = 'X:\App\Logs\PC\honeypots.json'; userSid = 'S-1-5-21-1-2-3-1001'; userId = 'PC\fake'; system32 = $sys }
+
+Write-Host '== Catalog ==' -ForegroundColor Cyan
+$cat = @(Get-HoneypotCatalog $docs $desk)
+Assert ($cat.Count -eq 3) 'three kinds of honeypot'
+Assert ((@($cat | ForEach-Object { $_.id }) -join ',') -eq 'files,registry,account') 'ids'
+$files = @(Get-HoneypotDecoyFiles $docs $desk)
+Assert ($files.Count -eq 4) 'four decoy files'
+Assert (@($files | Where-Object { $_.content -notmatch 'Decoy file placed by PC Security Toolkit' }).Count -eq 0) 'every decoy says it is a decoy'
+Assert (@($files | Where-Object { $_.path -notlike "$docs\*" -and $_.path -notlike "$desk\*" }).Count -eq 0) 'decoys only in Documents and Desktop'
+
+Write-Host '== Event query ==' -ForegroundColor Cyan
+$q = @(Get-HoneypotEventQuery -FilePaths @("$docs\a.txt", "$docs\it's.txt") -UserSid 'S-1-5-21-9')
+Assert ($q.Count -eq 2) 'two queries (access, failed logon)'
+Assert ($q[0] -match 'EventID=4663') 'access query uses 4663'
+Assert ($q[0] -match [regex]::Escape("X:\Users\fake\Documents\a.txt")) 'lists decoy file'
+Assert ($q[0] -match '&apos;') 'quote in a path is escaped'
+Assert ($q[0] -match [regex]::Escape('\REGISTRY\USER\S-1-5-21-9\Software\SimonTatham')) 'registry decoy in kernel form'
+Assert ($q[1] -match 'EventID=4625' -and $q[1] -match 'admin_backup') 'logon query targets decoy account only'
+
+Write-Host '== Task XML ==' -ForegroundColor Cyan
+$xml = Get-HoneypotTaskXml -Queries $q -UserId 'PC\fake' -Command 'C:\WINDOWS\system32\conhost.exe' -Arguments '--headless x -RecordId $(RecordId)'
+$doc = [xml]$xml
+Assert ($null -ne $doc.Task) 'task XML parses'
+$sub = [xml]$doc.Task.Triggers.EventTrigger.Subscription
+Assert (@($sub.QueryList.Query.Select).Count -eq 2) 'subscription parses with two selects'
+Assert ($doc.Task.Triggers.EventTrigger.ValueQueries.Value.'#text' -eq 'Event/System/EventRecordID') 'passes only the record id'
+Assert ($doc.Task.Principals.Principal.RunLevel -eq 'HighestAvailable') 'runs elevated (needed to read the Security log and block)'
+Assert ($doc.Task.Actions.Exec.Arguments -notmatch 'ObjectName|TargetUserName|IpAddress') 'no attacker-controlled text on the command line'
+$u = [xml](Get-HoneypotUndoTaskXml -UserId 'PC\fake' -Command 'c.exe' -Arguments '-Undo')
+Assert ($u.Task.Settings.AllowStartOnDemand -eq 'true') 'undo task runs on demand only'
+
+Write-Host '== Setup and remove scripts ==' -ForegroundColor Cyan
+$setup = Get-HoneypotSetupScript $paths
+$err = $null; [void][Management.Automation.PSParser]::Tokenize($setup, [ref]$err)
+Assert (@($err).Count -eq 0) 'setup script parses'
+Assert ($setup -match '0CCE921D' -and $setup -match '0CCE921E' -and $setup -match '0CCE9215') 'audit by GUID (works in any Windows language)'
+Assert ($setup -match 'Inclusion Setting') 'saves old audit settings first'
+Assert ($setup -match 'Disable-LocalUser') 'decoy account disabled'
+Assert ($setup -match 'RandomNumberGenerator') 'decoy password is random'
+Assert ($setup -notmatch 'Remove-Item|Stop-Process|Format-|del ') 'setup deletes and kills nothing'
+Assert ($setup -match 'NotContentIndexed') 'decoys left out of Windows Search'
+$remove = Get-HoneypotRemoveScript $paths
+$err = $null; [void][Management.Automation.PSParser]::Tokenize($remove, [ref]$err)
+Assert (@($err).Count -eq 0) 'remove script parses'
+Assert ($remove -match 'Unregister-ScheduledTask' -and $remove -match 'Remove-LocalUser') 'remove takes away tasks and account'
+Assert ($remove -match 'auditpol\.exe /set') 'remove restores auditing'
+Assert ($remove -notmatch 'Remove-Item -LiteralPath .X:\\Users\\fake\\Documents. ') 'never removes Documents itself'
+Assert ($remove -match "\^\\\{\[0-9A-Fa-f-\]\{36\}\\\}\$") 'only restores well-formed audit GUIDs'
+
+Write-Host '== Verdicts ==' -ForegroundColor Cyan
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\Old Backups (do not delete)\passwords-2025.xlsx.txt"; processName = 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe' } $sys
+Assert ($v.ignore) 'Defender scanning is ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Users\fake\AppData\Local\Temp\MsMpEng.exe' } $sys
+Assert (-not $v.ignore) 'fake MsMpEng outside Defender folder is NOT ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = "$sys\SearchProtocolHost.exe" } $sys
+Assert ($v.ignore) 'Windows Search is ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Users\fake\AppData\Local\Microsoft\OneDrive\OneDrive.exe' } $sys
+Assert ($v.ignore) 'OneDrive syncing is ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Users\fake\AppData\Local\Microsoft\OneDrive\25.1.0\OneDrive.exe' } $sys
+Assert ($v.ignore) 'OneDrive in a version folder is ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Users\fake\AppData\Local\Microsoft\OneDrive\evil\sub\OneDrive.exe' } $sys
+Assert (-not $v.ignore) 'OneDrive.exe in an odd subfolder is NOT ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Users\fake\Downloads\OneDrive.exe' } $sys
+Assert (-not $v.ignore) 'OneDrive.exe in Downloads is NOT ignored'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\crypto-wallet-seed-backup.txt"; processName = 'C:\Users\fake\AppData\Roaming\stealer.exe' } $sys
+Assert ((-not $v.ignore) -and $v.severity -eq 'HIGH') 'unknown program opening a decoy is HIGH'
+Assert ($v.quarantine.type -eq 'program' -and $v.quarantine.value -like '*stealer.exe') 'offers to block that program'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = 'C:\Windows\explorer.exe' } $sys
+Assert ((-not $v.ignore) -and $null -eq $v.quarantine) 'explorer (you opening it) alerts but is never blocked'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = "$docs\x.txt"; processName = "$sys\notepad.exe" } $sys
+Assert ($null -eq $v.quarantine) 'Windows system programs are never blocked'
+$v = Get-HoneypotVerdict @{ kind = '4663'; objectName = '\REGISTRY\USER\S-1\Software\SimonTatham\PuTTY\Sessions\prod-db-server'; processName = 'D:\x\grabber.exe' } $sys
+Assert ($v.summary -match 'registry') 'registry touch explained'
+$v = Get-HoneypotVerdict @{ kind = '4625'; targetUser = 'admin_backup'; ipAddress = '192.168.1.77' } $sys
+Assert ($v.severity -eq 'HIGH' -and $v.quarantine.type -eq 'ip' -and $v.quarantine.value -eq '192.168.1.77') 'network sign-in attempt: block that device'
+$v = Get-HoneypotVerdict @{ kind = '4625'; targetUser = 'admin_backup'; ipAddress = '127.0.0.1' } $sys
+Assert ($v.severity -eq 'MEDIUM' -and $null -eq $v.quarantine) 'local attempt: alert, no IP block'
+$v = Get-HoneypotVerdict @{ kind = '4625'; targetUser = 'admin_backup'; ipAddress = '-' } $sys
+Assert ($null -eq $v.quarantine) 'no IP: no block'
+
+Write-Host '== Quarantine safety ==' -ForegroundColor Cyan
+Assert (Test-QuarantineIp '192.168.1.77') 'LAN IPv4 ok'
+Assert (Test-QuarantineIp 'fe80::1') 'IPv6 ok'
+foreach ($bad in '127.0.0.1', '::1', '0.0.0.0', '255.255.255.255', '192.168.1.0/24', '10.0.0.1-10.0.0.9', 'any', '', '1.2.3.4; netsh') { Assert (-not (Test-QuarantineIp $bad)) "refuses '$bad'" }
+Assert ((Get-QuarantineRuleName @{ type = 'ip'; value = '192.168.1.77' }) -eq 'Toolkit Quarantine IP 192.168.1.77') 'IP rule name starts with Toolkit (Recovery Mode can remove it)'
+Assert ((Get-QuarantineRuleName @{ type = 'program'; value = 'C:\x\bad"app.exe' }) -eq 'Toolkit Quarantine App bad_app.exe') 'odd characters cleaned from rule name'
+
+Write-Host '== Model choice ==' -ForegroundColor Cyan
+foreach ($n in 'qwen2.5-coder:7b', 'qwen3:8b', 'deepseek-r1:7b', 'yi:6b', 'glm4:9b', 'internlm2', 'minicpm-v', 'QWEN3:4b') { Assert (Test-ChineseModelName $n) "$n is Chinese-made" }
+foreach ($n in 'gemma3:1b', 'llama3.2:3b', 'phi4:14b', 'mistral:7b', 'granite3.1-dense', 'nomic-embed-text') { Assert (-not (Test-ChineseModelName $n)) "$n is not" }
+$installed = @('qwen2.5-coder:7b', 'nomic-embed-text:latest', 'qwen3:8b', 'gemma3:1b', 'gemma:2b')
+Assert ((Select-ReviewModel $installed '') -eq 'gemma3:1b') 'picks Gemma on this PC'
+Assert ((Select-ReviewModel $installed 'qwen3:8b') -eq 'gemma3:1b') 'ignores a preferred Chinese model'
+Assert ((Select-ReviewModel $installed 'gemma:2b') -eq 'gemma:2b') 'honours a preferred allowed model'
+Assert ($null -eq (Select-ReviewModel @('qwen3:8b', 'nomic-embed-text') '')) 'only Chinese or embedding models: none'
+
+Write-Host '== Countdown ==' -ForegroundColor Cyan
+Assert ((Get-CountdownSeconds $null) -eq 60) 'default 60 s'
+Assert ((Get-CountdownSeconds @{ countdown = 5 }) -eq 15) 'at least 15 s'
+Assert ((Get-CountdownSeconds @{ countdown = 9999 }) -eq 600) 'at most 10 min'
+Assert ((Get-CountdownSeconds @{ countdown = 'x' }) -eq 60) 'junk gives default'
+
+Write-Host ''
+if ($script:Failures) { Write-Host "$script:Failures test(s) FAILED" -ForegroundColor Red; exit 1 }
+Write-Host 'All honeypot policy tests passed.' -ForegroundColor Green

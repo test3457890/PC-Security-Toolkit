@@ -4,6 +4,12 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/honeypots`)
+
+- **Honeypots.** Decoy files (Documents and Desktop), a fake saved PuTTY password in HKCU and a disabled `admin_backup` account. Windows audit events start a scheduled task only when a decoy is touched: no resident process, no CPU use while you work. The task gets only the event record number. Defender, Search, svchost and OneDrive are ignored only from their real folders.
+- When a decoy is touched, a local Ollama model (only if already running, never a Chinese-made model) explains the alert and a window asks "Was this you?". **Block** adds a `Toolkit Quarantine ...` firewall rule for that one program or address; nothing is deleted or killed, and one click on Undo removes it. Auto-block after a countdown (15-600 s) is opt-in.
+- Setup and Remove go through Verified Run; Remove restores the previous audit settings. New pure library `Engine/Honeypot Policy.ps1` with tests in CI. See `Docs/Honeypots.md`.
+
 ## 2026-12-16 (unreleased, branch `build/hidden-launch`)
 
 - **No console window.** The installer's new "PC Security Toolkit (Owner Mode)" shortcut starts the server with `conhost --headless ... -Hidden`. "Is this your own computer?" becomes a Yes/No dialog, remembered per PC and user as a hash. Startup errors show as dialogs. The server stops by itself 20 s after the dashboard closes, or after 15 minutes with no requests; the page pings every 2 minutes. The batch files are unchanged.

@@ -39,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -48,6 +48,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
 . (Join-Path $PSScriptRoot 'VPN Launchers.ps1')
 . (Join-Path $PSScriptRoot 'Launch Policy.ps1')
+. (Join-Path $PSScriptRoot 'Honeypot Policy.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -1239,6 +1240,62 @@ try {
                     Send-Json $res @{ ok = $true; text = ($lines -join "`n") }
                 }
 
+                '/api/honeypots' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $hpState = Read-JsonFile (Join-Path $logDir 'honeypots.json')
+                    $hpTask = Get-ScheduledTask -TaskPath '\PC Security Toolkit\' -TaskName 'PCST Honeypot Alert' -ErrorAction SilentlyContinue
+                    $hpAlerts = @()
+                    $hpAlertsFile = Join-Path $logDir 'honeypot alerts.jsonl'
+                    if (Test-Path -LiteralPath $hpAlertsFile) { $hpAlerts = @(Get-Content -LiteralPath $hpAlertsFile -Tail 30 -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_ -and $_.status -ne 'ignored' }) }
+                    [array]::Reverse($hpAlerts)
+                    $hpQuar = @(); $q = Read-JsonFile (Join-Path $logDir 'honeypot quarantine.json'); if ($q) { $hpQuar = @($q) }
+                    $hpSettings = Read-JsonFile (Join-Path $configDir 'honeypot settings.json')
+                    Send-Json $res @{
+                        ok = $true; installed = [bool]($hpState -and $hpTask); partial = [bool](($hpState -or $hpTask) -and -not ($hpState -and $hpTask))
+                        catalog = @(Get-HoneypotCatalog ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')))
+                        alerts = @($hpAlerts | Select-Object -First 15); quarantine = @($hpQuar | Where-Object { $_.active })
+                        settings = @{ autoQuarantine = [bool]($hpSettings -and $hpSettings.autoQuarantine); countdown = (Get-CountdownSeconds $hpSettings) }
+                    }
+                    break
+                }
+                '/api/honeypot-setup' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $hpPaths = @{ documents = [Environment]::GetFolderPath('MyDocuments'); desktop = [Environment]::GetFolderPath('Desktop'); engineDir = $engineDir
+                                  stateFile = (Join-Path $logDir 'honeypots.json'); userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                                  userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name; system32 = [Environment]::SystemDirectory }
+                    $hpScript = if ([string]$body.action -eq 'remove') { Get-HoneypotRemoveScript $hpPaths } else { Get-HoneypotSetupScript $hpPaths }
+                    $hpLabel = if ([string]$body.action -eq 'remove') { 'removing honeypots' } else { 'setting up honeypots' }
+                    Send-Json $res (Start-Elevated $hpScript 'Honeypots.ps1' $hpLabel)
+                    break
+                }
+                '/api/honeypot-settings' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $n = 0; if (-not [int]::TryParse([string]$body.countdown, [ref]$n)) { $n = 60 }
+                    $new = @{ autoQuarantine = [bool]$body.autoQuarantine; countdown = (Get-CountdownSeconds @{ countdown = $n }) }
+                    Write-JsonFile (Join-Path $configDir 'honeypot settings.json') $new
+                    Send-Json $res @{ ok = $true; settings = $new; message = $(if ($new.autoQuarantine) { "Auto-block on: unanswered alerts block after $($new.countdown) s." } else { 'Auto-block off: alerts only ask.' }) }
+                    break
+                }
+                '/api/honeypot-test' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $first = @(Get-HoneypotDecoyFiles ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')))[0].path
+                    if (-not (Test-Path -LiteralPath $first)) { Send-Json $res @{ ok = $false; message = 'Set up the honeypots first.' }; break }
+                    # Opening a decoy from the toolkit (powershell.exe) trips it for real; powershell is never blocked.
+                    $null = [IO.File]::ReadAllText($first)
+                    Send-Json $res @{ ok = $true; message = 'Opened a decoy file. The alert window should appear within a few seconds.' }
+                    break
+                }
+                '/api/honeypot-undo' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $uid = [string]$body.id
+                    if ($uid -notmatch '^[0-9a-f]{12}$') { Send-Json $res @{ ok = $false; message = 'Unknown block.' } 400; break }
+                    $q = Read-JsonFile (Join-Path $logDir 'honeypot quarantine.json')
+                    if (-not ($q | Where-Object { [string]$_.id -eq $uid -and $_.active })) { Send-Json $res @{ ok = $false; message = 'That block is not active.' }; break }
+                    Write-JsonFile (Join-Path $logDir 'honeypot undo request.json') @{ id = $uid; at = (Get-Date).ToString('o') }
+                    try { Start-ScheduledTask -TaskPath '\PC Security Toolkit\' -TaskName 'PCST Honeypot Undo' -ErrorAction Stop; Send-Json $res @{ ok = $true; message = 'Confirm in the Windows box that just opened.' } }
+                    catch { Send-Json $res @{ ok = $false; message = 'The undo task is missing. Set up the honeypots again, or remove the "Toolkit Quarantine" rule in Recovery Mode.' } }
+                    break
+                }
                 '/api/vpn-status' {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     $folders = @{ 'ProgramFiles' = $env:ProgramFiles; 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)} }

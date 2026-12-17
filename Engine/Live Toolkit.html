@@ -147,13 +147,16 @@
 
   .score-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
   .score-circle { width: 120px; height: 120px; border-radius: 50%; border: 6px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--panel); flex-shrink: 0; box-shadow: var(--glow); }
-  /* After a scan the ring fills to the score while the number counts up (animateScore). */
-  /* Both gradients are sized to the whole circle (border-box). Sized to the padding box,
-     they repeated into the transparent border and the arc stuck out past the grey track. */
-  .score-circle.ring { border-color: transparent !important; background:
-      radial-gradient(closest-side, var(--panel) calc(100% - 11px), transparent calc(100% - 10px)),
-      conic-gradient(var(--ring-color, var(--accent)) calc(var(--p, 0) * 1%), var(--border) 0);
-    background-origin: border-box; background-clip: border-box; background-repeat: no-repeat; }
+  /* After a scan the ring fills to the score while the number counts up (animateScore).
+     Drawn as an SVG circle: CSS gradient rings rendered with jagged, flattened edges. */
+  .score-circle { position: relative; }
+  .score-svg { display: none; position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+  .score-svg circle { fill: none; stroke-width: 10; }
+  .score-track { stroke: var(--border); }
+  .score-arc { stroke: var(--ring-color, var(--accent)); stroke-dasharray: 0 100; }
+  .score-circle.ring { border: none !important; box-shadow: none; }
+  .score-circle.ring .score-svg { display: block; }
+  .score-circle.ring .score-num, .score-circle.ring .small { position: relative; }
   .score-num { font-size: 2rem; font-weight: 800; line-height: 1; }
   .stat-pill { background: var(--panel); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font-size: .82rem; display: inline-block; margin: 3px 6px 3px 0; }
   .finding { background: var(--panel); border-left: 4px solid var(--amber); padding: 8px 10px; border-radius: 6px; font-size: .84rem; margin-bottom: 8px; }
@@ -417,7 +420,7 @@
         <div class="card">
           <h2><span class="h-left">System Health & Security Score <button class="info-btn" onclick="showInfo('score')">i</button></span><span id="scoreTrend" class="small muted"></span></h2>
           <div class="score-wrap">
-            <div class="score-circle" id="scoreCircle"><div class="score-num" id="scoreNum">--</div><div class="small muted">/ 100</div></div>
+            <div class="score-circle" id="scoreCircle"><svg class="score-svg" viewBox="0 0 120 120" aria-hidden="true"><circle class="score-track" cx="60" cy="60" r="54"/><circle class="score-arc" id="scoreArc" cx="60" cy="60" r="54" pathLength="100"/></svg><div class="score-num" id="scoreNum">--</div><div class="small muted">/ 100</div></div>
             <div style="flex:1; min-width:220px;">
               <div id="sysIdentity" style="font-weight:700; font-size:1.02rem; margin-bottom:6px;">Waiting for scan...</div>
               <div id="statsRow"></div>
@@ -452,7 +455,7 @@
         </div>
       </div>
       <div class="card">
-        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" id="voiceSpeakBtn" onclick="toggleAdvisorVoice()" title="Read Advisor answers aloud">🔇 Voice off</button><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
+        <h2><span class="h-left">💬 Ask the Advisor <button class="info-btn" onclick="showInfo('advisor')">i</button></span> <span class="row"><span id="aiBadge" class="small muted" style="font-weight:500;">Offline rules</span><button class="btn btn-sec btn-sm" id="voiceSpeakBtn" onclick="toggleAdvisorVoice()" title="Read Advisor answers aloud">🔇 Voice off</button><button class="btn btn-sec btn-sm" id="convBtn" onclick="toggleConversation()" title="Talk with the Advisor: it answers out loud, then listens again">🗣️ Conversation</button><button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI settings</button></span></h2>
         <div class="quick-qs">
           <button class="q-chip" onclick="askPreset('Is this computer safe or infected?')">Is this PC infected?</button>
           <button class="q-chip" onclick="askPreset('Is this PC safe for public Wi-Fi?')">Safe for public Wi-Fi?</button>
@@ -881,6 +884,10 @@ if (isLocalServer) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) quiet('/api/ping'); });
   window.addEventListener('pagehide', () => quiet('/api/page-closed', { keepalive: true }));
   window.addEventListener('pageshow', e => { if (e.persisted) quiet('/api/ping'); });   // restored from back/forward cache
+  // On a reload the old page's "closing" message can reach the server after this page's first
+  // requests, which made the hidden server stop 20 s later. Checking in again cancels it.
+  setTimeout(() => quiet('/api/ping'), 3000);
+  setTimeout(() => quiet('/api/ping'), 12000);
 }
 let lastScan = null;
 let platform = 'Windows';
@@ -1532,7 +1539,8 @@ function animateScore(target, color) {
   const circle = $('scoreCircle'), num = $('scoreNum');
   circle.classList.add('ring'); circle.style.setProperty('--ring-color', color);
   cancelAnimationFrame(scoreAnimFrame);
-  const set = v => { num.textContent = Math.round(v); circle.style.setProperty('--p', v.toFixed(1)); };
+  const arc = $('scoreArc');
+  const set = v => { num.textContent = Math.round(v); if (arc) arc.style.strokeDasharray = v.toFixed(1) + ' 100'; };
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return set(target);
   const start = performance.now(), ms = 900 + target * 12;
   const step = now => {
@@ -1648,7 +1656,23 @@ let voiceRate = Math.min(1.6, Math.max(0.6, Number(_vp.rate) || 1.0));
 let voiceName = String(_vp.voice || '');
 let advisorRec = null;
 let voiceNoSpeechCount = 0;
-function updateVoiceButton() { const btn = $('voiceSpeakBtn'); if (btn) btn.textContent = advisorVoiceOn ? '🔊 Voice on' : '🔇 Voice off'; }
+function updateVoiceButton() {
+  const btn = $('voiceSpeakBtn'); if (btn) btn.textContent = advisorVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
+  const cb = $('convBtn'); if (cb) { cb.textContent = advisorHandsFree ? '⏹️ End conversation' : '🗣️ Conversation'; cb.classList.toggle('btn-primary', advisorHandsFree); cb.classList.toggle('btn-sec', !advisorHandsFree); }
+}
+// One click for a spoken back-and-forth: replies are read aloud, then it listens again.
+// Saying nothing twice in a row, or clicking End conversation, stops it.
+function toggleConversation() {
+  if (advisorHandsFree) {
+    advisorHandsFree = false; saveVoicePrefs(); stopSpeaking();
+    if (advisorRec) { try { advisorRec.stop(); } catch (e) {} }
+    updateVoiceButton(); toast('Conversation ended.'); return;
+  }
+  advisorHandsFree = true; voiceNoSpeechCount = 0;
+  if (!advisorVoiceOn) advisorVoiceOn = true;
+  saveVoicePrefs(); updateVoiceButton();
+  if (!advisorRec) toggleAdvisorMic();
+}
 setTimeout(updateVoiceButton, 0);
 function stopSpeaking() { if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} } }
 function toggleAdvisorVoice() {
@@ -1660,6 +1684,7 @@ function toggleAdvisorVoice() {
 function toggleHandsFreeVoice() {
   advisorHandsFree = !advisorHandsFree;
   if (advisorHandsFree && !advisorVoiceOn) toggleAdvisorVoice();
+  updateVoiceButton();
   voiceNoSpeechCount = 0;
   saveVoicePrefs();
   toast(advisorHandsFree ? 'Hands-free ON: after each spoken reply it listens again. Say nothing twice in a row to stop.' : 'Hands-free OFF');
@@ -2012,7 +2037,7 @@ function toggleAdvisorMic() {
     if (ev.error === 'no-speech') voiceNoSpeechCount++;
     if (ev.error !== 'aborted') toast(msgs[ev.error] || ('Microphone problem: ' + (ev.error || 'unknown')), ev.error !== 'no-speech');
     logEvent('Voice typing problem: ' + (ev.error || 'unknown'), '', ev.error === 'no-speech' ? 'INFO' : 'WARN');
-    if (voiceNoSpeechCount >= 2 && advisorHandsFree) { advisorHandsFree = false; saveVoicePrefs(); toast('Hands-free stopped after two silent turns.'); }
+    if (voiceNoSpeechCount >= 2 && advisorHandsFree) { advisorHandsFree = false; saveVoicePrefs(); updateVoiceButton(); toast('Hands-free stopped after two silent turns.'); }
   };
   rec.onend = () => {
     advisorRec = null;

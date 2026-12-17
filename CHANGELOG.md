@@ -7,6 +7,14 @@ This record summarizes verified repository development milestones, not necessari
 ## 2026-12-17 (unreleased, branch `build/flag-chat`)
 
 - **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
+## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
+
+- **Stop phoning home now covers Russia too, the same way as China.**
+  - Apps from Russian companies: Kaspersky, Doctor Web, Yandex, VK / Mail.ru, Lesta Games and 1C. Each can be blocked from the internet with per-program firewall rules, and Allow again undoes it. For the two antiviruses the card warns that blocking stops virus updates and suggests Windows Security instead. Companies that left Russia (Wargaming, ABBYY, Telegram, JetBrains) aren't listed.
+  - Russian AI sites: GigaChat, Kandinsky, YandexGPT / Alice and Shedevrum get their own hosts-file block, separate from the Chinese one. Yandex search and Sber banking keep working.
+  - Russian-made AI models (GigaChat, YandexGPT, T-Pro, Saiga, Vikhr and others) are never used by the Advisor or the honeypot review, and are listed with a Remove button if they're in Ollama.
+  - Tests: `Tests/Phone Home Policy Tests.ps1`.
+- **Fix: an app could stay PARTLY BLOCKED forever.** Windows PowerShell's `*.exe` search also matched leftovers like `WSHelper.exe_temp` (an empty file from a 2024 Wondershare update). The block script rightly skipped it, but the count still included it. Now only real `.exe` files are counted.
 
 ## 2026-12-17 (unreleased, branch `build/score-ring`)
 

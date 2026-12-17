@@ -1,11 +1,11 @@
 # Stop phoning home
 
-The owner doesn't want apps from companies based in China, or Chinese AI services, sending
-data to servers in China. This card in **Privacy & Network** lets you:
+The owner doesn't want apps from companies based in China or Russia, or Chinese or Russian AI
+services, sending data to servers in those countries. This card in **Privacy & Network** lets you:
 
-1. **Block internet** for each app from a Chinese company. The app still opens and works offline.
-2. **Block Chinese AI chat sites** on this PC.
-3. Keep the Advisor away from Chinese-made AI models. This is always on.
+1. **Block internet** for each app from a Chinese or Russian company. The app still opens and works offline.
+2. **Block Chinese AI chat sites** and, separately, **Russian AI chat sites** on this PC.
+3. Keep the Advisor away from Chinese- and Russian-made AI models. This is always on.
 
 The labels say only what is true: where the company is based, and that its apps talk to
 the company's own servers. The toolkit doesn't call these apps malware.
@@ -29,6 +29,14 @@ publishers and names against a short catalog:
 | Xiaomi | Beijing | Mi PC Suite | |
 | DJI | Shenzhen | DJI Assistant | |
 | Hikvision / Dahua | Hangzhou | iVMS-4200, SmartPSS | mostly online |
+| Kaspersky | Moscow | Kaspersky antivirus, VPN, Password Manager | antivirus: blocking stops virus updates, so uninstall it and use Windows Security instead (US sales banned in 2024) |
+| Doctor Web | Moscow | Dr.Web, CureIt | antivirus: same advice as Kaspersky |
+| Yandex | Moscow | Yandex Browser, Yandex Disk, Yandex Music, Alice | mostly online |
+| VK (Mail.ru) | Moscow | VK Messenger, VK Teams, ICQ, Mail.Ru Agent | mostly online |
+| Lesta Games | Saint Petersburg | Lesta Game Center, Mir Tankov / Mir Korabley | mostly online |
+| 1C | Moscow | 1C:Enterprise | works offline |
+
+Companies that moved their headquarters out of Russia aren't listed: Wargaming (Cyprus, World of Tanks), ABBYY (US), Telegram (Dubai) and JetBrains (Prague).
 
 Lenovo isn't in the list. Its Windows tools deliver drivers and firmware, and blocking them
 would cause more harm than it prevents.
@@ -98,3 +106,18 @@ Chinese-made models that Ollama itself lists. The toolkit never downloads models
 |---|---|
 | `Engine/Phone Home Policy.ps1` | Pure logic: vendor catalog, matching, folder safety, rule names, block/unblock scripts, hosts text, model matcher. |
 | `Tests/Phone Home Policy Tests.ps1` | Fake-data tests, run in CI. These also run the generated hosts scripts on a temporary fake hosts file. |
+
+## Russian AI chat sites
+
+A second marked section of the hosts file, separate from the Chinese one, so each can be turned on or off by itself:
+
+- Sber GigaChat: `giga.chat`, plus the API and sign-in at `gigachat.devices.sberbank.ru` and `ngw.devices.sberbank.ru`
+- Sber Kandinsky images: `fusionbrain.ai`
+- Yandex Alice / YandexGPT: `alice.yandex.ru` and the cloud AI API `llm.api.cloud.yandex.net`
+- Yandex Shedevrum images: `shedevrum.ai`
+
+Only the AI addresses are blocked. Yandex search, Sber online banking, VK and Mail.ru keep working.
+
+## Russian-made AI models
+
+As with Chinese models, the Advisor never lists or uses them, the honeypot review never picks them, and Stop phoning home lists any that are already in Ollama, with a Remove button. They match on any part of the model id: GigaChat (`ai-sage`), YandexGPT, T-Bank T-Pro / T-Lite (`t-tech`), Kandinsky, and the Russian-language fine-tunes Saiga, Vikhr, RuAdapt and ruGPT.

@@ -22,21 +22,23 @@ function Get-InstallDataFolders {
 function Get-InstallRecordPath([string]$Dir) { return [IO.Path]::Combine($Dir, 'Installer', 'install.json') }
 
 function Get-InstallSteps([string]$Dir, [string]$Ver, [bool]$IsSigned) {
+    # Work out paths here: a closure cannot always see this script's functions.
+    $rec = Get-InstallRecordPath $Dir
+    $folders = @(Get-InstallDataFolders | ForEach-Object { [IO.Path]::Combine($Dir, $_) })
     return @(
         [ordered]@{
             Name = 'Write the install record'
             Do   = {
                 $r = [ordered]@{ version = $Ver; installedAt = (Get-Date).ToString('o'); folder = $Dir; signed = $IsSigned }
-                $r | ConvertTo-Json | Out-File -LiteralPath (Get-InstallRecordPath $Dir) -Encoding utf8
+                $r | ConvertTo-Json | Out-File -LiteralPath $rec -Encoding utf8
             }.GetNewClosure()
-            Undo = { Remove-Item -LiteralPath (Get-InstallRecordPath $Dir) -Force -ErrorAction SilentlyContinue }.GetNewClosure()
+            Undo = { Remove-Item -LiteralPath $rec -Force -ErrorAction SilentlyContinue }.GetNewClosure()
         },
         [ordered]@{
             Name = 'Make the data folders writable (program files stay admin-only)'
             Do   = {
                 $users = New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-545'   # BUILTIN\Users, any language
-                foreach ($rel in Get-InstallDataFolders) {
-                    $p = [IO.Path]::Combine($Dir, $rel)
+                foreach ($p in $folders) {
                     New-Item -ItemType Directory -Path $p -Force | Out-Null
                     $acl = Get-Acl -LiteralPath $p
                     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')

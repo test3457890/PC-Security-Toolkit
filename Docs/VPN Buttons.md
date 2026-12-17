@@ -42,3 +42,22 @@ doesn't stop malware, phishing or tracking by sites you sign in to.
 
 Code: `Engine/VPN Launchers.ps1`. Tests: `Tests/VPN Launcher Tests.ps1` (fake paths, installs
 nothing).
+
+## VPN already on this PC
+
+Under the three buttons, the card lists any VPN that is installed (from Windows' installed-programs
+list) or connected right now (from the network adapters), and says whether to trust it. Logic:
+`Engine/VPN Trust.ps1`; tests: `Tests/VPN Trust Tests.ps1`.
+
+| Verdict | Meaning | Examples |
+|---|---|---|
+| Trusted | One of the three offered here. | Proton VPN, Mullvad, IVPN |
+| Fine to keep | Reputable paid VPN with an independently audited no-logs policy, or one that has held up in court. Left alone. | NordVPN, ExpressVPN, Surfshark, Windscribe, Private Internet Access |
+| Not recommended | A documented problem, with the reason and when it was reported. | Hola VPN (resells users' connections as a proxy service, per its own terms); Urban VPN (owner collects browsing data; its extension was reported in 2025 to capture AI chats); Turbo VPN, VPN Proxy Master, Snap VPN, Thunder VPN (reported in 2025 to be owned through China-linked companies) |
+| Unknown | A tunnel is connected that nothing in the list explains. | WireGuard, Wintun or TAP adapters from an app we don't know |
+
+This follows the owner's rule: a trustworthy VPN you already use is left alone, and a VPN that
+sells your data gets a warning. The check is read-only. The toolkit never uninstalls, blocks or
+switches off a VPN; for a "Not recommended" one it suggests switching to one of the three above
+and uninstalling it yourself from Windows Settings > Apps. Windows' own adapters (WAN Miniport,
+Teredo, Hyper-V and similar) are never reported.

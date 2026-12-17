@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/vpn-trust`)
+
+- **VPN already on this PC.** The VPN card now lists any VPN that is installed or connected and says whether to trust it. Proton, Mullvad and IVPN are trusted; audited paid VPNs (NordVPN, ExpressVPN, Surfshark, Windscribe, PIA) are fine to keep and left alone. Hola, Urban VPN and Turbo VPN / VPN Proxy Master / Snap VPN / Thunder VPN get a warning with the documented reason. An unexplained connected tunnel is shown as unknown. Read-only: it never removes or switches off a VPN. Logic in `Engine/VPN Trust.ps1`, tests in `Tests/VPN Trust Tests.ps1` (run in CI).
+
 ## 2026-12-17 (unreleased, branch `build/route-hardening`)
 
 - **Security fix: honeypot alerts no longer run a file you can edit without admin rights.**

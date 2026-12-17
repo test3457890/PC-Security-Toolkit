@@ -284,6 +284,13 @@
   @keyframes blink { 50% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { header h1::after { animation: none !important; } }
   @media (max-width: 600px) { header h1 { font-size: 1.15rem; } [data-theme="hacker"] header h1::before { content: "# "; } }
+  .pcst-loader { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .pcst-loader-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }
+  .pcst-spin { width: 16px; height: 16px; border: 2.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: pcstSpin .75s linear infinite; flex-shrink: 0; }
+  .pcst-bar { height: 5px; width: 100%; background: var(--panel); border-radius: 99px; overflow: hidden; }
+  .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
+  @keyframes pcstSpin { to { transform: rotate(360deg); } }
+  @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
 </style>
 </head>
 <body>
@@ -798,16 +805,17 @@ function goBackTab() {
   updateBackBtn();
   goTab(prev, true);
 }
-document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => goTab(b.dataset.tab)));
+document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.addEventListener('click', () => goTab(b.dataset.tab)));
 function goTab(id, fromBack) {
-  if (!fromBack && id && id !== currentTabId) {
+  if (!id || !$(id)) return;
+  if (!fromBack && id !== currentTabId) {
     tabHistory.push(currentTabId);
     if (tabHistory.length > 30) tabHistory.shift();
   }
-  currentTabId = id || 'tab1';
+  currentTabId = id;
   updateBackBtn();
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (id === 'tab6') setMobileGroup(currentMobileGroup);
@@ -1621,7 +1629,14 @@ async function saveReport() {
     } catch (e) {}
   }
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Security report ${esc(d.hostname)}</title>
-<style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#0f172a}h1{margin-bottom:0}table{border-collapse:collapse;width:100%;margin:8px 0 20px}td,th{border:1px solid #d6dce8;padding:6px 8px;text-align:left;font-size:14px;vertical-align:top}.ok{color:#15803d}.bad{color:#b91c1c}.CRITICAL{color:#b91c1c}.HIGH{color:#c2410c}.MEDIUM{color:#b45309}.LOW{color:#0369a1}pre{background:#f1f5f9;padding:10px;font-size:12px;white-space:pre-wrap}</style></head><body>
+<style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#0f172a}h1{margin-bottom:0}table{border-collapse:collapse;width:100%;margin:8px 0 20px}td,th{border:1px solid #d6dce8;padding:6px 8px;text-align:left;font-size:14px;vertical-align:top}.ok{color:#15803d}.bad{color:#b91c1c}.CRITICAL{color:#b91c1c}.HIGH{color:#c2410c}.MEDIUM{color:#b45309}.LOW{color:#0369a1}pre{background:#f1f5f9;padding:10px;font-size:12px;white-space:pre-wrap}  .pcst-loader { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .pcst-loader-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }
+  .pcst-spin { width: 16px; height: 16px; border: 2.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: pcstSpin .75s linear infinite; flex-shrink: 0; }
+  .pcst-bar { height: 5px; width: 100%; background: var(--panel); border-radius: 99px; overflow: hidden; }
+  .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
+  @keyframes pcstSpin { to { transform: rotate(360deg); } }
+  @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+</style></head><body>
 <h1>Security report: ${esc(d.hostname)}</h1><p>${esc(new Date().toLocaleString())} - ${esc(d.os)} - user ${esc(d.user)}</p>
 <h2>Score: ${esc(d.score)} / 100 - protected against ${yes.length} of ${yes.length + no.length} threats checked</h2>
 <h2 class="ok">Protected from</h2><table><tr><th>Threat</th><th>Protection</th></tr>${yes.map(x => `<tr><td class="ok">✔ ${esc(x.threat)}</td><td>${esc(x.lbl)}</td></tr>`).join('') || '<tr><td colspan="2">Nothing yet</td></tr>'}</table>
@@ -1902,7 +1917,14 @@ function downloadIosBackupDoc() {
         <tbody>${appRows}</tbody>
       </table>`;
   }).join('<hr>');
-  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - iPhone Backup Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}h2{color:#1f2937;margin-top:18px;}code{font-family:Consolas,monospace;font-size:9pt;color:#4b5563;}</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - iPhone Backup Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}h2{color:#1f2937;margin-top:18px;}code{font-family:Consolas,monospace;font-size:9pt;color:#4b5563;}  .pcst-loader { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .pcst-loader-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }
+  .pcst-spin { width: 16px; height: 16px; border: 2.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: pcstSpin .75s linear infinite; flex-shrink: 0; }
+  .pcst-bar { height: 5px; width: 100%; background: var(--panel); border-radius: 99px; overflow: hidden; }
+  .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
+  @keyframes pcstSpin { to { transform: rotate(360deg); } }
+  @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1978,8 +2000,10 @@ function renderIosBackupResult() {
 async function inspectLocalIosBackup() {
   const box = $('appleBox');
   const pwEl = $('iosBackupPw');
+  const btn = document.querySelector('#appleCard .btn-primary');
   const password = pwEl ? pwEl.value : '';
-  if (box) box.innerHTML = `<div class="muted small">${password ? 'Unlocking encrypted Manifest.db in memory &amp; scanning against all threat feeds...' : 'Scanning local Apple Devices / iTunes backups against all threat feeds...'}</div>`;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
+  if (box) box.innerHTML = `<div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span>${password ? 'Unlocking encrypted Manifest.db &amp; scanning 15,000+ threat indicators...' : 'Scanning local iPhone backups against Echap + AmnestyTech feeds...'}</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div><div class="small muted">${password ? 'Apple KeyBag decryption runs 10M PBKDF2 rounds locally — this usually takes 3–6 seconds. Stay on this screen.' : 'Reading backup metadata and checking iOS update status — please wait a moment.'}</div></div>`;
   try {
     const r = await api('/api/ios-backup-info', password ? { password } : {});
     if (!r || !r.ok) {
@@ -1991,6 +2015,8 @@ async function inspectLocalIosBackup() {
     renderIosBackupResult();
   } catch (e) {
     if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting backup: ${esc(String(e))}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '📱 Inspect Local iPhone Backup'; }
   }
 }
 
@@ -2031,7 +2057,14 @@ function downloadAndroidBackupDoc() {
         <li><b>Special App Access:</b> <i>Settings &rarr; Apps &rarr; Special app access</i> (Install unknown apps, Device admin, Accessibility).</li>
       </ul>`;
   }).join('<hr>');
-  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - Android Bug Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}</style></head><body><h1>PC Security Toolkit &mdash; Android Bug Report Analysis</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only</p>${rows}</body></html>`;
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - Android Bug Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}  .pcst-loader { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .pcst-loader-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }
+  .pcst-spin { width: 16px; height: 16px; border: 2.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: pcstSpin .75s linear infinite; flex-shrink: 0; }
+  .pcst-bar { height: 5px; width: 100%; background: var(--panel); border-radius: 99px; overflow: hidden; }
+  .pcst-bar-fill { height: 100%; width: 38%; background: var(--accent); border-radius: 99px; animation: pcstSlide 1.2s ease-in-out infinite; }
+  @keyframes pcstSpin { to { transform: rotate(360deg); } }
+  @keyframes pcstSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+</style></head><body><h1>PC Security Toolkit &mdash; Android Bug Report Analysis</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only</p>${rows}</body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -2063,8 +2096,10 @@ async function analyzeAndroidBackupWithAI(idx) {
 async function inspectLocalAndroidBackup() {
   const box = $('androidBox');
   const pathEl = $('androidPathInput');
+  const btn = document.querySelector('#androidCard .btn-primary');
   const customPath = pathEl ? pathEl.value.trim() : '';
-  if (box) box.innerHTML = '<div class="muted small">Scanning local Android / Wear OS bug reports against all threat feeds...</div>';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
+  if (box) box.innerHTML = '<div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span>Scanning Android / Wear OS bug reports against Echap + AmnestyTech feeds...</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div><div class="small muted">Checking security patch age, sideloaded apps, Accessibility, and Device Admin permissions — please wait a moment.</div></div>';
   try {
     const r = await api('/api/android-backup-info', customPath ? { path: customPath } : {});
     if (!r || !r.ok) {
@@ -2099,6 +2134,8 @@ async function inspectLocalAndroidBackup() {
     if (box) box.innerHTML = html;
   } catch (e) {
     if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting Android bug reports: ${esc(String(e))}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🤖 Inspect Android Bug Reports'; }
   }
 }
 function startSpywareCheck() {

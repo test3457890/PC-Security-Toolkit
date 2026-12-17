@@ -1145,7 +1145,7 @@ try {
 
                 '/api/hitmanpro' {
                     $hmp = Find-HitmanPro
-                    if (-not $hmp) { Send-Json $res @{ ok = $false; message = "HitmanPro was not found in the Tools folder." }; break }
+                    if (-not $hmp) { Send-Json $res @{ ok = $false; missing = 'hitmanpro'; message = "HitmanPro is not downloaded in the Tools folder yet." }; break }
                     # Never launch a renamed or tampered executable from a USB Tools folder. The file
                     # stays locked against replacement from the signature check until it is started.
                     $launch = if (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue) { Start-VerifiedVendorProcess -Path $hmp -Vendor 'HitmanPro' } else { @{ ok = $false; reason = 'verification_module_missing' } }
@@ -1199,15 +1199,24 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
                     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $recovery -Mode Snapshot -Label "Before disabling startup $name" -Quiet | Out-Null
                     $userKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+                    $userStartupDir = [Environment]::GetFolderPath('Startup')
+                    $startupFiles = @(Get-ChildItem -LiteralPath $userStartupDir -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -ieq $name -or $_.Name -ieq $name })
                     if (Get-ItemProperty -LiteralPath $userKey -Name $name -ErrorAction SilentlyContinue) {
                         Remove-ItemProperty -LiteralPath $userKey -Name $name -Force
                         Send-Json $res @{ ok = $true; message = "Disabled startup item '$name'. (Undo it any time in Recovery Mode.)" }
+                    } elseif ($startupFiles.Count -gt 0) {
+                        $disDir = Join-Path $backupDir 'DisabledStartup'
+                        New-Item -ItemType Directory -Path $disDir -Force | Out-Null
+                        foreach ($sf in $startupFiles) {
+                            Move-Item -LiteralPath $sf.FullName -Destination (Join-Path $disDir $sf.Name) -Force
+                        }
+                        Send-Json $res @{ ok = $true; message = "Moved Startup folder item '$name' to DisabledStartup backup. (Undo in Recovery Mode.)" }
                     } elseif ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $name -ErrorAction SilentlyContinue) -or (Get-ItemProperty -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -Name $name -ErrorAction SilentlyContinue)) {
                         $q = Quote-PS $name
                         $script = "Remove-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $q -Force -EA 0; Remove-ItemProperty -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -Name $q -Force -EA 0; Write-Host 'Startup item removed.' -ForegroundColor Green"
                         Send-Json $res (Start-Elevated $script 'Disable Startup.ps1' '')
                     } else {
-                        Send-Json $res @{ ok = $false; message = "'$name' starts from the Startup folder or Task Manager. Open Task Manager > Startup apps to turn it off." }
+                        Send-Json $res @{ ok = $false; message = "'$name' is managed by Windows Task Manager or a system Startup folder. Open Task Manager > Startup apps to turn it off." }
                     }
                 }
 
@@ -1292,6 +1301,182 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         }
                     } catch {
                         Send-Json $res @{ ok = $false; message = $_.Exception.Message } 500
+                    }
+                }
+
+                '/api/download-tool' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $tool = ([string]$body.tool).ToLowerInvariant()
+                    $toolsDir = Join-Path $root 'Tools'
+                    New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
+                    try {
+                        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                        if ($tool -eq 'hitmanpro') {
+                            $dest = Join-Path $toolsDir 'HitmanPro_x64.exe'
+                            $url = 'https://download.sophos.com/endpoint/clients/HitmanPro_x64.exe'
+                            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 45
+                            $launch = if (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue) { Start-VerifiedVendorProcess -Path $dest -Vendor 'HitmanPro' } else { @{ ok = $false } }
+                            if ($launch.ok) {
+                                Send-Json $res @{ ok = $true; message = "Downloaded & launched HitmanPro (verified Sophos signature: $($launch.organization))." }
+                            } else {
+                                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+                                Start-Process 'https://www.hitmanpro.com/en-us/downloads' -ErrorAction SilentlyContinue
+                                Send-Json $res @{ ok = $false; message = 'Download signature could not be verified automatically; opened the official HitmanPro download page instead.' }
+                            }
+                        } elseif ($tool -eq 'malwarebytes') {
+                            $dest = Join-Path $toolsDir 'MBSetup.exe'
+                            $url = 'https://www.malwarebytes.com/api/downloads/mb-windows?filename=MBSetup.exe'
+                            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 45
+                            $sig = Get-AuthenticodeSignature -LiteralPath $dest -ErrorAction SilentlyContinue
+                            if ($sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'Malwarebytes') {
+                                Start-Process -FilePath $dest -ErrorAction Stop
+                                Send-Json $res @{ ok = $true; message = 'Downloaded & launched verified Malwarebytes installer (Tools\MBSetup.exe).' }
+                            } else {
+                                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+                                Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction SilentlyContinue
+                                Send-Json $res @{ ok = $false; message = 'Installer signature could not be verified; opened the official Malwarebytes download page instead.' }
+                            }
+                        } else {
+                            Send-Json $res @{ ok = $false; message = 'Unknown tool requested.' } 400
+                        }
+                    } catch {
+                        $fallback = if ($tool -eq 'hitmanpro') { 'https://www.hitmanpro.com/en-us/downloads' } else { 'https://www.malwarebytes.com/for-home/products' }
+                        Start-Process $fallback -ErrorAction SilentlyContinue
+                        Send-Json $res @{ ok = $false; message = "Auto-download failed ($($_.Exception.Message)); opened the official download page instead." }
+                    }
+                }
+
+                '/api/wifi-devices' {
+                    try {
+                        $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
+                        $ifIdx = if ($route) { $route.InterfaceIndex } else { $null }
+                        $gwIp = if ($route) { [string]$route.NextHop } else { '' }
+                        $localIpObj = if ($ifIdx) { Get-NetIPAddress -InterfaceIndex $ifIdx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1 } else { $null }
+                        $localIp = if ($localIpObj) { [string]$localIpObj.IPAddress } else { '' }
+                        if ($localIp -match '^(\d+\.\d+\.\d+)\.\d+$') {
+                            $prefix = $Matches[1]
+                            $tasks = New-Object System.Collections.Generic.List[object]
+                            for ($i = 1; $i -le 254; $i++) {
+                                $p = New-Object System.Net.NetworkInformation.Ping
+                                $tasks.Add(@{ p = $p; t = $p.SendPingAsync("$prefix.$i", 140) })
+                            }
+                            try { [System.Threading.Tasks.Task]::WaitAll(@($tasks | ForEach-Object { $_.t }), 900) | Out-Null } catch {}
+                            foreach ($item in $tasks) { try { $item.p.Dispose() } catch {} }
+                        }
+                        $ouiMap = @{
+                            '00-1A-11'='Google'; '3C-5A-B4'='Google'; 'F4-F5-D8'='Google'; 'D8-EB-46'='Google'
+                            '28-CF-E9'='Apple'; '3C-06-30'='Apple'; 'A4-83-E7'='Apple'; 'F0-18-98'='Apple'; 'BC-D0-74'='Apple'; '04-D3-CF'='Apple'
+                            'B4-2E-99'='Giga-Byte'; 'D4-5D-64'='ASUS'; '04-D9-F5'='ASUS'; 'AC-9E-17'='ASUS'
+                            '50-C7-BF'='TP-Link'; 'B0-BE-76'='TP-Link'; '98-DA-C4'='TP-Link'; 'C0-06-C3'='TP-Link'
+                            '20-E5-2A'='Netgear'; 'C4-04-15'='Netgear'; 'A4-2B-8C'='Netgear'
+                            '34-23-BA'='Samsung'; '8C-77-12'='Samsung'; 'D0-22-BE'='Samsung'; 'F4-7B-5E'='Samsung'
+                            'FC-A6-67'='Amazon'; '74-C2-46'='Amazon'; 'A0-02-DC'='Amazon'; 'B0-C5-54'='D-Link'
+                            'B8-27-EB'='Raspberry Pi'; 'DC-A6-32'='Raspberry Pi'; 'E4-5F-01'='Raspberry Pi'
+                            '00-15-5D'='Microsoft Hyper-V'; '28-18-78'='Microsoft'; '7C-1E-52'='Microsoft'
+                            'DC-A9-04'='Intel'; '3C-97-0E'='Intel'; 'A4-34-D9'='Intel'; '8C-8D-28'='Intel'
+                        }
+                        $neighbors = @(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
+                            ($null -eq $ifIdx -or $_.InterfaceIndex -eq $ifIdx) -and
+                            $_.State -in @('Reachable','Stale','Delay','Probe','Permanent') -and
+                            $_.IPAddress -notmatch '^(224\.|239\.|255\.|127\.)' -and
+                            $_.LinkLayerAddress -and $_.LinkLayerAddress -ne '00-00-00-00-00-00' -and $_.LinkLayerAddress -ne 'FF-FF-FF-FF-FF-FF'
+                        })
+                        $devices = New-Object System.Collections.Generic.List[object]
+                        if ($localIp) {
+                            $devices.Add(@{ ip = $localIp; mac = 'This PC'; hostname = $env:COMPUTERNAME; vendor = 'This Computer'; role = 'This PC'; state = 'Active' })
+                        }
+                        foreach ($n in $neighbors) {
+                            if ($n.IPAddress -eq $localIp) { continue }
+                            $mac = ([string]$n.LinkLayerAddress).ToUpperInvariant()
+                            $oui = if ($mac.Length -ge 8) { $mac.Substring(0, 8) } else { '' }
+                            $vendor = if ($ouiMap.ContainsKey($oui)) { $ouiMap[$oui] } else { 'Unknown Vendor' }
+                            $hostName = ''
+                            try {
+                                $dnsTask = [System.Net.Dns]::GetHostEntryAsync($n.IPAddress)
+                                if ($dnsTask.Wait(180)) { $hostName = [string]$dnsTask.Result.HostName }
+                            } catch {}
+                            $role = if ($n.IPAddress -eq $gwIp) { 'Router / Gateway' } else { 'LAN Device' }
+                            $devices.Add(@{ ip = [string]$n.IPAddress; mac = $mac; hostname = $hostName; vendor = $vendor; role = $role; state = [string]$n.State })
+                        }
+                        Send-Json $res @{ ok = $true; localIp = $localIp; gateway = $gwIp; devices = @($devices); count = $devices.Count }
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = $_.Exception.Message; devices = @() } 500
+                    }
+                }
+
+                '/api/block-local-ip' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $ip = ([string]$body.ip).Trim()
+                    if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { Send-Json $res @{ ok = $false; message = 'Invalid IPv4 address.' } 400; break }
+                    $script = @"
+New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (In)" -Direction Inbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction SilentlyContinue | Out-Null
+New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (Out)" -Direction Outbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction SilentlyContinue | Out-Null
+Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
+"@
+                    Send-Json $res (Start-Elevated $script "Block LAN IP $ip.ps1" "blocking LAN device $ip on this PC")
+                }
+
+                '/api/bluetooth-devices' {
+                    try {
+                        $bt = @(Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Where-Object {
+                            $_.FriendlyName -and $_.FriendlyName -notmatch 'Enumerator|Protocol|Transport|RFCOMM|Adapter|Radio|Bluetooth Device \(Personal Area'
+                        } | Select-Object -First 40)
+                        $items = @($bt | ForEach-Object {
+                            $addr = ''
+                            if ($_.InstanceId -match 'DEV_([0-9A-Fa-f]{12})') {
+                                $rawHex = $Matches[1].ToUpperInvariant()
+                                $addr = ($rawHex -replace '(.{2})(?=.)','$1:')
+                            }
+                            @{
+                                name = [string]$_.FriendlyName
+                                status = [string]$_.Status
+                                present = [bool]$_.Present
+                                address = $addr
+                                instanceId = [string]$_.InstanceId
+                            }
+                        })
+                        Send-Json $res @{ ok = $true; devices = $items; count = $items.Count }
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = $_.Exception.Message; devices = @() } 500
+                    }
+                }
+
+                '/api/update-toolkit' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    try {
+                        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                        $tmpZip = Join-Path $env:TEMP ("pcst-update-" + [guid]::NewGuid().ToString('N') + ".zip")
+                        $tmpDir = Join-Path $env:TEMP ("pcst-update-" + [guid]::NewGuid().ToString('N'))
+                        $url = 'https://github.com/test3457890/PC-Security-Toolkit/archive/refs/heads/main.zip'
+                        Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 45
+                        Expand-Archive -LiteralPath $tmpZip -DestinationPath $tmpDir -Force
+                        $srcRoot = (Get-ChildItem -LiteralPath $tmpDir -Directory | Select-Object -First 1).FullName
+                        if (-not $srcRoot) { throw 'Downloaded archive had no root folder.' }
+                        $updated = 0
+                        $preserve = @('Config','Reports','Logs','Backups','Recovery','Tools')
+                        foreach ($item in (Get-ChildItem -LiteralPath $srcRoot -Force)) {
+                            if ($item.Name -in $preserve -or $item.Name -like '.git*') { continue }
+                            $dest = Join-Path $root $item.Name
+                            if ($item.PSIsContainer) {
+                                New-Item -ItemType Directory -Path $dest -Force | Out-Null
+                                foreach ($f in (Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force)) {
+                                    $rel = $f.FullName.Substring($item.FullName.Length).TrimStart('\')
+                                    $targetFile = Join-Path $dest $rel
+                                    $targetParent = Split-Path -Parent $targetFile
+                                    if (-not (Test-Path -LiteralPath $targetParent)) { New-Item -ItemType Directory -Path $targetParent -Force | Out-Null }
+                                    Copy-Item -LiteralPath $f.FullName -Destination $targetFile -Force
+                                    $updated++
+                                }
+                            } else {
+                                Copy-Item -LiteralPath $item.FullName -Destination $dest -Force
+                                $updated++
+                            }
+                        }
+                        Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+                        Send-Json $res @{ ok = $true; updatedFiles = $updated; message = "Updated $updated files from GitHub main (Config, Reports, Logs & Tools preserved). Press F5 to reload UI!" }
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = "Update failed: $($_.Exception.Message)" } 500
                     }
                 }
 

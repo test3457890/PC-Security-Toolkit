@@ -35,6 +35,8 @@ $EngineDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyI
 $RootDir   = Split-Path -Parent $EngineDir
 . (Join-Path $EngineDir 'Watch Library.ps1')
 . (Join-Path $EngineDir 'Spy Check Library.ps1')
+. (Join-Path $EngineDir 'Defend Library.ps1')
+. (Join-Path $EngineDir 'Defend Actions.ps1')
 
 $LogDir      = Join-Path $RootDir "Reports\Watch Mode\$env:COMPUTERNAME"
 $ConfigDir   = Join-Path $RootDir 'Config'
@@ -91,6 +93,8 @@ $script:SpyTick = 0
 $script:SpySeen = @{}
 $script:SpyLast = $null
 $script:LastAlertAction = $null
+$script:InCountdown = $false
+$script:PendingOffline = $null
 $script:Paused = $false
 $script:FirstPass = $true
 
@@ -106,7 +110,7 @@ function Write-WatchEvent([string]$Type, [string]$Severity, [string]$Title, [str
     if ($Severity -eq 'High' -or $Severity -eq 'Medium') {
         if (-not $script:FlagSeen.ContainsKey("$Severity|$Title")) { $script:FlagSeen["$Severity|$Title"] = $true; $script:Summary.Flags += "$((Get-Date).ToString('HH:mm')) [$Severity] $Title" }
         if (-not $AlertKey) { $AlertKey = $Title }
-        if (Test-AlertAllowed $script:AlertState $AlertKey (Get-Date) 60) { Show-Alert $Severity $Title $Why $Action }
+        if (Test-AlertAllowed $script:AlertState $AlertKey (Get-Date) 60) { Show-Alert $Severity $Title $Why $Action; if ($script:Notify -and (Test-OfflineOffer $Type $Severity)) { $script:PendingOffline = "$Title. $Why" } }
     }
     if (-not $script:Notify -and -not $Json -and -not $Once -and -not $script:FirstPass) {
         $c = switch ($Severity) { 'High' { 'Red' } 'Medium' { 'Yellow' } 'Low' { 'Gray' } default { 'DarkGray' } }
@@ -273,7 +277,7 @@ function Write-WatchError([string]$Part, $Err) {
 }
 
 function Invoke-WatchPass {
-    if ($script:Paused) { return }
+    if ($script:Paused -or $script:InCountdown) { return }
     try { Watch-CameraMic } catch { Write-WatchError 'Camera watcher' $_ }
     try { Watch-Connections } catch { Write-WatchError 'Connection watcher' $_ }
     try { Watch-Changes } catch { Write-WatchError 'Change watcher' $_ }
@@ -380,6 +384,88 @@ foreach ($l in 'Home', 'School', 'Work', 'Public') {
     })
 }
 [void]$menu.Items.Add($miLabel)
+
+# ------------------------------------------------------------------------------ Defend buttons (Phase 2)
+# Every item is a click. Admin changes open Verified Run (shows the script, type RUN).
+$DefendBackupDir = Join-Path $RootDir 'Backups\Defend'
+$RunLogDir = Join-Path $RootDir 'Logs'
+function Get-DefendContext {
+    $id = Get-CurrentNetworkIdentity
+    $label = 'Public'
+    if ($id) { $label = Resolve-NetworkLabel $id.Key (Import-NetworkLabels) $id.Category }
+    $wifi = $false
+    if ($id) { $a = Get-NetAdapter -InterfaceIndex $id.InterfaceIndex -ErrorAction SilentlyContinue; $wifi = ($a -and ($a.PhysicalMediaType -match '802\.11' -or $a.InterfaceDescription -match '(?i)wi-?fi|wireless')) }
+    return @{ Id = $id; Label = $label; Network = $(if ($id -and $id.ProfileName) { $id.ProfileName } else { 'unknown network' }); OnWifi = $wifi }
+}
+function Show-DefendResult([string]$Title, $R) {
+    $icon = if ($R.Ok) { [System.Windows.Forms.ToolTipIcon]::Info } else { [System.Windows.Forms.ToolTipIcon]::Warning }
+    $script:Notify.ShowBalloonTip(8000, $Title, [string]$R.Message, $icon)
+    Write-WatchEvent 'Defend' 'Info' "$Title - $($R.Message)" '' '' $null
+}
+function Confirm-Defend([string]$Text) { return ([System.Windows.Forms.MessageBox]::Show($Text, 'PC Security Toolkit - Defend', 'OKCancel', 'Question') -eq 'OK') }
+function Invoke-DefendAction([string]$Action) {
+    $ctx = Get-DefendContext
+    if (-not (Test-DefendAllowed $Action $ctx.Label)) { [void][System.Windows.Forms.MessageBox]::Show("That button is not available on a $($ctx.Label) network.", 'Defend'); return }
+    switch ($Action) {
+        'offline'    { Show-DefendResult 'Going offline' (Set-DefendRadios 'Off') }
+        'online'     { Show-DefendResult 'Back online' (Set-DefendRadios 'On') }
+        'disconnect' { if (-not $ctx.OnWifi) { [void][System.Windows.Forms.MessageBox]::Show('This PC is not on Wi-Fi right now.', 'Defend'); return }; Show-DefendResult 'Disconnected' (Invoke-WifiDisconnect) }
+        'forget' {
+            $n = $ctx.Network
+            if (-not $ctx.OnWifi -or -not (Test-DefendProfileName $n)) { [void][System.Windows.Forms.MessageBox]::Show('This PC is not on a Wi-Fi network the toolkit can name.', 'Defend'); return }
+            if (-not (Confirm-Defend "Forget the Wi-Fi '$n'?`n`nThis PC disconnects and will not join it again by itself. To use it again you pick it and type its password.")) { return }
+            Show-DefendResult 'Forget Wi-Fi' (Start-DefendElevated (Get-ForgetNetworkScript @($n)) "Forget Wi-Fi $n" $EngineDir $RunLogDir)
+        }
+        'manualjoin' {
+            $risky = Find-OpenAutoProfiles @(Get-WifiProfiles | ForEach-Object { [pscustomobject]@{ Name = $_.Ssid; Open = $_.Open; Auto = $_.Auto } })
+            if (-not $risky.Count) { [void][System.Windows.Forms.MessageBox]::Show('No saved open networks join by themselves. Nothing to change.', 'Defend'); return }
+            if (-not (Confirm-Defend ("These open networks will stop joining by themselves (you can still pick them):`n`n  " + ($risky -join "`n  ")))) { return }
+            Show-DefendResult 'Open networks' (Start-DefendElevated (Get-ManualJoinScript $risky) 'Stop open networks auto-joining' $EngineDir $RunLogDir)
+        }
+        'block' {
+            Add-Type -AssemblyName Microsoft.VisualBasic
+            $addr = [Microsoft.VisualBasic.Interaction]::InputBox("Address to block on this PC (for example one from an alert or the evidence report).`n`nThis only stops THIS PC talking to it. It does nothing to the other device.", 'Block an address', '')
+            if (-not $addr) { return }
+            $own = @(Get-NetIPAddress -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+            $gws = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0', '::/0' -ErrorAction SilentlyContinue | ForEach-Object { $_.NextHop } | Where-Object { $_ -notin '0.0.0.0', '::' })
+            $v = Test-BlockableAddress $addr $gws $own
+            if (-not $v.Ok) { [void][System.Windows.Forms.MessageBox]::Show($v.Why, 'Block an address'); return }
+            Show-DefendResult "Block $($v.Address)" (Start-DefendElevated (Get-BlockAddressScript $v.Address) "Block $($v.Address)" $EngineDir $RunLogDir)
+        }
+        'unblock' { Show-DefendResult 'Remove address blocks' (Start-DefendElevated (Get-UnblockAllScript) 'Remove Defend address blocks' $EngineDir $RunLogDir) }
+        'reset' {
+            $hp = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+            $clean = Get-CleanHostsText ([IO.File]::ReadAllText($hp))
+            if (-not $clean.Ok) { [void][System.Windows.Forms.MessageBox]::Show($clean.Why, 'Defend'); return }
+            $what = "DNS goes back to automatic, the proxy is switched off and the hosts file is reset.`n`n" +
+                    $(if ($clean.Removed.Count) { "Hosts lines that will be removed:`n  " + (($clean.Removed | Select-Object -First 12) -join "`n  ") + $(if ($clean.Removed.Count -gt 12) { "`n  ...and $($clean.Removed.Count - 12) more" }) } else { 'The hosts file has no extra lines.' }) +
+                    $(if ($clean.Sections.Count) { "`n`nKept (made by this toolkit): " + ($clean.Sections -join ', ') } else { '' }) + "`n`nBackups are saved first."
+            if (-not (Confirm-Defend $what)) { return }
+            $p1 = Reset-UserProxy $DefendBackupDir
+            $p2 = Start-DefendElevated (Get-NetworkResetScript $clean.Text $DefendBackupDir) 'Reset DNS proxy and hosts' $EngineDir $RunLogDir
+            Show-DefendResult 'Reset DNS, proxy and hosts' @{ Ok = $p2.Ok; Message = "$($p1.Message) $($p2.Message)" }
+        }
+        'evidence' { $e = Save-EvidenceReport $LogDir $ctx.Network $ctx.Label; Start-Process notepad.exe -ArgumentList "`"$($e.Text)`"" }
+        'reportit' {
+            $e = Save-EvidenceReport $LogDir $ctx.Network $ctx.Label
+            Set-Clipboard -Value (Format-ITReport $e.Report)
+            [void][System.Windows.Forms.MessageBox]::Show("A short report for your school or work IT desk is copied. Paste it into an email or their help form.`n`nNothing was sent. The full evidence report is saved here:`n$($e.Text)", 'Report to IT')
+        }
+    }
+}
+$miDefend = New-Object System.Windows.Forms.ToolStripMenuItem 'Defend this PC'
+$miDefend.add_DropDownOpening({
+    $miDefend.DropDownItems.Clear()
+    $ctx = Get-DefendContext
+    $hdr = $miDefend.DropDownItems.Add("On $($ctx.Network) ($($ctx.Label))"); $hdr.Enabled = $false
+    foreach ($a in Get-DefendActions $ctx.Label) {
+        $it = $miDefend.DropDownItems.Add($(if ($a.admin) { "$($a.text) (admin)" } else { $a.text }))
+        $it.Tag = $a.id
+        $it.add_Click({ param($s, $e) try { Invoke-DefendAction $s.Tag } catch { [void][System.Windows.Forms.MessageBox]::Show("That did not work: $($_.Exception.Message)", 'Defend') } })
+    }
+})
+[void]$miDefend.DropDownItems.Add('...')
+[void]$menu.Items.Add($miDefend)
 $miTest = $menu.Items.Add('Test the alarm')
 $miPause = $menu.Items.Add('Pause')
 [void]$menu.Items.Add('-')
@@ -410,10 +496,21 @@ $script:Notify.add_BalloonTipClicked({ if ($script:LastAlertAction) { Start-Proc
 $script:Notify.add_DoubleClick({ $miSummary.PerformClick() })
 
 Invoke-WatchPass
-$script:Notify.ShowBalloonTip(5000, 'Watch Mode is on', 'Watching camera, microphone, connections and startup changes. Right-click the shield icon for options.', [System.Windows.Forms.ToolTipIcon]::Info)
+$script:Notify.ShowBalloonTip(5000, 'Watch Mode is on', 'Watching camera, microphone, connections, startup changes and spying on your network. Right-click the shield icon for options and Defend buttons.', [System.Windows.Forms.ToolTipIcon]::Info)
 $script:Ticks = 0
 $script:Timer = New-Object System.Windows.Forms.Timer
 $script:Timer.Interval = [Math]::Max(2, $IntervalSeconds) * 1000
-$script:Timer.add_Tick({ Invoke-WatchPass; $script:Ticks++; if ($script:Ticks % 120 -eq 0) { Save-Digest } })
+$script:Timer.add_Tick({
+    if ($script:InCountdown) { return }
+    Invoke-WatchPass; $script:Ticks++; if ($script:Ticks % 120 -eq 0) { Save-Digest }
+    if ($script:PendingOffline) {
+        # A High spying or bait alert: offer airplane mode with a 30-second countdown the user can cancel.
+        $why = $script:PendingOffline; $script:PendingOffline = $null; $script:InCountdown = $true
+        try {
+            $r = Show-OfflineCountdown $why
+            if ($r -eq 'Offline') { Show-DefendResult 'Going offline' (Set-DefendRadios 'Off') } else { Write-WatchEvent 'Defend' 'Info' 'Go-offline countdown cancelled by the user' '' '' $null }
+        } finally { $script:InCountdown = $false }
+    }
+})
 $script:Timer.Start()
 [System.Windows.Forms.Application]::Run()

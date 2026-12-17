@@ -62,7 +62,7 @@ Apps that normally use the camera (Windows Camera, Teams, Zoom, Discord, browser
 
 ## What Watch Mode never does
 
-- It never blocks, kills, deletes or changes anything, and never turns off camera access by itself. It opens the Windows setting for you.
+- It never blocks, kills, deletes or changes anything by itself, and never turns off camera access by itself. It opens the Windows setting for you. The [Defend buttons](Defend%20Buttons.md) change things only when you click one, or when you let the go-offline countdown reach zero after a High spying alert.
 - It never captures or reads network traffic, and never installs a driver.
 - It never uploads anything, and never runs hidden. While it runs, the shield icon is visible.
 - It does not identify people. It shows the public network owner of an address, which is usually a cloud or internet company.

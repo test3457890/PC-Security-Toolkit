@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/android-sac-check`)
+
+- **Android check warns about Smart App Control.** The Android spyware check now reads Smart App Control's state (read-only, no admin) before anything else. If it is ON it stops at once with a plain message (AndroidQF's Windows file is unsigned, so Windows would block it; use another PC) instead of failing later; in evaluation mode or when unknown it warns and continues. `Get Android Tools.ps1` also ends with the live warning. Smart App Control is never changed. New pure functions `Get-SacStateName` / `Get-SacState` / `Get-SacAndroidWarning` with tests.
+
 ## 2026-12-17 (unreleased, branch `build/android-tools-setup`)
 
 - **Android tools in one step.** New `Tools/Get Android Tools.ps1` fetches adb (Google Platform-Tools, `adb.exe` must be signed by Google) and AndroidQF (Amnesty International; SHA-256 must equal GitHub's published digest) from their official sources, after you type YES. The Android spyware check now offers to run it first (before the Linux step) and puts `Tools\adb` on the path. Never runs what it downloads, no admin, nothing changed in Windows; WSL and MVT are still set up by the check itself and explained honestly, and the unsigned AndroidQF file is noted as blocked by Smart App Control. New: `Engine/Android Tools Library.ps1` (pure), `Tests/Android Tools Tests.ps1` (in CI), `Docs/Android Tools.md`.

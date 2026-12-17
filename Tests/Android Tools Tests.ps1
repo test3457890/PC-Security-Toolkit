@@ -57,6 +57,20 @@ Assert ($tool -match "\-ne 'YES'") 'anything but YES downloads nothing'
 Assert ($tool -notmatch '(?i)Start-Process|Invoke-Expression|\biex\b|Set-ExecutionPolicy|wsl --install\s*\||New-NetFirewall|reg add') 'it never runs what it downloads or changes Windows'
 $chk = Get-Content -LiteralPath (Join-Path $root 'Engine\Android Spyware Check.ps1') -Raw
 Assert ($chk -match "Read-Host 'Get them now\? \[y/n\]'" -and $chk.IndexOf('Get Android Tools.ps1') -lt $chk.IndexOf('# 1. WSL')) 'the Android check offers the downloader first, before the Linux step'
+Write-Host '== Smart App Control warning ==' -ForegroundColor Cyan
+Assert ((Get-SacStateName 1) -eq 'on' -and (Get-SacStateName '1') -eq 'on') 'policy value 1 = on'
+Assert ((Get-SacStateName 2) -eq 'evaluation') 'policy value 2 = evaluation'
+Assert ((Get-SacStateName 0) -eq 'off') 'policy value 0 = off'
+Assert ((Get-SacStateName $null) -eq 'unknown' -and (Get-SacStateName 7) -eq 'unknown') 'missing or odd value = unknown'
+Assert ((Get-SacAndroidWarning 'on') -match 'ON' -and (Get-SacAndroidWarning 'on') -match 'another PC' -and (Get-SacAndroidWarning 'on') -match 'Leave Smart App Control on') 'ON: says it is blocked, never says to turn it off'
+Assert ((Get-SacAndroidWarning 'off') -eq '') 'OFF: nothing to say'
+Assert ((Get-SacAndroidWarning 'evaluation') -match 'evaluation' -and (Get-SacAndroidWarning 'unknown') -match 'Could not tell') 'evaluation and unknown get a softer warning'
+$allWarn = (@('on','evaluation','off','unknown') | ForEach-Object { Get-SacAndroidWarning $_ }) -join ' | '
+Assert ($allWarn -notmatch '(?i)turn(ing)? (it )?off now|disable smart app control|Set-MpPreference|VerifiedAndReputable') 'no warning tells anyone to switch it off'
+Assert ((Get-SacState) -in 'on','evaluation','off','unknown') 'the live check returns a known answer (read-only)'
+$chk2 = Get-Content -LiteralPath (Join-Path $root 'Engine\Android Spyware Check.ps1') -Raw
+Assert ($chk2 -match "\`$sacState -eq 'on'\) \{ Stop-Here" -and $chk2.IndexOf('Get-SacState') -lt $chk2.IndexOf('# 1. WSL')) 'the Android check stops early, before the Linux step, when Smart App Control is on'
+Assert ($chk2 -notmatch '(?i)Set-ItemProperty|reg add|Set-MpPreference') 'the check never changes the setting'
 foreach ($f in 'Engine\Android Tools Library.ps1', 'Tools\Get Android Tools.ps1', 'Tests\Android Tools Tests.ps1') {
     $s = Get-Content -LiteralPath (Join-Path $root $f) -Raw; $e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($s, [ref]$null, [ref]$e)
     Assert (@($e).Count -eq 0 -and $s -notmatch '[^\x00-\x7F]') "$f parses and is ASCII"

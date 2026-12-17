@@ -24,7 +24,9 @@ first time ("Get them now? [y/n]"), so nobody has to hunt for downloads.
   the one step (`wsl --install`) and installs MVT inside Linux the first time, after asking. Docker
   Desktop's built-in Linux does not count.
 - **Smart App Control:** AndroidQF's Windows file is published *unsigned*. With Smart App Control on, Windows
-  blocks it and there is no Run anyway. Leave Smart App Control on and run the Android check on another PC.
+  blocks it and there is no Run anyway. The Android check now **reads Smart App Control's state first** (read-only, no admin) and, if it is ON,
+  stops right away with a plain message to run the check on another PC, instead of failing later. In evaluation mode or when it can't
+  tell, it warns and carries on. It never turns Smart App Control off and never tells you to.
 - **A phone:** USB debugging on, USB cable, and you approve the connection on the phone.
 
 ## Run it by hand

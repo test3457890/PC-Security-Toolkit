@@ -67,3 +67,24 @@ function Get-QfSigningNote([string]$AssetName) {
     if ($AssetName -match 'unsigned') { return 'AndroidQF''s Windows file is unsigned. If Smart App Control is on, Windows will block it and there is no Run anyway. Leave Smart App Control on and run the Android check on another PC.' }
     return ''
 }
+
+# Smart App Control state from the Windows policy value (0 = off, 1 = on, 2 = evaluation mode, anything else = unknown).
+function Get-SacStateName($Value) {
+    if ($null -eq $Value) { return 'unknown' }
+    switch ([string]$Value) { '1' { return 'on' } '2' { return 'evaluation' } '0' { return 'off' } default { return 'unknown' } }
+}
+
+# Reads it (read-only, no admin). Returns 'on', 'evaluation', 'off' or 'unknown'.
+function Get-SacState {
+    try { return Get-SacStateName (Get-ItemPropertyValue -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name 'VerifiedAndReputablePolicyState' -ErrorAction Stop) } catch { return 'unknown' }
+}
+
+# Plain-words warning for the Android check. Empty when nothing needs saying.
+function Get-SacAndroidWarning([string]$State) {
+    switch ($State) {
+        'on' { return 'Smart App Control is ON on this PC. AndroidQF''s Windows file is unsigned, so Windows will block it and there is no Run anyway. Leave Smart App Control on (turning it off cannot be undone without resetting Windows) and run the Android check on another PC, or on this one if Smart App Control is off there.' }
+        'evaluation' { return 'Smart App Control is in evaluation mode on this PC. It may block AndroidQF''s unsigned Windows file. If Windows blocks it, run the Android check on another PC.' }
+        'unknown' { return 'Could not tell whether Smart App Control is on. If Windows blocks AndroidQF (it is unsigned), run the Android check on another PC.' }
+        default { return '' }
+    }
+}

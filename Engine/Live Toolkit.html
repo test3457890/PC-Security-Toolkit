@@ -1767,7 +1767,11 @@ let offlineAudio = null, offlineSpeakGen = 0;
 function useOfflineVoice() { return !!(isLocalServer && offlineVoiceOn && offlineVoice && offlineVoice.installed); }
 async function loadOfflineVoice() {
   if (!isLocalServer) return;
-  try { const j = await api('/api/voice-status'); if (j && j.ok) offlineVoice = j; } catch (e) {}
+  // Background check: a plain fetch, so it doesn't show in the busy bar on every page load.
+  try {
+    const r = await fetch('/api/voice-status', { method: 'POST', headers: { 'X-Toolkit-Token': TOKEN, 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json(); if (j && j.ok) offlineVoice = j;
+  } catch (e) {}
 }
 setTimeout(loadOfflineVoice, 1500);
 function setOfflineVoiceOn(v) { offlineVoiceOn = !!v; saveVoicePrefs(); toast(offlineVoiceOn ? 'Offline voice on: listening and speaking stay on this PC.' : 'Offline voice off: using the browser\'s voice features.'); }

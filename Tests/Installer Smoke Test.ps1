@@ -13,11 +13,13 @@ function Assert([bool]$Condition, [string]$Name) {
 }
 $app = Join-Path $env:ProgramFiles 'PC Security Toolkit'
 $users = New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-545'
+# Rights that change things (Modify also contains the read bits, so it cannot be the mask). 0x40000000 = GENERIC_WRITE.
+$script:WriteBits = [int64](2 -bor 4 -bor 16 -bor 256 -bor 65536 -bor 262144 -bor 524288 -bor 0x40000000)
 function Test-UsersCanWrite([string]$Path) {
     foreach ($r in (Get-Acl -LiteralPath $Path).Access) {
-        if ($r.AccessControlType -ne 'Allow') { continue }
+        if ($r.AccessControlType -ne 'Allow' -or ($r.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly)) { continue }
         try { $sid = $r.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { continue }
-        if (($sid -eq $users -or $sid.Value -in 'S-1-1-0', 'S-1-5-11') -and ($r.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]'Write, Modify, FullControl')) { return $true }
+        if (($sid -eq $users -or $sid.Value -in 'S-1-1-0', 'S-1-5-11') -and ([int64]$r.FileSystemRights -band $script:WriteBits)) { return $true }
     }
     return $false
 }
@@ -28,7 +30,8 @@ Assert ($p.ExitCode -eq 0) "installer exit code 0 (got $($p.ExitCode))"
 foreach ($f in 'START HERE Windows.bat', 'WATCH MODE Windows.bat', 'NETWORK RESCUE Windows.bat', 'RECOVERY MODE Windows.bat', 'Engine\Toolkit Server.ps1', 'Engine\Watch Mode.ps1', 'Engine\Update Check.ps1', 'Installer\Install Steps.ps1', 'Installer\Uninstall Steps.ps1') {
     Assert (Test-Path -LiteralPath (Join-Path $app $f)) "installed: $f"
 }
-foreach ($f in '.git', '.github', 'Tests', 'Reports', 'Dist', 'Tools\GeoIP', 'Installer\Output') { Assert (-not (Test-Path -LiteralPath (Join-Path $app $f))) "not shipped: $f" }
+foreach ($f in '.git', '.github', 'Tests', 'Dist', 'Installer\Output') { Assert (-not (Test-Path -LiteralPath (Join-Path $app $f))) "not shipped: $f" }
+foreach ($f in 'Reports', 'Logs', 'Config', 'Backups', 'Tools\GeoIP') { Assert (@(Get-ChildItem -LiteralPath (Join-Path $app $f) -Recurse -File -ErrorAction SilentlyContinue).Count -eq 0) "ships no files in $f (setup only creates it empty)" }
 $rec = Join-Path $app 'Installer\install.json'
 Assert ((Test-Path $rec) -and ((Get-Content $rec -Raw | ConvertFrom-Json).version -match '^0\.0\.\d+$')) 'install record written with the version'
 foreach ($d in 'Logs', 'Reports', 'Config', 'Backups', 'Tools\GeoIP') { Assert ((Test-Path (Join-Path $app $d)) -and (Test-UsersCanWrite (Join-Path $app $d))) "normal accounts can write: $d" }

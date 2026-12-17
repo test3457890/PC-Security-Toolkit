@@ -33,8 +33,8 @@ SetupLogging=yes
 
 [Files]
 ; Everything the launchers need. Never: your data, downloads, git, tests, build output.
-Source: "..\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; \
-  Excludes: "\.git,\.git\*,\.github\*,\.claude\*,\Reports\*,\Logs\*,\Config\*,\Backups\*,\Dist\*,\Tests\*,\Installer\Output\*,\Tools\GeoIP\*,\Tools\MacVendors\*,\Tools\Offline Voice\*,\Tools\adb\*,\Tools\androidqf\*,\Tools\HitmanPro*.exe,\Tools\Install offline voice.ps1,__pycache__,*.pyc,Thumbs.db,desktop.ini,.DS_Store,*.docx"
+Source: "..\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
+  Excludes: "\.git,\.git\*,\.github,\.github\*,\.claude,\.claude\*,\Reports,\Reports\*,\Logs,\Logs\*,\Config,\Config\*,\Backups,\Backups\*,\Dist,\Dist\*,\Tests,\Tests\*,\Installer\Output,\Installer\Output\*,\Tools\GeoIP,\Tools\GeoIP\*,\Tools\MacVendors,\Tools\MacVendors\*,\Tools\Offline Voice,\Tools\Offline Voice\*,\Tools\adb,\Tools\adb\*,\Tools\androidqf,\Tools\androidqf\*,\Tools\HitmanPro*.exe,\Tools\Install offline voice.ps1,__pycache__,*.pyc,Thumbs.db,desktop.ini,.DS_Store,*.docx"
 
 [Icons]
 Name: "{group}\Start Here"; Filename: "{app}\START HERE Windows.bat"; WorkingDir: "{app}"

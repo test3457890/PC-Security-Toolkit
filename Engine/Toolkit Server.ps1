@@ -1246,6 +1246,54 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         Send-Json $res @{ ok = $false; message = ("Could not read backup metadata: " + $_.Exception.Message) } 500
                     }
                 }
+                '/api/android-backup-info' {
+                    $py = Get-Command python -ErrorAction SilentlyContinue
+                    $helper = Join-Path $engineDir 'android_backup_info.py'
+                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read Android bug reports.' } 400; break }
+                    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { Send-Json $res @{ ok = $false; message = 'Missing Engine\android_backup_info.py helper.' } 500; break }
+                    $customPath = if ($body -and $body.path) { [string]$body.path } else { '' }
+                    try {
+                        $raw = (& $py.Source -I $helper $configDir $customPath 2>&1 | Out-String)
+                        $parsed = $raw | ConvertFrom-Json
+                        if ($null -eq $parsed) { throw "Empty helper output: $raw" }
+                        Send-Json $res $parsed
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = ("Could not read Android bug report: " + $_.Exception.Message) } 500
+                    }
+                }
+                '/api/canary' {
+                    $act = if ($body -and $body.action) { ([string]$body.action).ToLowerInvariant() } else { 'status' }
+                    $scriptPath = Join-Path $engineDir 'Canary Monitor.ps1'
+                    $canaryDir = Join-Path $env:LOCALAPPDATA 'PCSecurityToolkit\Canary'
+                    $canaryLog = Join-Path $env:LOCALAPPDATA 'PCSecurityToolkit\Logs\canary-alerts.jsonl'
+                    if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+                        Send-Json $res @{ ok = $false; message = 'Canary Monitor.ps1 not found.' } 404; break
+                    }
+                    try {
+                        switch ($act) {
+                            'init' {
+                                $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -Init 2>&1 | Out-String).Trim()
+                                $files = @(Get-ChildItem -LiteralPath $canaryDir -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+                                Send-Json $res @{ ok = $true; initialized = $true; folder = $canaryDir; files = $files; message = $out }
+                            }
+                            'selftest' {
+                                $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -SelfTest 2>&1 | Out-String).Trim()
+                                Send-Json $res @{ ok = ($LASTEXITCODE -eq 0); message = $out }
+                            }
+                            default {
+                                $exists = Test-Path -LiteralPath $canaryDir -PathType Container
+                                $files = if ($exists) { @(Get-ChildItem -LiteralPath $canaryDir -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) } else { @() }
+                                $alerts = @()
+                                if (Test-Path -LiteralPath $canaryLog -PathType Leaf) {
+                                    $alerts = @(Get-Content -LiteralPath $canaryLog -Tail 20 -ErrorAction SilentlyContinue)
+                                }
+                                Send-Json $res @{ ok = $true; initialized = $exists; folder = $canaryDir; files = $files; logFile = $canaryLog; recentAlerts = $alerts }
+                            }
+                        }
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = $_.Exception.Message } 500
+                    }
+                }
 
                 '/api/ai-settings' {
                     $s = Get-AiSettings

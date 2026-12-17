@@ -100,8 +100,8 @@
 
   /* ================= BASE ================= */
   * { box-sizing: border-box; }
-  html { background: var(--bg); }
-  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
+  html { background: var(--bg); min-height: 100%; overflow-x: hidden; overscroll-behavior-y: none; }
+  body { margin: 0; min-height: 100vh; overflow-x: hidden; overscroll-behavior-y: none; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
   .container { max-width: 1380px; margin: 0 auto; padding: 18px 16px 48px; position: relative; z-index: 1; }
   code { font-family: var(--mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: var(--bw) solid var(--border); margin-bottom: 16px; }
@@ -298,12 +298,12 @@
       <span id="toast" class="toast" role="status"></span>
       <button class="btn btn-sec" id="navBackBtn" onclick="goBackTab()" disabled title="Go back to previous tab">&larr; Back</button>
       <button class="btn btn-sec" onclick="goTab('tab1')" title="Go to Overview & Advisor home">🏠 Home</button>
-      <button class="btn btn-sec" onclick="openThemes()">🎨 Themes</button>
+      <button class="btn btn-sec" onclick="openSettingsHub()" title="Themes, feature toggles, Honeypot/Canary, AI & Voice">⚙️ Settings</button>
       <button class="btn btn-primary" onclick="runLiveScan()">🔍 Rescan PC</button>
-      <button class="btn btn-amber" onclick="launchHitmanPro()" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Run HitmanPro</button>
-      <button class="btn btn-sec" onclick="privacyOpen('malwarebytes')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0d6efd"/><path d="M6.8 16.2V8.2l5.2 4.6 5.2-4.6v8" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Run Malwarebytes</button>
-      <button class="btn btn-sec" onclick="privacyOpen('security')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.5L4.5 5.5v5.8c0 5.1 3.2 9.2 7.5 10.2 4.3-1 7.5-5.1 7.5-10.2V5.5L12 2.5z" fill="#0078d4"/><path d="M12 4.2v15.4c3.3-.9 5.8-4.2 5.8-8.3V6.6L12 4.2z" fill="#50a7f9"/></svg>Run Windows Defender</button>
-      <button class="btn btn-sec" onclick="saveReport()">📄 Save Report</button>
+      <button class="btn btn-amber" id="hdrHitmanPro" onclick="launchHitmanPro()" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Run HitmanPro</button>
+      <button class="btn btn-sec" id="hdrMalwarebytes" onclick="privacyOpen('malwarebytes')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0d6efd"/><path d="M6.8 16.2V8.2l5.2 4.6 5.2-4.6v8" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Run Malwarebytes</button>
+      <button class="btn btn-sec" id="hdrDefender" onclick="privacyOpen('security')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.5L4.5 5.5v5.8c0 5.1 3.2 9.2 7.5 10.2 4.3-1 7.5-5.1 7.5-10.2V5.5L12 2.5z" fill="#0078d4"/><path d="M12 4.2v15.4c3.3-.9 5.8-4.2 5.8-8.3V6.6L12 4.2z" fill="#50a7f9"/></svg>Run Windows Defender</button>
+      <button class="btn btn-sec" id="hdrSaveReport" onclick="saveReport()">📄 Save Report</button>
       <button class="btn btn-red" id="stopBtn" onclick="shutdownServer()" style="display:none;">⏹️ Stop Server</button>
     </div>
   </header>
@@ -318,7 +318,7 @@
     <button class="tab-btn" data-tab="tab3">🛡️ Backdoors, Ports & Extensions</button>
     <button class="tab-btn" data-tab="tab4">🔒 Privacy & Network</button>
     <button class="tab-btn" data-tab="tab5">⚙️ Script Builder</button>
-    <button class="tab-btn" data-tab="tab6">📱 iPad, iPhone & Android</button>
+    <button class="tab-btn" data-tab="tab6">📱 Scan Other Devices</button>
     <button class="tab-btn" data-tab="tab7">👨‍👩‍👧 Family Plan</button>
     <button class="tab-btn" data-tab="tab8">🛟 Recovery Mode</button>
     <button class="tab-btn" data-tab="tab9">📄 Reports & Logs</button>
@@ -508,16 +508,26 @@
     <div class="card" style="padding:10px 14px;">
       <div class="row" style="justify-content:space-between;align-items:center;">
         <div class="row" role="tablist" aria-label="Choose device type">
-          <button class="tab-btn active" data-mgroup="apple" onclick="setMobileGroup('apple')">🍎 iPhone &amp; iPad</button>
+          <button class="tab-btn active" data-mgroup="home" onclick="setMobileGroup('home')">🏠 Overview</button>
+          <button class="tab-btn" data-mgroup="apple" onclick="setMobileGroup('apple')">🍎 iPhone &amp; iPad</button>
           <button class="tab-btn" data-mgroup="android" onclick="setMobileGroup('android')">🤖 Android &amp; Wear OS</button>
           <button class="tab-btn" data-mgroup="chromebook" onclick="setMobileGroup('chromebook')">💻 Chromebook</button>
           <button class="tab-btn" data-mgroup="all" onclick="setMobileGroup('all')">📋 Show All</button>
         </div>
         <button class="btn btn-primary btn-sm" onclick="scanMobile()">🔍 Scan Connected Device</button>
       </div>
-      <div id="mobileStatusBox" class="muted" style="font-size:.86rem;margin-top:8px;">Choose your device above. Plug in your iPhone/iPad (unlock &amp; tap <b>Trust</b>) or Android phone (USB debugging on), then click <b>Scan Connected Device</b>.</div>
+      <div id="mobileStatusBox" class="muted" style="font-size:.86rem;margin-top:8px;">Pick a device type above to inspect local backups or bug reports offline — nothing is installed on your phone and nothing is uploaded.</div>
     </div>
-    <div class="card" id="phoneCheckCard" data-mgroup="apple android" style="padding:10px 14px;">
+    <div class="card" id="mobileHomeCard" data-mgroup="home">
+      <h2>📱 Scan Other Devices — Offline, Read-Only Hub</h2>
+      <p class="small">Use this workspace to inspect backups and diagnostic reports from your other devices right on this PC. Every check runs <b>100% locally</b> against multiple open-source threat feeds (<b>Echap Stalkerware</b> + <b>AmnestyTech Pegasus/NSO</b>), checks OS &amp; security patch freshness, exports plain-English <b>Word (.doc)</b> reports, and can send sanitized summaries to your local <b>Ollama AI</b>.</p>
+      <div class="row" style="gap:10px;margin:12px 0;">
+        <button class="btn btn-primary" onclick="setMobileGroup('apple')">🍎 Inspect iPhone &amp; iPad Backups</button>
+        <button class="btn btn-sec" onclick="setMobileGroup('android')">🤖 Inspect Android &amp; Wear OS Bug Reports</button>
+        <button class="btn btn-sec" onclick="setMobileGroup('chromebook')">💻 Chromebook Safety Check</button>
+      </div>
+    </div>
+    <div class="card" id="phoneCheckCard" data-mgroup="home apple android" style="padding:10px 14px;">
       <details>
         <summary style="cursor:pointer;font-weight:600;font-size:.92rem;display:flex;justify-content:space-between;align-items:center;">
           <span>📖 Setup Guide &amp; Advanced CLI Phone Check (Apple Devices / Android Bug Reports)</span>
@@ -551,10 +561,14 @@
           </div>
           <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to scan your local backup offline against Echap's stalkerware indicators. Leave the password blank for a quick app-list check, or enter your backup password to unlock and scan the encrypted <code>Manifest.db</code> in memory (never saved to disk).</div>
         </div>
-        <div class="card" data-mgroup="android">
-          <h2>🤖 Android Security Check over USB (no root needed)</h2>
-          <div id="androidFindings"></div>
-          <div class="table-wrap"><table id="androidTable"><thead><tr><th>App you installed</th><th>Installed from</th><th>Action</th></tr></thead><tbody><tr><td colspan="2" class="muted">No Android device scanned yet.</td></tr></tbody></table></div>
+        <div class="card" id="androidCard" data-mgroup="android">
+          <h2><span>🤖 Android &amp; Wear OS Local Bug Report Check</span><button class="btn btn-primary btn-sm" onclick="inspectLocalAndroidBackup()">🤖 Inspect Android Bug Reports</button></h2>
+          <div class="row" style="margin-bottom:10px;align-items:center;">
+            <input type="text" id="androidPathInput" placeholder="Optional: custom .zip or folder path (auto-checks Downloads, Desktop &amp; AndroidReports)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') inspectLocalAndroidBackup()">
+          </div>
+          <div id="androidBox" class="muted small">Click <b>Inspect Android Bug Reports</b> to scan local Android / Wear OS <code>.zip</code> bug reports offline against Echap + AmnestyTech threat feeds, check security patch freshness, and flag sideloaded, Accessibility, or Device Admin apps.</div>
+          <div id="androidFindings" style="display:none;"></div>
+          <div class="table-wrap" style="display:none;"><table id="androidTable"><thead><tr><th>App you installed</th><th>Installed from</th><th>Action</th></tr></thead><tbody></tbody></table></div>
         </div>
       </div>
       <div>
@@ -573,26 +587,24 @@
         </div>
         <div class="card" data-mgroup="apple" style="padding:10px 14px;">
           <details>
-            <summary style="cursor:pointer;font-weight:600;font-size:.9rem;">🕵️ Advanced: Deep WSL Forensic Check (Amnesty MVT)</summary>
+            <summary style="cursor:pointer;font-weight:600;font-size:.9rem;">🧪 Deep Forensic Analysis (Offline Kali VM / Kairos Triage Lab)</summary>
             <div style="margin-top:8px;">
-              <p class="small">Optional deeper forensic check using <b>Amnesty International's Mobile Verification Toolkit</b> in Ubuntu (WSL). Most users only need the <b>iPad &amp; iPhone Local Backup Check</b> card above, which already runs Echap + AmnestyTech indicators natively on Windows.</p>
-              <button class="btn btn-sec btn-sm" onclick="startSpywareCheck()">🕵️ Launch WSL MVT Check</button>
+              <p class="small">For full decrypted SMS, call-log, and shutdown-log timelines using Amnesty MVT, transfer your local backup folder to your air-gapped <b>Kali Linux / Kairos Triage Lab</b> VM. (The older direct WSL button is disabled in this build pending review; native Windows backup inspection and Manifest.db unlocking run in the card above.)</p>
             </div>
           </details>
         </div>
-        <div class="card" data-mgroup="android chromebook">
-          <h2><span class="h-left">🤖 Android, Google & Chromebook Checklist <button class="info-btn" onclick="showInfo('googleChecklist')">i</button></span><span id="googleProgress" class="small muted"></span></h2>
-          <div class="row" id="googleDeviceTabs" style="margin-bottom:8px"></div>
-          <div id="googleChecklist"></div>
-          <p class="small muted">Everything here uses Google's own settings on the device, so it is fully within Google's rules. Chromebooks can't be scanned from a PC (ChromeOS checks itself every time it starts), so this checklist is the Chromebook check. Your ticks are saved in this browser.</p>
-        </div>
-        <div class="card" data-mgroup="android">
-          <h2><span class="h-left">🕵️ Android Spyware Check <button class="info-btn" onclick="showInfo('mvtAndroid')">i</button></span></h2>
-          <p class="small">Looks for signs of known spyware with <b>Amnesty International's AndroidQF and MVT</b>. Uses USB debugging only: no root, nothing on the phone is changed.</p>
-          <div class="finding LOW"><b>1.</b> Get Google's <b>adb</b> for the scan above <button class="btn btn-sec btn-sm" onclick="openThing('platform-tools')">🌐 Google's download page</button> and Amnesty's <b>AndroidQF</b> (Windows file) <button class="btn btn-sec btn-sm" onclick="openThing('androidqf')">🌐 AndroidQF releases</button></div>
-          <div class="finding LOW"><b>2.</b> Unzip/put them in the toolkit's Tools folder (<code>Tools\adb</code>, <code>Tools\androidqf</code>) <button class="btn btn-sec btn-sm" onclick="openThing('android-tools')">📂 Open Tools folder</button></div>
-          <div class="finding LOW"><b>3.</b> On the phone turn on <b>USB debugging</b>, plug in, tap <b>Allow</b>. Then <button class="btn btn-primary btn-sm" onclick="startAndroidSpywareCheck()">🕵️ Start Android spyware check</button></div>
-          <p class="small muted">Turn USB debugging off again when you're done.</p>
+        <div class="card" data-mgroup="android chromebook" style="padding:10px 14px;">
+          <details>
+            <summary style="cursor:pointer;font-weight:600;font-size:.9rem;display:flex;justify-content:space-between;align-items:center;">
+              <span>🤖 Optional: Manual Android, Google &amp; Chromebook Checklist</span>
+              <span id="googleProgress" class="small muted"></span>
+            </summary>
+            <div style="margin-top:10px;">
+              <div class="row" id="googleDeviceTabs" style="margin-bottom:8px"></div>
+              <div id="googleChecklist"></div>
+              <p class="small muted">Optional manual checks for on-device Google / ChromeOS settings. Ticks are saved locally.</p>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -803,9 +815,9 @@ function goTab(id, fromBack) {
   if (id === 'tab8') loadSnapshots();
   if (id === 'tab9') { renderProtection(); loadLogs(); }
 }
-let currentMobileGroup = 'apple';
+let currentMobileGroup = 'home';
 function setMobileGroup(group) {
-  currentMobileGroup = group || 'apple';
+  currentMobileGroup = group || 'home';
   document.querySelectorAll('#tab6 button[data-mgroup]').forEach(b => b.classList.toggle('active', b.dataset.mgroup === currentMobileGroup));
   document.querySelectorAll('#tab6 [data-mgroup]:not(button)').forEach(el => {
     const groups = (el.getAttribute('data-mgroup') || '').split(/\s+/);
@@ -1144,6 +1156,7 @@ async function loadCacheSizes() {
 function askPreset(q) { $('chatInput').value = q; sendChat(); }
 
 let advisorVoiceOn = false;
+let advisorHandsFree = false;
 let advisorRec = null;
 function toggleAdvisorVoice() {
   advisorVoiceOn = !advisorVoiceOn;
@@ -1152,6 +1165,11 @@ function toggleAdvisorVoice() {
   if (!advisorVoiceOn && 'speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch (e) {}
   }
+}
+function toggleHandsFreeVoice() {
+  advisorHandsFree = !advisorHandsFree;
+  if (advisorHandsFree && !advisorVoiceOn) toggleAdvisorVoice();
+  toast(advisorHandsFree ? 'Hands-free voice loop ON (auto-listens after reply)' : 'Hands-free voice loop OFF');
 }
 function speakAdvisorReply(text) {
   if (!advisorVoiceOn || !('speechSynthesis' in window)) return;
@@ -1167,9 +1185,96 @@ function speakAdvisorReply(text) {
     if (!cleaned) return;
     const u = new SpeechSynthesisUtterance(cleaned);
     u.rate = 1.03;
+    u.onend = () => {
+      if (advisorHandsFree && !advisorRec) {
+        setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 350);
+      }
+    };
     window.speechSynthesis.speak(u);
   } catch (e) {}
 }
+const HEADER_BTN_KEYS = [
+  { id: 'hdrHitmanPro', label: 'Run HitmanPro button' },
+  { id: 'hdrMalwarebytes', label: 'Run Malwarebytes button' },
+  { id: 'hdrDefender', label: 'Run Windows Defender button' },
+  { id: 'hdrSaveReport', label: 'Save Report button' },
+];
+function loadHeaderPrefs() {
+  try { return JSON.parse(localStorage.getItem('pcst-header-prefs') || '{}') || {}; } catch (e) { return {}; }
+}
+function applyHeaderPrefs() {
+  const prefs = loadHeaderPrefs();
+  for (const k of HEADER_BTN_KEYS) {
+    const el = $(k.id);
+    if (el) el.style.display = (prefs[k.id] === false) ? 'none' : 'inline-flex';
+  }
+}
+function toggleHeaderPref(id, checked) {
+  const prefs = loadHeaderPrefs();
+  prefs[id] = !!checked;
+  try { localStorage.setItem('pcst-header-prefs', JSON.stringify(prefs)); } catch (e) {}
+  applyHeaderPrefs();
+}
+async function runCanaryAction(action) {
+  const box = $('canaryStatusBox');
+  if (box) box.textContent = 'Running ' + action + '...';
+  try {
+    const r = await api('/api/canary', { action });
+    if (!r || !r.ok) {
+      if (box) box.innerHTML = `<span style="color:var(--bad-text);">${esc((r && r.message) || 'Canary action failed.')}</span>`;
+      return;
+    }
+    if (action === 'selftest') {
+      if (box) box.innerHTML = `<span style="color:var(--ok-text);">✅ ${esc(r.message)}</span>`;
+      return;
+    }
+    const filesHtml = (r.files && r.files.length) ? r.files.map(f => `<code>${esc(f)}</code>`).join(', ') : 'None yet (click Initialize)';
+    const alertsHtml = (r.recentAlerts && r.recentAlerts.length) ? `<pre style="max-height:110px;overflow:auto;font-size:.76rem;margin-top:6px;">${esc(r.recentAlerts.join('\n'))}</pre>` : '<div class="small muted">No decoy touches logged yet.</div>';
+    if (box) box.innerHTML = `<div class="small"><b>Status:</b> ${r.initialized ? '<span class="badge badge-on">Ready</span>' : '<span class="badge badge-info">Not initialized</span>'} · <b>Folder:</b> <code>${esc(r.folder || '')}</code><br><b>Decoy files:</b> ${filesHtml}</div>${alertsHtml}`;
+  } catch (e) {
+    if (box) box.textContent = 'Error: ' + String(e);
+  }
+}
+function openSettingsHub() {
+  const prefs = loadHeaderPrefs();
+  $('modalTitle').textContent = '⚙️ PC Security Toolkit Settings';
+  const toggles = HEADER_BTN_KEYS.map(k => `<label style="display:flex;align-items:center;gap:8px;margin:4px 0;cursor:pointer;"><input type="checkbox" ${prefs[k.id] !== false ? 'checked' : ''} onchange="toggleHeaderPref('${k.id}', this.checked)"> ${esc(k.label)}</label>`).join('');
+  $('modalBody').innerHTML = `
+    <div style="display:grid;gap:12px;">
+      <div class="finding LOW">
+        <b>🎨 Appearance &amp; Theme</b>
+        <div class="row" style="margin-top:6px;"><button class="btn btn-sec btn-sm" onclick="openThemes()">🎨 Pick Theme</button><span class="small muted">Current: <b>${esc(document.documentElement.dataset.theme || 'graphite')}</b></span></div>
+      </div>
+      <div class="finding LOW">
+        <b>🧩 Header Buttons (Show / Hide)</b>
+        <div class="small" style="margin-top:4px;">${toggles}</div>
+      </div>
+      <div class="finding LOW">
+        <b>🍯 Honeypot / Passive Canary Monitor (~0% idle CPU)</b>
+        <div class="row" style="margin:6px 0;gap:6px;">
+          <button class="btn btn-primary btn-sm" onclick="runCanaryAction('init')">🍯 Initialize Decoy Folder</button>
+          <button class="btn btn-sec btn-sm" onclick="runCanaryAction('selftest')">🧪 Run Self-Test</button>
+          <button class="btn btn-sec btn-sm" onclick="runCanaryAction('status')">🔄 Refresh Status</button>
+        </div>
+        <div id="canaryStatusBox" class="small muted">Loading Canary status...</div>
+      </div>
+      <div class="finding LOW">
+        <b>🤖 AI &amp; Live Voice Conversation</b>
+        <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sec btn-sm" onclick="openAiSettings()">🤖 AI Provider / Ollama Settings</button>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${advisorVoiceOn ? 'checked' : ''} onchange="toggleAdvisorVoice()"> Speak replies aloud</label>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${advisorHandsFree ? 'checked' : ''} onchange="toggleHandsFreeVoice()"> Hands-free conversation loop</label>
+        </div>
+      </div>
+      <div class="finding LOW">
+        <b>🔄 Updates &amp; One-Click Installer</b>
+        <div class="small" style="margin-top:4px;">To update your install while preserving <code>Config</code>, <code>Reports</code>, and <code>Logs</code>, run:<br><code>Install-PC-Security-Toolkit.cmd --update</code></div>
+      </div>
+    </div>`;
+  $('modal').classList.add('open');
+  runCanaryAction('status');
+}
+setTimeout(applyHeaderPrefs, 50);
 function toggleAdvisorMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('voiceMicBtn');
@@ -1886,6 +1991,114 @@ async function inspectLocalIosBackup() {
     renderIosBackupResult();
   } catch (e) {
     if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting backup: ${esc(String(e))}</div>`;
+  }
+}
+
+let lastAndroidResult = null;
+function downloadAndroidBackupDoc() {
+  if (!lastAndroidResult || !lastAndroidResult.reports || !lastAndroidResult.reports.length) {
+    toast('Run Inspect Android Bug Reports first.');
+    return;
+  }
+  const r = lastAndroidResult;
+  const now = new Date().toLocaleString();
+  const feedSummary = (r.iocFeeds && r.iocFeeds.length)
+    ? r.iocFeeds.map(f => `${esc(f.name)} (${f.count.toLocaleString()})`).join(' + ')
+    : 'none loaded';
+  const rows = r.reports.map(b => {
+    if (b.error) return `<h2>Bug Report Error</h2><p>${esc(b.file)}: ${esc(b.error)}</p>`;
+    const hits = (b.iocMatches || []).length;
+    const banner = hits === 0
+      ? `<div style="background:#dcfce7;border:2px solid #16a34a;color:#14532d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>PASS &mdash; 0 Known Stalkerware/Spyware Matches Found</b> (${feedSummary})</div>`
+      : `<div style="background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>ALERT &mdash; ${hits} Threat Match(es): ${esc(b.iocMatches.join(', '))}</b></div>`;
+    const advHtml = (b.advisories && b.advisories.length)
+      ? `<h3>Security &amp; Privacy Advisories</h3><ul>${b.advisories.map(a => `<li><b>[${esc(a.severity)}] ${esc(a.title)}:</b> ${esc(a.detail)}</li>`).join('')}</ul>`
+      : '';
+    return `<h2>${esc(b.model)} (Android ${esc(b.androidVersion)})</h2>${banner}
+      <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:12px;">
+        <tr><th align="left" style="background:#f1f5f9;width:30%;">Security Patch</th><td>${esc(b.patchMessage)}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Packages Scanned</th><td>${b.packageCount}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Sideloaded Apps</th><td>${(b.sideloaded || []).length ? esc(b.sideloaded.join(', ')) : 'None detected'}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Accessibility Services</th><td>${(b.accessibilityApps || []).length ? esc(b.accessibilityApps.join(', ')) : 'None active'}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Device Admin Apps</th><td>${(b.adminApps || []).length ? esc(b.adminApps.join(', ')) : 'None detected'}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Threat Feeds</th><td>${feedSummary}</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Source File</th><td><code>${esc(b.file)}</code></td></tr>
+      </table>${advHtml}
+      <h3>Quick On-Device Android Settings Guide</h3>
+      <ul style="font-size:10pt;line-height:1.5;">
+        <li><b>Updates:</b> <i>Settings &rarr; System &rarr; Software update</i> &amp; <i>Google Play system update</i>.</li>
+        <li><b>Play Protect:</b> <i>Play Store &rarr; Profile &rarr; Play Protect &rarr; Scan</i>.</li>
+        <li><b>Special App Access:</b> <i>Settings &rarr; Apps &rarr; Special app access</i> (Install unknown apps, Device admin, Accessibility).</li>
+      </ul>`;
+  }).join('<hr>');
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>PC Security Toolkit - Android Bug Report</title><style>body{font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:11pt;color:#111827;margin:24px;}h1{color:#1e3a5f;border-bottom:2px solid #386ba1;padding-bottom:6px;}</style></head><body><h1>PC Security Toolkit &mdash; Android Bug Report Analysis</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only</p>${rows}</body></html>`;
+  const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Android-BugReport-${new Date().toISOString().slice(0, 10)}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('Downloaded Android Word report (.doc)');
+}
+async function analyzeAndroidBackupWithAI(idx) {
+  if (!lastAndroidResult || !lastAndroidResult.reports || !lastAndroidResult.reports[idx]) return;
+  const b = lastAndroidResult.reports[idx];
+  const feeds = (lastAndroidResult.iocFeeds || []).map(f => `${f.name} (${f.count})`).join(', ') || 'none';
+  const adv = (b.advisories || []).map(a => `${a.title}: ${a.detail}`).join(' | ') || 'none';
+  const userLabel = `🤖 Analyze ${b.model} (Android ${b.androidVersion}, ${b.packageCount} apps) with Local AI`;
+  const prompt = `You are a friendly, plain-English Android security advisor. Summarize this offline Android bug report in 3 short sections: (1) Overall Verdict, (2) Top 3 Actions on the Device (with exact Android Settings paths), and (3) Risk & Permission Review.\n\nScan data:\n- Device: ${b.model}, Android ${b.androidVersion}, Patch: ${b.patchMessage}\n- Threat feeds: ${feeds} | Matches: ${(b.iocMatches || []).join(', ') || '0'}\n- Sideloaded apps: ${(b.sideloaded || []).join(', ') || 'none'}\n- Accessibility services: ${(b.accessibilityApps || []).join(', ') || 'none'}\n- Device admins: ${(b.adminApps || []).join(', ') || 'none'}\n- Advisories: ${adv}`;
+  goTab('tab1');
+  const box = $('chatBox');
+  box.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(userLabel)}</div>`);
+  const wait = document.createElement('div'); wait.className = 'msg bot muted'; wait.textContent = '🤔 Asking local Ollama model to analyze Android bug report...';
+  box.appendChild(wait); box.scrollTop = box.scrollHeight;
+  try {
+    const j = await api('/api/ollama', { prompt });
+    wait.remove();
+    if (j && j.ok && j.answer) { appendBotAnswer(j.answer, `Local Ollama (${j.model || 'local'})`, false); return; }
+  } catch (e) { wait.remove(); }
+  appendBotAnswer(`Local Ollama did not respond. Quick summary for ${b.model}: ${(b.iocMatches || []).length} IOC matches, ${b.patchMessage}`, 'Offline Summary', true);
+}
+async function inspectLocalAndroidBackup() {
+  const box = $('androidBox');
+  const pathEl = $('androidPathInput');
+  const customPath = pathEl ? pathEl.value.trim() : '';
+  if (box) box.innerHTML = '<div class="muted small">Scanning local Android / Wear OS bug reports against all threat feeds...</div>';
+  try {
+    const r = await api('/api/android-backup-info', customPath ? { path: customPath } : {});
+    if (!r || !r.ok) {
+      if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect Android bug reports.')}</div>`;
+      return;
+    }
+    lastAndroidResult = r;
+    const feedBadges = (r.iocFeeds && r.iocFeeds.length)
+      ? r.iocFeeds.map(f => `<span class="badge badge-on">${esc(f.name)} (${f.count.toLocaleString()})</span>`).join(' ')
+      : '<span class="badge badge-info">No STIX2 feeds loaded</span>';
+    if (!r.reports || !r.reports.length) {
+      if (box) box.innerHTML = `<div class="row" style="gap:6px;margin-bottom:8px;">${feedBadges}</div><div class="finding LOW">No Android bug report <code>.zip</code> files found in <code>Downloads</code>, <code>Desktop</code>, or <code>%LOCALAPPDATA%\\PCSecurityToolkit\\AndroidReports</code>. Export a bug report (Developer options &rarr; Take bug report) and copy the <code>.zip</code> here, or paste its path above.</div>`;
+      return;
+    }
+    let html = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;"><div class="row" style="gap:6px;">${feedBadges}</div><button class="btn btn-sec btn-sm" onclick="downloadAndroidBackupDoc()">📄 Download Word Report (.doc)</button></div>`;
+    r.reports.forEach((b, idx) => {
+      if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.file)}</b>: ${esc(b.error)}</div>`; return; }
+      const hits = (b.iocMatches || []).length;
+      const cls = hits > 0 ? 'CRITICAL' : (b.patchOutdated ? 'MEDIUM' : 'LOW');
+      const badge = hits === 0 ? '<span class="badge badge-on">PASS &mdash; 0 Threats Found</span>' : `<span class="badge badge-off">ALERT &mdash; ${hits} Match(es)</span>`;
+      const advHtml = (b.advisories && b.advisories.length)
+        ? `<div class="small" style="margin-top:6px;padding:6px 8px;background:rgba(127,178,229,.07);border-radius:4px;"><b>Security &amp; Privacy Advisories:</b><ul style="margin:4px 0 0 18px;padding:0;">${b.advisories.map(a => `<li><b>${esc(a.title)}:</b> ${esc(a.detail)}</li>`).join('')}</ul></div>`
+        : '';
+      html += `<div class="finding ${cls}">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;"><b>${esc(b.model)} &mdash; Android ${esc(b.androidVersion)}</b><span class="row" style="gap:6px;">${badge}<button class="btn btn-sec btn-sm" onclick="analyzeAndroidBackupWithAI(${idx})">🤖 Ask Local AI</button></span></div>
+        <span class="small">Patch: <b>${esc(b.securityPatch)}</b> · Packages: <b>${b.packageCount}</b> · Sideloaded: <b>${(b.sideloaded || []).length}</b> · Accessibility: <b>${(b.accessibilityApps || []).length}</b> · Admins: <b>${(b.adminApps || []).length}</b></span><br>
+        <span class="small"><b>IOC matches:</b> ${hits === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))}</span>
+        ${advHtml}
+        <div class="small muted" style="margin-top:4px;">File: <code>${esc(b.file)}</code></div>
+      </div>`;
+    });
+    if (box) box.innerHTML = html;
+  } catch (e) {
+    if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting Android bug reports: ${esc(String(e))}</div>`;
   }
 }
 function startSpywareCheck() {

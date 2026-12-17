@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/spy-check`)
+
+- **Spy Check is now actually in the toolkit.** It and the network labels were built on 2026-12-11 and described in that day's entry below, but their code never reached main. Watch Mode now asks "Is someone watching my traffic?" about once a minute: fake Wi-Fi copies (evil twin), the router's address being taken over (ARP spoofing), new trusted root certificates, DNS changes and new network adapters. Everything is read-only and needs no admin. `WATCH MODE Windows.bat` option 7 and the tray menu label a network Home, School, Work or Public. Tests: `Tests/Spy Check Tests.ps1` and `Tests/Network Label Tests.ps1` (fake data, in CI).
+
 ## 2026-12-17 (unreleased, branch `build/flag-chat`)
 
 - **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
@@ -233,6 +237,17 @@ Builds on the merged integration (#16); nothing was reverted. Test evidence and 
 
 ## 2026-12-11 (unreleased)
 
+- Added Spy Check ("Is someone watching my traffic?") to Watch Mode, read-only and no admin (`Engine/Spy Check Library.ps1`, `Docs/Spy Check.md`):
+  - Evil twin / WiFi Pineapple: open or weaker copies of your Wi-Fi, open networks using a saved secured network's name, joining an open copy. Needs Windows location permission for Wi-Fi scanning; says so instead of failing.
+  - Risky saved open networks that join automatically.
+  - ARP spoofing: another device claiming the router's MAC address, or the router's MAC changing.
+  - New trusted root certificates, with known-bad (Superfish, eDellRoot), inspection-tool, security-product and policy-installed cases explained separately.
+  - DNS changes (quiet while a VPN is up) and new virtual network adapters.
+  - Learning week per network, each change reported once, two medium signs together become High, School/Work explanations for IT-installed certificates.
+- Added network labels (`Engine/Network Label Library.ps1`): Home, School, Work or Public per network, keyed on name plus router MAC; unlabelled networks are Public, and home-only features are refused elsewhere. Label from `WATCH MODE Windows.bat` > 7 or the tray menu.
+- Watch Mode tray menu: "This network is..." and "Test the alarm".
+- Added `Tests/Spy Check Tests.ps1` and `Tests/Network Label Tests.ps1` (fake data only) to CI.
+- Added `Docs/Master Build Plan.md`, the shared rulebook for building the next features with several AI assistants, with `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` pointers and build briefs.
 - Added Watch Mode (`WATCH MODE Windows.bat`, `Engine/Watch Mode.ps1`), a visible, read-only guard with a tray icon:
   - Camera: reads Windows' camera service log, which is how newer Windows 11 records camera starts, plus the consent-store usage record. It names the likely app, groups repeats, and alerts for apps not on the approved list (`Config/watch-approved.json`).
   - Microphone: reads Windows audio recording sessions, which give the exact program in real time. High for unsigned programs; signed Windows components are log-only.

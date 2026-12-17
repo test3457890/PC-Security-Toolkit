@@ -18,6 +18,7 @@ Start it with **`WATCH MODE Windows.bat`**. A shield icon appears near the clock
 | **Microphone** | Windows audio recording sessions (Core Audio): the **exact program**, in real time | A program not on your approved list starts recording (Medium); an **unsigned** program does (High). Signed parts of Windows are logged only. |
 | **Who your PC talks to** | Open TCP connections, the program that owns each one, its digital signature, plus **offline** country and network-owner data | A computer on the internet connects **in** to your PC; remote-control software is connected; an unsigned program, or one running from Temp/Downloads, talks to the internet; an unsigned program opens a port to the network (all High) |
 | **Changes** | Startup programs, services, scheduled tasks, accounts, Defender, firewall, hosts file, proxy, Remote Desktop, network-critical services, USB drives; every 1–2 min | Defender or firewall turned off; new admin account; Remote Desktop turned on; a Wi-Fi/network service set to Disabled (High). New startup program, service or task; hosts or proxy changed (Medium). |
+| **Spy Check** | Wi-Fi networks nearby and saved, the router's hardware address, root certificates, DNS, network adapters; about once a minute. See [Spy Check](Spy%20Check.md). | Open copy of your Wi-Fi (evil twin); another device pretending to be your router; dangerous certificate; two medium signs at once (High). New certificate, DNS change, router address changed (Medium). |
 
 Each alert says what it means and what to do. The same alert shows at most once an hour.
 

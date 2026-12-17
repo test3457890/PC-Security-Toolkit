@@ -4,6 +4,11 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/local-checks`)
+
+- **Run every check on your own PC.** `Tests/Run All Checks.ps1` runs the same checks as GitHub: every PowerShell suite listed in the workflow (read from the workflow, so the list stays current), the Python suite, an Engine parse, the ASCII rule and node --check on the page. It prints PASS or FAIL for each, and `-SkipPython` skips the 8-minute Python run.
+- **macOS test job removed.** The toolkit is Windows-first, and GitHub's Mac runners often stalled until they were cancelled without running a step, which held up every merge. The Python suite still runs on Ubuntu and Windows. `guest-http (macos-latest)` was also removed from main's required checks.
+
 ## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
 
 - **Stop phoning home now covers Russia too, the same way as China.**

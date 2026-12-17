@@ -164,6 +164,8 @@
   .finding.LOW { border-left-color: var(--accent); } .finding.OK { border-left-color: var(--green); }
 
   .chat-box { background: var(--code-bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 12px; height: 300px; overflow-y: auto; font-size: .86rem; margin-bottom: 10px; }
+  /* Country flag behind the Advisor chat: a veil in the theme's own colour keeps text readable. The flag stays put while messages scroll. */
+  .chat-box.has-flag { background-image: linear-gradient(color-mix(in srgb, var(--code-bg) 55%, transparent), color-mix(in srgb, var(--code-bg) 55%, transparent)), var(--chat-flag); background-size: cover; background-position: center; background-repeat: no-repeat; }
   .msg { margin-bottom: 10px; padding: 8px 12px; border-radius: var(--radius-sm); max-width: 92%; white-space: pre-wrap; }
   .msg.user { background: var(--accent-soft); margin-left: auto; }
   .msg.bot { background: var(--card); border: var(--bw) solid var(--border); }
@@ -1774,6 +1776,79 @@ async function runCanaryAction(action) {
     if (box) box.textContent = 'Error: ' + String(e);
   }
 }
+// ---------------- Country flag behind the Advisor chat ----------------
+// Simplified drawings made here (no downloads). Saved on this browser only.
+const flagStar = (cx, cy, r, fill, rot = 0) => {
+  const pts = [];
+  for (let i = 0; i < 10; i++) { const a = (Math.PI / 5) * i - Math.PI / 2 + rot; const rr = i % 2 ? r * 0.4 : r; pts.push((cx + rr * Math.cos(a)).toFixed(2) + ',' + (cy + rr * Math.sin(a)).toFixed(2)); }
+  return `<polygon points="${pts.join(' ')}" fill="${fill}"/>`;
+};
+const flagH = (...c) => c.map((col, i) => `<rect y="${(20 / c.length) * i}" width="30" height="${20 / c.length + 0.05}" fill="${col}"/>`).join('');
+const flagV = (...c) => c.map((col, i) => `<rect x="${(30 / c.length) * i}" width="${30 / c.length + 0.05}" height="20" fill="${col}"/>`).join('');
+const flagNordic = (bg, cross, inner) => `<rect width="30" height="20" fill="${bg}"/><rect x="8" width="${inner ? 6 : 4}" height="20" fill="${cross}"/><rect y="${inner ? 7 : 8}" width="30" height="${inner ? 6 : 4}" fill="${cross}"/>` +
+  (inner ? `<rect x="9.5" width="3" height="20" fill="${inner}"/><rect y="8.5" width="30" height="3" fill="${inner}"/>` : '');
+const flagUnion = `<svg x="0" y="0" width="15" height="10" viewBox="0 0 60 30" preserveAspectRatio="none"><clipPath id="ujt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ujt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></svg>`;
+const flagChakra = (() => { let s = '<circle cx="15" cy="10" r="2.6" fill="none" stroke="#000080" stroke-width="0.35"/><circle cx="15" cy="10" r="0.45" fill="#000080"/>'; for (let i = 0; i < 24; i++) { const a = Math.PI * 2 * i / 24; s += `<line x1="15" y1="10" x2="${(15 + 2.6 * Math.cos(a)).toFixed(2)}" y2="${(10 + 2.6 * Math.sin(a)).toFixed(2)}" stroke="#000080" stroke-width="0.12"/>`; } return s; })();
+const FLAGS = {
+  ar: { name: 'Argentina', svg: flagH('#74ACDF', '#fff', '#74ACDF') + '<circle cx="15" cy="10" r="1.6" fill="#F6B40E"/>' },
+  au: { name: 'Australia', svg: '<rect width="30" height="20" fill="#012169"/>' + flagUnion + flagStar(7.5, 15, 2.2, '#fff') + flagStar(22.5, 16.5, 1.1, '#fff') + flagStar(19, 9, 1.1, '#fff') + flagStar(22.5, 4, 1.1, '#fff') + flagStar(25.5, 8, 1.1, '#fff') + flagStar(24, 11, 0.6, '#fff') },
+  at: { name: 'Austria', svg: flagH('#ED2939', '#fff', '#ED2939') },
+  bd: { name: 'Bangladesh', svg: '<rect width="30" height="20" fill="#006A4E"/><circle cx="13.5" cy="10" r="5" fill="#F42A41"/>' },
+  be: { name: 'Belgium', svg: flagV('#000', '#FAE042', '#ED2939') },
+  br: { name: 'Brazil', svg: '<rect width="30" height="20" fill="#009C3B"/><polygon points="15,2 28,10 15,18 2,10" fill="#FFDF00"/><circle cx="15" cy="10" r="4.2" fill="#002776"/><path d="M11,9.2 Q15,8.2 19,11" stroke="#fff" stroke-width="0.6" fill="none"/>' },
+  ca: { name: 'Canada', svg: flagV('#D52B1E', '#fff', '#fff', '#D52B1E') + '<path d="M15,4 l1,2 1.6,-0.7 -0.5,3.2 2,-2 0.6,1.2 2,-0.4 -0.8,2.2 1,0.6 -3.6,3 0.4,1.4 -3.2,-0.5 v3 h-0.9 v-3 l-3.2,0.5 0.4,-1.4 -3.6,-3 1,-0.6 -0.8,-2.2 2,0.4 0.6,-1.2 2,2 -0.5,-3.2 1.6,0.7z" fill="#D52B1E"/>' },
+  cn: { name: 'China', svg: '<rect width="30" height="20" fill="#EE1C25"/>' + flagStar(5, 5, 3, '#FFFF00') + flagStar(10, 2, 1, '#FFFF00') + flagStar(12, 4, 1, '#FFFF00') + flagStar(12, 7, 1, '#FFFF00') + flagStar(10, 9, 1, '#FFFF00') },
+  co: { name: 'Colombia', svg: '<rect width="30" height="10" fill="#FCD116"/><rect y="10" width="30" height="5" fill="#003893"/><rect y="15" width="30" height="5" fill="#CE1126"/>' },
+  dk: { name: 'Denmark', svg: flagNordic('#C8102E', '#fff') },
+  eg: { name: 'Egypt', svg: flagH('#CE1126', '#fff', '#000') + '<circle cx="15" cy="10" r="1.5" fill="#C09300"/>' },
+  fi: { name: 'Finland', svg: flagNordic('#fff', '#002F6C') },
+  fr: { name: 'France', svg: flagV('#0055A4', '#fff', '#EF4135') },
+  de: { name: 'Germany', svg: flagH('#000', '#DD0000', '#FFCE00') },
+  gh: { name: 'Ghana', svg: flagH('#CE1126', '#FCD116', '#006B3F') + flagStar(15, 10, 3, '#000') },
+  gr: { name: 'Greece', svg: Array.from({ length: 9 }, (_, i) => `<rect y="${(20 / 9) * i}" width="30" height="${20 / 9 + 0.05}" fill="${i % 2 ? '#fff' : '#0D5EAF'}"/>`).join('') + '<rect width="11.1" height="11.1" fill="#0D5EAF"/><rect x="4.44" width="2.22" height="11.1" fill="#fff"/><rect y="4.44" width="11.1" height="2.22" fill="#fff"/>' },
+  in: { name: 'India', svg: flagH('#FF9933', '#fff', '#138808') + flagChakra },
+  id: { name: 'Indonesia', svg: flagH('#CE1126', '#fff') },
+  ie: { name: 'Ireland', svg: flagV('#169B62', '#fff', '#FF883E') },
+  il: { name: 'Israel', svg: '<rect width="30" height="20" fill="#fff"/><rect y="2" width="30" height="2.4" fill="#0038B8"/><rect y="15.6" width="30" height="2.4" fill="#0038B8"/><polygon points="15,6 18,11.2 12,11.2" fill="none" stroke="#0038B8" stroke-width="0.6"/><polygon points="15,13.5 18,8.3 12,8.3" fill="none" stroke="#0038B8" stroke-width="0.6"/>' },
+  it: { name: 'Italy', svg: flagV('#009246', '#fff', '#CE2B37') },
+  jp: { name: 'Japan', svg: '<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#BC002D"/>' },
+  mx: { name: 'Mexico', svg: flagV('#006847', '#fff', '#CE1126') + '<circle cx="15" cy="10" r="2.2" fill="#8C5A2B"/>' },
+  nl: { name: 'Netherlands', svg: flagH('#AE1C28', '#fff', '#21468B') },
+  nz: { name: 'New Zealand', svg: '<rect width="30" height="20" fill="#012169"/>' + flagUnion + [[22, 15.5], [19.5, 8.5], [23.5, 4], [26, 8]].map(([x, y]) => flagStar(x, y, 1.5, '#fff') + flagStar(x, y, 1, '#C8102E')).join('') },
+  ng: { name: 'Nigeria', svg: flagV('#008751', '#fff', '#008751') },
+  no: { name: 'Norway', svg: flagNordic('#BA0C2F', '#fff', '#00205B') },
+  pk: { name: 'Pakistan', svg: '<rect width="30" height="20" fill="#01411C"/><rect width="7.5" height="20" fill="#fff"/><circle cx="19" cy="10" r="5" fill="#fff"/><circle cx="20.6" cy="8.8" r="4.3" fill="#01411C"/>' + flagStar(22.5, 7.5, 1.6, '#fff', 0.5) },
+  ph: { name: 'Philippines', svg: '<rect width="30" height="10" fill="#0038A8"/><rect y="10" width="30" height="10" fill="#CE1126"/><polygon points="0,0 17.3,10 0,20" fill="#fff"/><circle cx="6" cy="10" r="2" fill="#FCD116"/>' + flagStar(1.8, 2.5, 0.8, '#FCD116') + flagStar(1.8, 17.5, 0.8, '#FCD116') + flagStar(14.5, 10, 0.8, '#FCD116') },
+  pl: { name: 'Poland', svg: flagH('#fff', '#DC143C') },
+  pt: { name: 'Portugal', svg: '<rect width="12" height="20" fill="#006600"/><rect x="12" width="18" height="20" fill="#FF0000"/><circle cx="12" cy="10" r="3.6" fill="#FFCC00"/><circle cx="12" cy="10" r="2.2" fill="#fff" stroke="#FF0000" stroke-width="0.6"/>' },
+  ru: { name: 'Russia', svg: flagH('#fff', '#0039A6', '#D52B1E') },
+  es: { name: 'Spain', svg: '<rect width="30" height="20" fill="#AA151B"/><rect y="5" width="30" height="10" fill="#F1BF00"/>' },
+  se: { name: 'Sweden', svg: flagNordic('#006AA7', '#FECC00') },
+  ch: { name: 'Switzerland', svg: '<rect width="30" height="20" fill="#DA291C"/><rect x="13.2" y="4.5" width="3.6" height="11" fill="#fff"/><rect x="9.5" y="8.2" width="11" height="3.6" fill="#fff"/>' },
+  th: { name: 'Thailand', svg: '<rect width="30" height="20" fill="#A51931"/><rect y="3.33" width="30" height="13.34" fill="#F4F5F8"/><rect y="6.67" width="30" height="6.66" fill="#2D2A4A"/>' },
+  tr: { name: 'Turkey', svg: '<rect width="30" height="20" fill="#E30A17"/><circle cx="11" cy="10" r="5" fill="#fff"/><circle cx="12.25" cy="10" r="4" fill="#E30A17"/>' + flagStar(17.2, 10, 2.2, '#fff', -Math.PI / 10) },
+  ua: { name: 'Ukraine', svg: flagH('#0057B7', '#FFD700') },
+  gb: { name: 'United Kingdom', svg: flagUnion.replace('width="15" height="10"', 'width="30" height="20"') },
+  us: { name: 'United States', svg: Array.from({ length: 13 }, (_, i) => `<rect y="${(20 / 13) * i}" width="30" height="${20 / 13 + 0.05}" fill="${i % 2 ? '#fff' : '#B22234'}"/>`).join('') +
+    '<rect width="12" height="10.77" fill="#3C3B6E"/>' + Array.from({ length: 9 }, (_, r) => Array.from({ length: r % 2 ? 5 : 6 }, (_, c) => flagStar(1 + c * 2 + (r % 2), 0.9 + r * 1.12, 0.45, '#fff')).join('')).join('') },
+  vn: { name: 'Vietnam', svg: '<rect width="30" height="20" fill="#DA251D"/>' + flagStar(15, 10, 5, '#FFFF00') }
+};
+function flagDataUrl(id) {
+  const f = FLAGS[id]; if (!f) return '';
+  return 'url("data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20" preserveAspectRatio="none">${f.svg}</svg>`) + '")';
+}
+function setChatFlag(id, quiet) {
+  const box = $('chatBox'); if (!box) return;
+  if (!FLAGS[id]) id = '';
+  box.classList.toggle('has-flag', !!id);
+  box.style.setProperty('--chat-flag', id ? flagDataUrl(id) : 'none');
+  try { localStorage.setItem('pcst-chat-flag', id); } catch (e) {}
+  if (!quiet) toast(id ? `Chat background: ${FLAGS[id].name} flag` : 'Chat background: plain');
+}
+function chatFlagOptions(cur) {
+  return '<option value="">Plain (no flag)</option>' + Object.entries(FLAGS).sort((a, b) => a[1].name.localeCompare(b[1].name))
+    .map(([id, f]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+}
 function setLoaderStyle(style) {
   const s = ['bar', 'dots', 'ring', 'retro', 'vista'].includes(style) ? style : 'bar';
   document.documentElement.dataset.loader = s;
@@ -1793,6 +1868,11 @@ try {
   const savedSb = localStorage.getItem('pcst-scrollbar-style');
   if (savedSb && savedSb !== 'default') document.documentElement.dataset.scrollbar = savedSb;
 } catch (e) {}
+(function restoreChatFlag() {
+  let f = ''; try { f = localStorage.getItem('pcst-chat-flag') || ''; } catch (e) {}
+  if (!f) return;
+  if ($('chatBox')) setChatFlag(f, true); else document.addEventListener('DOMContentLoaded', () => setChatFlag(f, true));
+})();
 async function switchDiagLogView(mode) {
   const pre = $('diagLogPreview');
   if (!pre) return;
@@ -1900,6 +1980,9 @@ function openSettingsHub() {
               <option value="slim"${curSb === 'slim' ? ' selected' : ''}>Slim Minimal</option>
               <option value="accent"${curSb === 'accent' ? ' selected' : ''}>Accent Colored</option>
             </select>
+          </label>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;">Advisor chat background:
+            <select onchange="setChatFlag(this.value)" style="padding:4px 8px;">${chatFlagOptions((() => { try { return localStorage.getItem('pcst-chat-flag') || ''; } catch (e) { return ''; } })())}</select>
           </label>
         </div>
         <div class="pcst-loader" style="margin-top:8px;padding:8px 12px;">

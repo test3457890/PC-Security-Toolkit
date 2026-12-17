@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/flag-chat`)
+
+- **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
+
 ## 2026-12-17 (unreleased, branch `build/score-ring`)
 
 - **Score ring drawn as a real circle.** The CSS gradient ring rendered with flattened, jagged edges. It is now an SVG circle (grey track plus a coloured arc that fills to the score), smooth at any size and zoom.

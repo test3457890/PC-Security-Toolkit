@@ -89,6 +89,11 @@ foreach ($m in [regex]::Matches($iss, 'Filename: "\{app\}\\([^"]+)"')) { Assert 
 Assert ($iss -match 'Install Steps\.ps1' -and $iss -match 'Uninstall Steps\.ps1' -and $iss -match 'RemoveUserData') 'runs install steps, uninstall steps, and offers "Remove my settings and logs"'
 Assert ($iss -match 'MB_DEFBUTTON2') 'keeping your data is the default answer'
 
+Write-Host '== one-file installer keeps your data on update ==' -ForegroundColor Cyan
+$cmdSrc = Get-Content -LiteralPath (Join-Path $root 'Install-PC-Security-Toolkit.cmd') -Raw
+$keepList = [regex]::Match($cmdSrc, '\$preserveDirs = @\(([^)]*)\)').Groups[1].Value
+foreach ($d in (Get-InstallDataFolders)) { Assert ($keepList -match [regex]::Escape("'$d'")) "update keeps: $d" }
+Assert ($keepList -notmatch "'Engine'|'Installer'|'Docs'") 'update never keeps (and so never freezes) program folders'
 Write-Host '== workflow and code rules ==' -ForegroundColor Cyan
 $wf = Get-Content -LiteralPath (Join-Path $root '.github\workflows\build-installer.yml') -Raw
 Assert ($wf -match '(?m)^permissions:\s*\r?\n\s+contents: read') 'build workflow is read-only'

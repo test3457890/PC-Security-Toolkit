@@ -122,13 +122,18 @@ try {
             $stagedApp = $extractedDirs[0].FullName
             Test-InstalledApp $stagedApp
 
-            # Preserve user data folders on update
-            $preserveDirs = @('Reports', 'Config', 'Logs')
+            # Preserve user data folders on update: your reports, settings, logs, recovery backups and
+            # the big downloads you chose (offline voice, GeoIP, MAC makers, adb tools). Keep in step with
+            # Get-InstallDataFolders in Installer\Install Steps.ps1 (a test checks this).
+            $preserveDirs = @('Reports', 'Config', 'Logs', 'Backups', 'Tools\Offline Voice', 'Tools\GeoIP', 'Tools\MacVendors', 'Tools\adb', 'Tools\androidqf')
             if (Test-Path -LiteralPath $appDir -PathType Container) {
                 foreach ($sub in $preserveDirs) {
                     $existingSub = Join-Path $appDir $sub
                     if (Test-Path -LiteralPath $existingSub -PathType Container) {
-                        Copy-Item -LiteralPath $existingSub -Destination (Join-Path $stagedApp $sub) -Recurse -Force
+                        $dest = Join-Path $stagedApp $sub
+                        New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+                        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+                        Copy-Item -LiteralPath $existingSub -Destination $dest -Recurse -Force
                     }
                 }
                 $backupDir = Join-Path $stage 'previous-app'

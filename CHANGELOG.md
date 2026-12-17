@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/installer-keep-data`)
+
+- **Fix: updating with the one-file installer no longer deletes your Backups or downloads.** Found while testing the update path: `Install-PC-Security-Toolkit.cmd --update` kept Reports, Config and Logs but threw away `Backups` (the Network Guard and Recovery snapshots) and the downloads you chose (`Tools\Offline Voice`, `GeoIP`, `MacVendors`, `adb`, `androidqf`). It now keeps them all. Checked on a scratch copy with the old and new installer side by side, and `Tests/Installer Tests.ps1` now fails if the keep list ever drifts from the setup wizard's data folders.
+
 ## 2026-12-17 (unreleased, branch `build/bait-vm-and-sac`)
 
 - **Tested on a real PC; two fixes.** Network bait worked end to end on the owner's PC: a High alert within a second, and the go-offline countdown was cancelled. But the knock came from the Docker Desktop/WSL virtual machine on the same PC (MAC 00-15-5D), and the alert called it just *a device*. Knocks from Microsoft virtual network cards are now named *a virtual machine on this PC* and are **Medium**, with no go-offline countdown, since Wi-Fi off would not stop them. The installer was **blocked by Smart App Control**, which refuses every unsigned program with no Run anyway. `Docs/Install and Update.md` now explains this and says never to turn Smart App Control off. Signing the installer is the real fix (owner decision).

@@ -42,7 +42,14 @@ Right-click the shield icon > **Network bait (Home only)** > **Turn on (admin, o
 - **This was me** (in the same menu) trusts that device's hardware address, for example your
   phone running a network-scanner app like Fing. It will not alert again.
 
-Connections from this PC itself never alert.
+Connections from this PC itself never alert. A knock from a virtual machine on this PC (WSL,
+Docker Desktop, Hyper-V or Windows Sandbox; hardware address starting 00-15-5D) is a **Medium**
+alert named "a virtual machine on this PC". It has no go-offline countdown, because switching
+Wi-Fi off would not stop something running on the same PC.
+
+Tested on a real PC (2026-12-17): with the network labelled Home and the firewall rule added, a
+connection to the fake printer from the Docker Desktop Linux VM raised an alert within a second.
+The go-offline countdown appeared and was cancelled, and the PC stayed online.
 
 ## Turn it off
 

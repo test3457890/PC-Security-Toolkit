@@ -1,6 +1,10 @@
 # Install and update
 
-## Install (setup wizard)
+## Easiest: the one-file installer (no admin, no signing)
+
+On any Windows 10 or 11 PC, including ones with Smart App Control on: download `Install-PC-Security-Toolkit.cmd` from the project page (choose **Download raw file**) and double-click it. It downloads the official main branch from GitHub and sets the toolkit up in your own user folder. Run it again later to update.
+
+## Optional: the setup wizard (unsigned)
 
 1. Get `PC Security Toolkit Setup.exe` and `SHA256SUMS.txt` from the person who gave you the
    toolkit. There is no public download yet.
@@ -21,6 +25,12 @@ file is harmful.
 
 - Only continue if you got the file from someone you trust **and** the fingerprint matches.
 - Click **More info**, then **Run anyway**.
+- If Windows says **"Smart App Control blocked an app that may be unsafe"** (or "An Application
+  Control policy has blocked this file"), Smart App Control is on. It blocks every unsigned
+  program and has no Run anyway button. **Do not turn Smart App Control off**: once it is off,
+  Windows only lets you turn it back on by resetting the PC. Use the ZIP folder until the installer
+  is signed. (Tested 2026-12-17 on a Windows 11 PC with Smart App Control on: the unsigned
+  installer was blocked, the ZIP copy kept working.)
 - If there is no **Run anyway** button, your PC's settings (or the school or work IT) block
   unsigned programs. Ask them, or use the ZIP folder instead.
 

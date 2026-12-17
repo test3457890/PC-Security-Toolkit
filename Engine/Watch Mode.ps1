@@ -342,8 +342,8 @@ function Watch-NetworkBait {
             }
             $txt = Get-NetworkBaitAlertText $entry.Bait $v.Ip $mac $device
             $script:BaitLastTouch = @{ Ip = $v.Ip; Mac = $mac; Time = Get-Date }
-            $script:Summary.Flags += "$((Get-Date).ToString('HH:mm')) [High] $($txt.Title)"
-            Write-WatchEvent 'Bait' 'High' $txt.Title $txt.Why $txt.Fix ([ordered]@{ RemoteAddress = $v.Ip; Mac = $mac; Port = $entry.Bait.port; Bait = $entry.Bait.id }) "bait|$($v.Ip)|$($entry.Bait.id)" $null
+            $script:Summary.Flags += "$((Get-Date).ToString('HH:mm')) [$($txt.Severity)] $($txt.Title)"
+            Write-WatchEvent 'Bait' $txt.Severity $txt.Title $txt.Why $txt.Fix ([ordered]@{ RemoteAddress = $v.Ip; Mac = $mac; Port = $entry.Bait.port; Bait = $entry.Bait.id }) "bait|$($v.Ip)|$($entry.Bait.id)" $null
         }
     }
 }

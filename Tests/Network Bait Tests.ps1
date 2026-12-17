@@ -42,6 +42,11 @@ $t3 = Get-NetworkBaitAlertText $bait '192.168.1.66' '' $null
 Assert ($t3.Title -match '^a device at 192\.168\.1\.66' -and $t3.Fix -match 'This was me' -and $t3.Fix -match 'evidence') 'unknown device: plain words and what to do'
 Assert ($t3.Fix -notmatch '(?i)hack|attack back|block them') 'never suggests attacking back'
 
+$vm = Get-NetworkBaitAlertText $bait '172.20.223.98' '00-15-5D-A6-1F-E0' $null
+Assert ($vm.Severity -eq 'Medium' -and $vm.Title -match 'virtual machine on this PC' -and $vm.Fix -match 'This was me') 'WSL/Docker/Hyper-V virtual machine: named as such, Medium (no go-offline countdown)'
+Assert ((Get-NetworkBaitAlertText $bait '192.168.1.66' 'AA-BB-CC-00-00-66' $null).Severity -eq 'High') 'a real device on the network stays High'
+Assert ((Test-LocalVirtualMac '00:15:5d:01:02:03') -and -not (Test-LocalVirtualMac '00-15-5E-01-02-03') -and -not (Test-LocalVirtualMac '')) 'virtual-card check matches only 00-15-5D'
+
 Write-Host '== firewall rule ==' -ForegroundColor Cyan
 $s = Get-NetworkBaitSetupScript @(9100, 554, 9100, 0, 70000)
 Assert ($s -match 'LocalPort 554,9100 ' -and $s -match '-RemoteAddress LocalSubnet' -and $s -match '-Direction Inbound -Action Allow') 'local subnet only, valid ports, no duplicates'

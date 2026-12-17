@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/bait-vm-and-sac`)
+
+- **Tested on a real PC; two fixes.** Network bait worked end to end on the owner's PC: a High alert within a second, and the go-offline countdown was cancelled. But the knock came from the Docker Desktop/WSL virtual machine on the same PC (MAC 00-15-5D), and the alert called it just *a device*. Knocks from Microsoft virtual network cards are now named *a virtual machine on this PC* and are **Medium**, with no go-offline countdown, since Wi-Fi off would not stop them. The installer was **blocked by Smart App Control**, which refuses every unsigned program with no Run anyway. `Docs/Install and Update.md` now explains this and says never to turn Smart App Control off. Signing the installer is the real fix (owner decision).
+
 ## 2026-12-17 (unreleased, branch `build/phase0-safe-install`)
 
 - **Safe install (Phase 0).** New Inno Setup installer (`Installer/PC Security Toolkit.iss`). It installs per-machine to Program Files and adds Start menu shortcuts (Start Here, Watch Mode, Network Rescue, Recovery Mode, Check for updates) and an uninstall entry. `Installer/Install Steps.ps1` is a list of named one-time steps, each with an Undo: the install record, and making only the data folders writable. Uninstall keeps your Logs, Reports, Config and Backups (moved to `%LOCALAPPDATA%\PC Security Toolkit\Kept after uninstall`) unless you choose to remove them. `Engine/Update Check.ps1` asks before updating and checks SHA-256 against the release's `SHA256SUMS.txt`; it refuses on any mismatch. CI (`build-installer.yml`) builds the installer and SHA256SUMS, really installs and uninstalls it on the throwaway runner, and uploads them as an artifact. It never publishes a Release. New tests: `Tests/Installer Tests.ps1` (in CI).

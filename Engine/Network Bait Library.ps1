@@ -44,9 +44,24 @@ function Get-NetworkBaitVerdict([string]$RemoteIp, [string[]]$OwnIps, [string]$R
 }
 
 # Plain words for the alert. $Device: what Home Network knows (Name, Maker, Type), or $null.
+# Microsoft's virtual network cards (Hyper-V, WSL, Docker Desktop, Windows Sandbox) use 00-15-5D.
+# A knock from one of those comes from a virtual machine on THIS PC, not from your home network.
+function Test-LocalVirtualMac([string]$Mac) {
+    return ((([string]$Mac -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()) -like '00155D*')
+}
+
 function Get-NetworkBaitAlertText($Bait, [string]$Ip, [string]$Mac, $Device) {
+    if (Test-LocalVirtualMac $Mac) {
+        return @{
+            Severity = 'Medium'
+            Title    = "a virtual machine on this PC ($Ip) touched the $($Bait.name.ToLower())"
+            Why      = "$($Bait.why) The knock came from a virtual machine running on this PC (WSL, Docker Desktop, Hyper-V or Windows Sandbox), hardware address $Mac. Going offline would not stop it, so this is not a High alert."
+            Fix      = 'If you were testing or ran a network scanner inside WSL or Docker, use "This was me". If not, check what runs in WSL (wsl -l -v) and Docker Desktop, and stop anything you do not recognise.'
+        }
+    }
     $who = if ($Device -and $Device.Name) { "'$($Device.Name)'" } elseif ($Device -and $Device.Maker -and $Device.Maker -ne 'Unknown maker') { "a $($Device.Maker) device" } else { 'a device' }
     return @{
+        Severity = 'High'
         Title = "$who at $Ip touched the $($Bait.name.ToLower())"
         Why   = "$($Bait.why) Something on your home network is looking around. Address $Ip$(if ($Mac) { ", hardware address $Mac" })."
         Fix   = 'If it was you (for example a network app like Fing on your phone), use "This was me". If not: change your Wi-Fi password, check your router''s device list, and save an evidence report.'

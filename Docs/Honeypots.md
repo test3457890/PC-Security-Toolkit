@@ -10,12 +10,15 @@ Find them in **Privacy & Network > Honeypots**.
 
 | Decoy | Where | Trips when |
 |---|---|---|
-| 3 fake files: "passwords", "crypto wallet seed", "tax return SSN" | `Documents\Old Backups (do not delete)` | any program opens one |
+| 7 fake files: "passwords", "crypto wallet seed", "tax return SSN", "bank statements", "passport and driver's license scan", "Chrome passwords export", "old server key (id_rsa)" | `Documents\Old Backups (do not delete)` | any program opens one |
+| 1 ransomware early-warning file, "!0000 Read me first", which sorts first | the top of `Documents` | any program opens it (ransomware usually reads in name order) |
 | 1 fake "wallet recovery words" file | Desktop | any program opens it |
 | A fake saved PuTTY server login with a fake password | `HKCU\Software\SimonTatham\PuTTY\Sessions\prod-db-server` | any program reads it |
 | A disabled account `admin_backup` with a long random password nobody knows | Windows accounts | anyone tries to sign in with it, on this PC or over the network |
 
-Every decoy file says inside that it is a decoy. None of them hold real data.
+Every decoy file says inside that it is a decoy. None of them hold real data. Fake values (account names, ids) are random letters made at setup, so they differ on every PC and work nowhere. All file names end in `.txt`, so Explorer thumbnails and previews never open them.
+
+**Never in a synced folder.** If Documents or the Desktop is synced by OneDrive, Dropbox, Google Drive or iCloud, the decoys go to `%USERPROFILE%\Old Backups (do not delete)` instead. A cloud copy would leave the PC, and the sync app would read every decoy. **Remove honeypots** also cleans up the places earlier versions used.
 
 ## Why it costs nothing while you work
 
@@ -48,7 +51,9 @@ user name chosen by an attacker never reaches a command line.
    - **Not sure, decide later**
 
    A countdown runs while it waits.
-5. **Block** adds a Windows Firewall rule named `Toolkit Quarantine App <name>` (the program
+   The window also has **Go offline now**: Wi-Fi and Bluetooth turn off, the same as airplane mode. Turn them back on in Quick Settings.
+5. The alert history records the program's **SHA-256 fingerprint**, taken at once. Bait alerts appear in Watch Mode's **Save an evidence report** ([Defend buttons](Defend%20Buttons.md)).
+6. **Block** adds a Windows Firewall rule named `Toolkit Quarantine App <name>` (the program
    loses the network, both directions) or `Toolkit Quarantine IP <address>` (a device that
    tried the decoy account over the network). Nothing is deleted. No process is killed.
    Windows programs, Explorer, PowerShell and cmd are never blocked. A block is only ever one

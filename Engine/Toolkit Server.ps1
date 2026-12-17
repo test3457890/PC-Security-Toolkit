@@ -1422,7 +1422,7 @@ try {
                     $hpSettings = Read-JsonFile (Join-Path $configDir 'honeypot settings.json')
                     Send-Json $res @{
                         ok = $true; installed = [bool]($hpState -and $hpTask); partial = [bool](($hpState -or $hpTask) -and -not ($hpState -and $hpTask)); outdated = $hpOutdated
-                        catalog = @(Get-HoneypotCatalog ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')))
+                        catalog = @(Get-HoneypotCatalog ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')) $env:USERPROFILE (Get-HoneypotSyncRoots @{ OneDrive = $env:OneDrive; OneDriveConsumer = $env:OneDriveConsumer; OneDriveCommercial = $env:OneDriveCommercial } $env:USERPROFILE))
                         alerts = @($hpAlerts | Select-Object -First 15); quarantine = @($hpQuar | Where-Object { $_.active })
                         settings = @{ autoQuarantine = [bool]($hpSettings -and $hpSettings.autoQuarantine); countdown = (Get-CountdownSeconds $hpSettings) }
                     }
@@ -1434,6 +1434,7 @@ try {
                     # Setup writes state to the locked folder; Remove reads it from wherever it is.
                     $hpStateFile = if ([string]$body.action -eq 'remove') { Get-HoneypotDataFile 'honeypots.json' } else { Join-Path (Get-HoneypotHome $env:ProgramData).state 'honeypots.json' }
                     $hpPaths = @{ documents = [Environment]::GetFolderPath('MyDocuments'); desktop = [Environment]::GetFolderPath('Desktop'); engineDir = $engineDir
+                                  userProfile = $env:USERPROFILE; syncRoots = @(Get-HoneypotSyncRoots @{ OneDrive = $env:OneDrive; OneDriveConsumer = $env:OneDriveConsumer; OneDriveCommercial = $env:OneDriveCommercial } $env:USERPROFILE)
                                   programData = $env:ProgramData; requestDir = $logDir; configDir = $configDir; sourceHashes = $hpHashes
                                   stateFile = $hpStateFile; userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
                                   userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name; system32 = [Environment]::SystemDirectory }
@@ -1452,7 +1453,7 @@ try {
                 }
                 '/api/honeypot-test' {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
-                    $first = @(Get-HoneypotDecoyFiles ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')))[0].path
+                    $first = @(Get-HoneypotDecoyFiles ([Environment]::GetFolderPath('MyDocuments')) ([Environment]::GetFolderPath('Desktop')) $env:USERPROFILE (Get-HoneypotSyncRoots @{ OneDrive = $env:OneDrive; OneDriveConsumer = $env:OneDriveConsumer; OneDriveCommercial = $env:OneDriveCommercial } $env:USERPROFILE))[0].path
                     if (-not (Test-Path -LiteralPath $first)) { Send-Json $res @{ ok = $false; message = 'Set up the honeypots first.' }; break }
                     # Opening a decoy from the toolkit (powershell.exe) trips it for real; powershell is never blocked.
                     $null = [IO.File]::ReadAllText($first)

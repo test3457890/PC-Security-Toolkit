@@ -97,9 +97,23 @@ function Read-WatchEvents([string]$LogDir, [int]$Days = 2) {
     return $out
 }
 
+# Honeypot (bait) alerts are written by the alert task in ProgramData; readable by the user.
+function Read-BaitEvents([int]$Days = 2) {
+    $f = Join-Path $env:ProgramData 'PC Security Toolkit\Honeypots\State\honeypot alerts.jsonl'
+    if (-not (Test-Path -LiteralPath $f)) { return @() }
+    $since = (Get-Date).AddDays(-$Days)
+    return @(Get-Content -LiteralPath $f -Tail 500 -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } |
+        Where-Object { $_ -and $_.status -ne 'ignored' -and $_.time -and ([datetime]$_.time) -ge $since } | ForEach-Object {
+            [pscustomobject]@{
+                Time = ([datetime]$_.time).ToString('s'); Type = 'Bait'; Severity = 'High'
+                Title = "Bait touched: $($_.summary)"; Why = "Outcome: $($_.status)$(if ($_.wentOffline) { ', went offline' })"
+                Data = [ordered]@{ Path = [string]$_.event.processName; Ip = $(if ($_.event.ipAddress -and $_.event.ipAddress -ne '-') { [string]$_.event.ipAddress } else { '' }); Decoy = [string]$_.event.objectName }
+            } })
+}
+
 function Save-EvidenceReport([string]$LogDir, [string]$Network, [string]$Label) {
     $hash = { param($p) if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { $null } }
-    $r = New-EvidenceReport (Read-WatchEvents $LogDir) $env:COMPUTERNAME $Network $Label (Get-Date) $hash
+    $r = New-EvidenceReport (@(Read-WatchEvents $LogDir) + @(Read-BaitEvents) | Sort-Object Time) $env:COMPUTERNAME $Network $Label (Get-Date) $hash
     $dir = Join-Path $LogDir 'Evidence'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $base = Join-Path $dir ("evidence-{0}" -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))

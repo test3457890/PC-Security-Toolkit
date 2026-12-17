@@ -19,7 +19,28 @@ $cat = @(Get-HoneypotCatalog $docs $desk)
 Assert ($cat.Count -eq 3) 'three kinds of honeypot'
 Assert ((@($cat | ForEach-Object { $_.id }) -join ',') -eq 'files,registry,account') 'ids'
 $files = @(Get-HoneypotDecoyFiles $docs $desk)
-Assert ($files.Count -eq 4) 'four decoy files'
+Assert ($files.Count -eq 9) 'nine decoy files'
+$names = @($files | ForEach-Object { [IO.Path]::GetFileName($_.path) })
+foreach ($want in 'bank-statements', 'passport', 'chrome-passwords-export', 'id_rsa', 'wallet-recovery') { Assert (@($names | Where-Object { $_ -match [regex]::Escape($want) }).Count -eq 1) "bait: $want" }
+Assert (@($names | Where-Object { $_ -notmatch '\.txt$' }).Count -eq 0) 'every decoy ends in .txt (no thumbnails or previews read them)'
+Assert (@($files | Where-Object { $_.path -like ([IO.Path]::Combine($docs, '!0000*')) }).Count -eq 1) 'ransomware canary sorts first at the top of Documents'
+Assert (@($files | Where-Object { $_.content -match '\{RANDOM\}' }).Count -ge 4) 'fake credentials get random values at setup'
+Assert (@($files | Where-Object { $_.content -match '(?i)BEGIN (RSA|OPENSSH) PRIVATE KEY|\b\d{3}-\d{2}-\d{4}\b' }).Count -eq 0) 'no real-looking key or SSN in any decoy'
+# Synced folders: the cloud copy would leave the PC, so decoys go to a local folder instead.
+$envs = @{ OneDrive = 'C:\Users\Fake\OneDrive'; OneDriveConsumer = 'C:\Users\Fake\OneDrive' }
+$roots = Get-HoneypotSyncRoots $envs 'C:\Users\Fake'
+Assert ($roots -contains 'C:\Users\Fake\OneDrive' -and $roots -contains 'C:\Users\Fake\Dropbox') 'sync roots from OneDrive variables and common folders'
+Assert (Test-HoneypotSyncedPath 'C:\Users\Fake\OneDrive\Documents' $roots) 'OneDrive Documents is synced'
+Assert (Test-HoneypotSyncedPath 'D:\Sync\OneDrive - Contoso\Desktop' @()) 'business OneDrive folder recognised by name'
+Assert (-not (Test-HoneypotSyncedPath 'C:\Users\Fake\Documents' $roots)) 'local Documents is not synced'
+Assert (-not (Test-HoneypotSyncedPath 'C:\Users\Fake\OneDriveBackupNotes' $roots)) 'a folder merely starting with OneDrive is not synced'
+$sf = @(Get-HoneypotDecoyFiles 'C:\Users\Fake\OneDrive\Documents' 'C:\Users\Fake\OneDrive\Desktop' 'C:\Users\Fake' $roots)
+Assert (@($sf | Where-Object { Test-HoneypotSyncedPath $_.path $roots }).Count -eq 0) 'synced Documents and Desktop: no decoy in a synced folder'
+Assert ($sf.Count -eq 9 -and @($sf | Where-Object { $_.path -like 'C:\Users\Fake\Old Backups (do not delete)\*' }).Count -eq 8) 'decoys moved to a local folder in the profile'
+$lf = @(Get-HoneypotDecoyFiles 'C:\Users\Fake\Documents' 'C:\Users\Fake\Desktop' 'C:\Users\Fake' $roots)
+Assert (@($lf | Where-Object { $_.path -eq 'C:\Users\Fake\Desktop\wallet-recovery-words.txt' }).Count -eq 1) 'local Desktop still gets its decoy'
+$legacy = Get-HoneypotLegacyPaths $docs $desk
+Assert ($legacy.Count -eq 4) 'legacy paths for clean removal'
 Assert (@($files | Where-Object { $_.content -notmatch 'Decoy file placed by PC Security Toolkit' }).Count -eq 0) 'every decoy says it is a decoy'
 Assert (@($files | Where-Object { $_.path -notlike "$docs\*" -and $_.path -notlike "$desk\*" }).Count -eq 0) 'decoys only in Documents and Desktop'
 

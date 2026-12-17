@@ -71,6 +71,9 @@ jobs:
       - name: Network bait tests (fake data, opens no port)
         shell: powershell
         run: '& "./Tests/Network Bait Tests.ps1"'
+      - name: Home Network tests (fake data, no network)
+        shell: powershell
+        run: '& "./Tests/Home Network Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

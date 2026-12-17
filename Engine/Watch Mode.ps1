@@ -38,6 +38,7 @@ $RootDir   = Split-Path -Parent $EngineDir
 . (Join-Path $EngineDir 'Defend Library.ps1')
 . (Join-Path $EngineDir 'Defend Actions.ps1')
 . (Join-Path $EngineDir 'Network Bait Library.ps1')
+. (Join-Path $EngineDir 'Home Network Reader.ps1')
 
 $LogDir      = Join-Path $RootDir "Reports\Watch Mode\$env:COMPUTERNAME"
 $ConfigDir   = Join-Path $RootDir 'Config'
@@ -97,6 +98,8 @@ $script:BaitListeners = @{}
 $script:BaitTick = 0
 $script:BaitHome = $false
 $script:BaitLastTouch = $null
+$script:HomeTick = 0
+$script:HomeLast = $null
 $script:LastAlertAction = $null
 $script:InCountdown = $false
 $script:PendingOffline = $null
@@ -345,6 +348,21 @@ function Watch-NetworkBait {
     }
 }
 
+# Home Network (Phase 3): on a network labelled Home only, read Windows' neighbour table about once
+# a minute (passive: no ping, no scan) and say when a new device joins. Refuses on other networks.
+function Watch-HomeNetwork {
+    $script:HomeTick++
+    if (-not $script:FirstPass -and ($script:HomeTick % 12) -ne 6) { return }
+    $r = Invoke-HomeWatchPass
+    $script:HomeLast = $r
+    if (-not $r.Ok) { return }
+    foreach ($f in $r.Findings) {
+        if ($f.Severity -eq 'Info') { Write-WatchEvent 'Home' 'Info' $f.Title $f.Why '' ([ordered]@{ Ip = $f.Ip; Mac = $f.Mac }) $null; continue }
+        $script:Summary.Changes += "$((Get-Date).ToString('HH:mm')) [$($f.Severity)] $($f.Title)"
+        Write-WatchEvent 'Home' $f.Severity $f.Title $f.Why $f.Fix ([ordered]@{ Ip = $f.Ip; Mac = $f.Mac; Network = $r.Network }) "home|$($f.Mac)" $null
+    }
+}
+
 function Write-WatchError([string]$Part, $Err) {
     $msg = "$($Part): $($Err.Exception.Message)"
     if (Test-AlertAllowed $script:ErrorState $msg (Get-Date) 60) { Write-WatchEvent 'Error' 'Info' $msg '' '' $null }
@@ -357,6 +375,7 @@ function Invoke-WatchPass {
     try { Watch-Changes } catch { Write-WatchError 'Change watcher' $_ }
     try { Watch-SpyCheck } catch { Write-WatchError 'Spy check' $_ }
     try { Watch-NetworkBait } catch { Write-WatchError 'Network bait' $_ }
+    try { Watch-HomeNetwork } catch { Write-WatchError 'Home network' $_ }
     $script:FirstPass = $false
 }
 
@@ -576,6 +595,8 @@ $miBait.add_DropDownOpening({
 })
 [void]$miBait.DropDownItems.Add('...')
 [void]$menu.Items.Add($miBait)
+$miHome = $menu.Items.Add('Devices on my home network')
+$miHome.add_Click({ Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $EngineDir 'Home Network.ps1')`" -Scan" })
 $miTest = $menu.Items.Add('Test the alarm')
 $miPause = $menu.Items.Add('Pause')
 [void]$menu.Items.Add('-')

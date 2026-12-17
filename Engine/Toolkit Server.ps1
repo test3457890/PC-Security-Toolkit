@@ -39,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Bloatware Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -52,6 +52,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Launch Policy.ps1')
 . (Join-Path $PSScriptRoot 'Honeypot Policy.ps1')
 . (Join-Path $PSScriptRoot 'Phone Home Policy.ps1')
+. (Join-Path $PSScriptRoot 'Bloatware Policy.ps1')
 . (Join-Path $PSScriptRoot 'Family Schedule.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
@@ -454,6 +455,20 @@ function Get-HoneypotDataFile([string]$Name) {
     $legacy = Join-Path $logDir $Name
     if (Test-Path -LiteralPath $legacy) { return $legacy }
     return $locked
+}
+
+# Bloatware Check: desktop programs (with their uninstall commands) and removable Store apps.
+function Get-BloatwareScan([bool]$Fresh) {
+    if (-not $Fresh -and $script:bloatCache -and ((Get-Date) - $script:bloatCache.at).TotalMinutes -lt 5) { return $script:bloatCache }
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    $apps = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName } | ForEach-Object {
+        @{ key = [string]$_.PSChildName; name = [string]$_.DisplayName; publisher = [string]$_.Publisher; uninstall = [string]$_.UninstallString } })
+    $store = @(); try { $store = @(Get-AppxPackage -ErrorAction Stop | Where-Object { -not $_.IsFramework } | ForEach-Object { @{ name = [string]$_.Name; nonRemovable = [bool]$_.NonRemovable } }) } catch {}
+    $uninstall = @{}; foreach ($a in $apps) { $uninstall['app:' + $a.key] = $a.uninstall }
+    $wpbtValue = $null; try { $wpbtValue = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name DisableWpbtExecution -ErrorAction Stop).DisableWpbtExecution } catch {}
+    $wpbt = Get-WpbtStatus $wpbtValue (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\wpbbin.exe'))
+    $script:bloatCache = @{ at = Get-Date; found = @(Find-Bloatware $apps $store); uninstall = $uninstall; wpbt = $wpbt }
+    return $script:bloatCache
 }
 
 function Get-PhoneHomeFindings([bool]$Fresh) {
@@ -1337,6 +1352,32 @@ try {
                     if ([string]$body.action -eq 'allow') { Send-Json $res (Start-Elevated (Get-PhoneHomeUnblockScript $phApp.vendor) 'Allow internet.ps1' "letting $($phApp.vendor) apps online again"); break }
                     if (-not @($phApp.exes).Count) { Send-Json $res @{ ok = $false; message = "No program files found for $($phApp.vendor)." }; break }
                     Send-Json $res (Start-Elevated (Get-PhoneHomeBlockScript $phApp.vendor $phApp.exes) 'Block internet.ps1' "blocking $($phApp.vendor) apps from the internet")
+                    break
+                }
+                '/api/bloatware' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $bw = Get-BloatwareScan ([bool]$body.fresh)
+                    Send-Json $res @{ ok = $true; items = @($bw.found); wpbt = $bw.wpbt }
+                    break
+                }
+                '/api/bloatware-remove' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $bw = Get-BloatwareScan $false
+                    $bwKeys = @($body.keys | ForEach-Object { [string]$_ })
+                    # Only items the scan itself found can be removed: the page sends keys, never commands.
+                    $bwPick = @($bw.found | Where-Object { $bwKeys -contains $_.key })
+                    if (-not $bwPick.Count) { Send-Json $res @{ ok = $false; message = 'Tick at least one item first.' }; break }
+                    $bwScript = Get-BloatwareRemoveScript $bwPick $bw.uninstall
+                    if (-not $bwScript) { Send-Json $res @{ ok = $false; message = 'Those need removing in Settings > Apps > Installed apps.' }; break }
+                    $script:bloatCache = $null
+                    Send-Json $res (Start-Elevated $bwScript 'Remove bloatware.ps1' "removing $($bwPick.Count) bloatware item(s)")
+                    break
+                }
+                '/api/bloatware-wpbt' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $wpBlock = [string]$body.action -ne 'allow'
+                    $script:bloatCache = $null
+                    Send-Json $res (Start-Elevated (Get-WpbtScript $wpBlock) 'Firmware reinstalls.ps1' $(if ($wpBlock) { 'stopping firmware reinstalls' } else { 'allowing firmware reinstalls' }))
                     break
                 }
                 '/api/phone-home-ai' {

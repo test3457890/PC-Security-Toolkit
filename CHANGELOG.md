@@ -4,6 +4,9 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/bloatware`)
+
+- **Bloatware check** (Privacy & Network). Finds trial antivirus, preinstalled games and streaming apps, driver updaters, PC cleaners, toolbars and apps from companies in China or Russia. Each item says honestly whether it sells your data, sends it abroad, shows adverts or is just clutter. Tick and remove through Verified Run (Store apps for all users; desktop programs open their own uninstaller). Drivers, PC-maker update tools and Windows parts are never listed. Also detects and can switch off firmware reinstalls (WPBT). Logic in `Engine/Bloatware Policy.ps1`, tests in `Tests/Bloatware Policy Tests.ps1` (run in CI), guide in `Docs/Bloatware Check.md`.
 ## 2026-12-17 (unreleased, branch `build/win7-theme`)
 
 - **Windows 7 Aero theme.** A new theme in Pick a Theme; the existing themes are unchanged. It gives the dashboard a blue Windows 7 desktop, white windows with glass title bars, glossy grey buttons that glow blue on hover, a dark glass taskbar for the tabs, Windows 7 list headers, text boxes and balloon-style notices, Aero-framed dialogs, the green Windows 7 progress bar and Windows 7 scrollbars. The theme id is `aero`, because saved theme names are letters only.

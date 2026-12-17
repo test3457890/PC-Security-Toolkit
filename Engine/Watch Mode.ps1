@@ -595,6 +595,8 @@ $miBait.add_DropDownOpening({
 })
 [void]$miBait.DropDownItems.Add('...')
 [void]$menu.Items.Add($miBait)
+$miShred = $menu.Items.Add('Shred a file (asks first)...')
+$miShred.add_Click({ Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $EngineDir 'File Shredder.ps1')`"" })
 $miHome = $menu.Items.Add('Devices on my home network')
 $miHome.add_Click({ Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $EngineDir 'Home Network.ps1')`" -Scan" })
 $miTest = $menu.Items.Add('Test the alarm')

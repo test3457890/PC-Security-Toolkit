@@ -1,0 +1,168 @@
+<#
+  File Shredder.ps1 - overwrite a file with random data, then delete it. Asks first, every time.
+
+  Use:
+    powershell -NoProfile -ExecutionPolicy Bypass -File "Engine\File Shredder.ps1"                  (pick files in a window)
+    powershell -NoProfile -ExecutionPolicy Bypass -File "Engine\File Shredder.ps1" "C:\path\file.txt"
+    ... -Preview            shows what would happen and changes nothing
+    ... -Passes 3           overwrite 1 to 3 times (default 1; one random pass is enough on modern drives)
+    ... -InstallSendTo      adds right-click > Send to > "Shred this file" for your account (no admin)
+    ... -RemoveSendTo       removes it
+  Nothing is shredded without you clicking Yes in the confirmation window (default answer: No).
+  Only the file NAME and result are written to Logs\Shredder\shredder.log (never the folder).
+  -LibraryOnly loads the functions only (tests use it).
+#>
+param(
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)][string[]]$Path,
+    [int]$Passes = 1,
+    [switch]$Preview, [switch]$InstallSendTo, [switch]$RemoveSendTo, [switch]$LibraryOnly
+)
+
+$EngineDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+$RootDir = Split-Path -Parent $EngineDir
+. (Join-Path $EngineDir 'File Shredder Library.ps1')
+
+# ------------------------------------------------------------------------------ reader
+function Get-ShredInfo([string]$File) {
+    $info = @{ Exists = $false; IsFolder = $false; IsLink = $false; IsDriveRoot = $false; Length = 0; HardLinks = 1; IsReadOnly = $false; IsSynced = $false; DriveKind = 'Unknown' }
+    try {
+        $full = [IO.Path]::GetFullPath($File)
+        if ($full.TrimEnd('\').Length -le 3) { $info.Exists = $true; $info.IsDriveRoot = $true; return $info }
+        $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+        $info.Exists = $true
+        $info.IsFolder = [bool]$item.PSIsContainer
+        $info.IsLink = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($item.LinkType -in 'SymbolicLink', 'Junction')
+        if ($info.IsFolder -or $info.IsLink) { return $info }
+        $info.Length = [long]$item.Length
+        $info.IsReadOnly = [bool]($item.Attributes -band [IO.FileAttributes]::ReadOnly)
+        if ($item.LinkType -eq 'HardLink') { $info.HardLinks = @($item.Target).Count + 1 }
+        $syncRoots = @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial,
+                       (Join-Path $env:USERPROFILE 'Dropbox'), (Join-Path $env:USERPROFILE 'Google Drive'),
+                       (Join-Path $env:USERPROFILE 'iCloudDrive'), (Join-Path $env:USERPROFILE 'iCloud Drive')) | Where-Object { $_ }
+        foreach ($r in $syncRoots) { if (Test-ShredPathUnder $full $r) { $info.IsSynced = $true } }
+        $letter = $full.Substring(0, 1)
+        $di = New-Object IO.DriveInfo $letter
+        if ($di.DriveType -eq 'Removable') { $info.DriveKind = 'Removable' }
+        else {
+            try {
+                $disk = Get-Partition -DriveLetter $letter -ErrorAction Stop | Get-Disk -ErrorAction Stop
+                $pd = Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.DeviceId -eq [string]$disk.Number } | Select-Object -First 1
+                if ($pd) { $info.DriveKind = switch ([string]$pd.MediaType) { 'SSD' { 'SSD' } 'HDD' { 'HDD' } default { 'Unknown' } } }
+            } catch { }
+        }
+    } catch { }
+    return $info
+}
+
+function Get-ShredContext {
+    return @{
+        ProtectedRoots = Get-ShredProtectedRoots @{ SystemRoot = $env:SystemRoot; ProgramFiles = $env:ProgramFiles; 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)}; ProgramData = $env:ProgramData; SystemDrive = $env:SystemDrive } $RootDir
+        UserProfile    = $env:USERPROFILE
+    }
+}
+
+# ------------------------------------------------------------------------------ the action
+# Overwrites then deletes ONE file. No question is asked here: the caller must have asked.
+# -OverwriteOnly keeps the (overwritten, emptied) file so tests can look at it.
+function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnly) {
+    $plan = $null
+    try {
+        $full = [IO.Path]::GetFullPath($File)
+        $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+        if ($item.PSIsContainer) { return @{ Ok = $false; Message = 'That is a folder.' } }
+        $len = [long]$item.Length
+        $plan = Get-ShredPlan $full $Passes $len
+        if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) { $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) }
+        $fs = New-Object IO.FileStream($full, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::None, 1048576, [IO.FileOptions]::WriteThrough)
+        try {
+            if ($len -gt 0) {
+                $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
+                $buf = New-Object byte[] 1048576
+                for ($pass = 1; $pass -le $plan.Passes; $pass++) {
+                    $fs.Position = 0; $left = $len
+                    while ($left -gt 0) {
+                        $n = [int][Math]::Min($left, $buf.Length)
+                        $rng.GetBytes($buf)
+                        $fs.Write($buf, 0, $n); $left -= $n
+                    }
+                    $fs.Flush($true)
+                }
+                $rng.Dispose()
+            }
+            if (-not $OverwriteOnly) { $fs.SetLength(0); $fs.Flush($true) }
+        } finally { $fs.Dispose() }
+        if ($OverwriteOnly) { return @{ Ok = $true; Message = 'Overwritten (kept as is, for the test).'; Length = $len } }
+        $dir = Split-Path -Parent $full
+        $renamed = Join-Path $dir (Get-ShredRandomName)
+        try { [IO.File]::Move($full, $renamed) } catch { $renamed = $full }
+        [IO.File]::Delete($renamed)
+        return @{ Ok = $true; Message = 'Shredded.'; Length = $len }
+    } catch [System.IO.IOException] {
+        return @{ Ok = $false; Message = "Could not shred it. Another program is probably using the file. Close it and try again. ($($_.Exception.Message))" }
+    } catch [System.UnauthorizedAccessException] {
+        return @{ Ok = $false; Message = 'Windows did not allow it (the file or folder is protected). Nothing was changed.' }
+    } catch {
+        return @{ Ok = $false; Message = "Could not shred it: $($_.Exception.Message)" }
+    }
+}
+
+function Write-ShredLog([string]$File, [long]$Length, [string]$Result) {
+    try {
+        $dir = Join-Path $RootDir 'Logs\Shredder'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Add-Content -LiteralPath (Join-Path $dir 'shredder.log') -Value (Get-ShredLogLine (Get-Date) $File $Length $Result) -Encoding UTF8
+    } catch { }
+}
+
+# ------------------------------------------------------------------------------ Send to
+function Install-ShredSendTo([string]$ScriptPath) {
+    $sc = Get-ShredSendToShortcut ([Environment]::GetFolderPath('SendTo')) $ScriptPath
+    $ws = New-Object -ComObject WScript.Shell
+    $l = $ws.CreateShortcut($sc.Path); $l.TargetPath = $sc.Target; $l.Arguments = $sc.Arguments; $l.WorkingDirectory = $RootDir
+    $l.Description = 'Overwrite and delete this file (asks first)'; $l.Save()
+    return $sc.Path
+}
+function Remove-ShredSendTo {
+    $sc = Get-ShredSendToShortcut ([Environment]::GetFolderPath('SendTo')) ''
+    if (Test-Path -LiteralPath $sc.Path) { Remove-Item -LiteralPath $sc.Path -Force; return $true }
+    return $false
+}
+
+if ($LibraryOnly) { return }
+
+# ------------------------------------------------------------------------------ main
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$script = Join-Path $EngineDir 'File Shredder.ps1'
+
+if ($InstallSendTo) { Write-Host "Added: $(Install-ShredSendTo $script)"; Write-Host 'Right-click a file > Send to > "Shred this file (PC Security Toolkit)". It always asks first.'; return }
+if ($RemoveSendTo) { if (Remove-ShredSendTo) { Write-Host 'Removed the Send to entry.' } else { Write-Host 'There was no Send to entry.' }; return }
+
+if (-not $Path -or -not @($Path | Where-Object { $_ }).Count) {
+    $dlg = New-Object System.Windows.Forms.OpenFileDialog
+    $dlg.Title = 'Pick the file(s) to shred (permanently destroyed after you confirm)'; $dlg.Multiselect = $true; $dlg.CheckFileExists = $true
+    if ($dlg.ShowDialog() -ne 'OK') { Write-Host 'No file picked. Nothing was changed.'; return }
+    $Path = @($dlg.FileNames)
+}
+
+$ctx = Get-ShredContext
+$results = @(); $exit = 0
+foreach ($f in @($Path | Where-Object { $_ })) {
+    $info = Get-ShredInfo $f
+    $ok = Test-ShredAllowed $f $info $ctx.ProtectedRoots $ctx.UserProfile
+    if (-not $ok.Ok) { $results += "NOT SHREDDED  $([IO.Path]::GetFileName($f)): $($ok.Why)"; $exit = 2; continue }
+    $warn = Get-ShredWarnings $info
+    $n = (Get-ShredPlan $f $Passes $info.Length).Passes
+    if ($Preview) {
+        Write-Host "`n$f ($(Format-ShredSize $info.Length))"; (Get-ShredPlan $f $Passes $info.Length).Steps | ForEach-Object { Write-Host "  - $_" }; $warn | ForEach-Object { Write-Host "  ! $_" }
+        continue
+    }
+    $answer = [System.Windows.Forms.MessageBox]::Show((Get-ShredConfirmText $f $info $warn $n), 'PC Security Toolkit - Shred file?', 'YesNo', 'Warning', 'Button2')
+    if ($answer -ne 'Yes') { $results += "Skipped (you said No)  $([IO.Path]::GetFileName($f))"; continue }
+    $r = Invoke-ShredFile $f $n
+    Write-ShredLog $f $info.Length $(if ($r.Ok) { 'SHREDDED' } else { 'FAILED' })
+    $results += $(if ($r.Ok) { "Shredded  $([IO.Path]::GetFileName($f))" } else { "FAILED  $([IO.Path]::GetFileName($f)): $($r.Message)"; $exit = 1 })
+}
+if ($Preview) { Write-Host "`nPreview only. Nothing was changed."; $results | ForEach-Object { Write-Host $_ }; exit $exit }
+if ($results.Count) { [void][System.Windows.Forms.MessageBox]::Show(($results -join "`n"), 'PC Security Toolkit - File shredder', 'OK', 'Information') }
+exit $exit

@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/file-shredder`)
+
+- **File shredder.** Overwrites one file with random data (1 to 3 passes), cuts it to nothing, renames it and deletes it. Always asks first with a Yes/No window whose default is No. Start it from the shield icon (**Shred a file (asks first)...**), from right-click > Send to (optional, `-InstallSendTo`, no admin), or the command line (`-Preview` changes nothing). Refuses Windows, program, ProgramData and toolkit files, profile data, drive roots, folders, links and shares; a file in use is left intact. Warns about SSDs and USB sticks, cloud-synced folders, hard links and copies in the Recycle Bin or backups. The local log keeps the file name only. New: `Engine/File Shredder.ps1`, `Engine/File Shredder Library.ps1` (pure rules), `Tests/File Shredder Tests.ps1` (in CI), `Docs/File Shredder.md`.
+
 ## 2026-12-17 (unreleased, branch `build/bait-vm-and-sac`)
 
 - **Tested on a real PC; two fixes.** Network bait worked end to end on the owner's PC: a High alert within a second, and the go-offline countdown was cancelled. But the knock came from the Docker Desktop/WSL virtual machine on the same PC (MAC 00-15-5D), and the alert called it just *a device*. Knocks from Microsoft virtual network cards are now named *a virtual machine on this PC* and are **Medium**, with no go-offline countdown, since Wi-Fi off would not stop them. The installer was **blocked by Smart App Control**, which refuses every unsigned program with no Run anyway. `Docs/Install and Update.md` now explains this and says never to turn Smart App Control off. Signing the installer is the real fix (owner decision).

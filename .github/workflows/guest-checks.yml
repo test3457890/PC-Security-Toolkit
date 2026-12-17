@@ -65,6 +65,9 @@ jobs:
       - name: Spy check tests (fake data, temp file only)
         shell: powershell
         run: '& "./Tests/Spy Check Tests.ps1"'
+      - name: Defend button tests (fake data, changes nothing)
+        shell: powershell
+        run: '& "./Tests/Defend Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

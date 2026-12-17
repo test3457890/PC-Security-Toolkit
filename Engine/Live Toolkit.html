@@ -1711,16 +1711,30 @@ function selectIosBackupIdx(val) {
   if (isNaN(selectedIosBackupIdx)) selectedIosBackupIdx = -1;
   renderIosBackupResult();
 }
-function analyzeIosBackupWithAI(idx) {
+async function analyzeIosBackupWithAI(idx) {
   if (!lastIosBackupResult || !lastIosBackupResult.backups || !lastIosBackupResult.backups[idx]) return;
   const b = lastIosBackupResult.backups[idx];
   const feeds = (lastIosBackupResult.iocFeeds || []).map(f => `${f.name} (${f.count})`).join(', ') || 'none';
   const notes = (b.privacyNotes || []).map(n => `${n.title}: ${n.detail}`).join(' | ');
   const appNames = (b.appItems || []).map(a => a.name).slice(0, 65).join(', ');
-  const q = `Review this local iPhone backup summary and give practical, plain-English privacy and security advice: Device ${b.deviceName} (${b.productType}), iOS ${b.iosVersion} (status: ${(b.iosStatus && b.iosStatus.message) || 'unknown'}), Encrypted: ${b.encrypted ? 'Yes' : 'No'}, Threat feeds checked: ${feeds}, Stalkerware matches: ${(b.iocMatches || []).length}, Deep Manifest.db unlocked: ${(b.deepScan && b.deepScan.unlocked) ? 'Yes (' + b.deepScan.totalFiles + ' files, ' + b.deepScan.configProfiles.length + ' profile entries, ' + (b.deepScan.manifestIocMatches || []).length + ' hits)' : 'No'}, Automated notes: ${notes}. Installed apps (${b.appCount}): ${appNames}.`;
+  const userLabel = `🤖 Analyze ${b.deviceName} (iOS ${b.iosVersion}, ${b.appCount} apps) with Local AI`;
+  const prompt = `You are a friendly, plain-English mobile security advisor. Analyze this real local iPhone backup scan and give a clear, practical response with 3 short sections: (1) Overall Verdict, (2) Top 3 Actions to Take on the iPhone (include exact iOS Settings paths like Settings > General > Software Update and Settings > Face ID & Passcode > Stolen Device Protection), and (3) Privacy & App Review (note any beta/TestFlight or high-tracking apps, and clearly note that Lockdown Mode should be left OFF for everyday users because it breaks normal message attachments and links unless targeted by state-level spyware).\n\nScan data:\n- Device: ${b.deviceName} (${b.productType})\n- iOS: ${b.iosVersion} (${(b.iosStatus && b.iosStatus.message) || 'status unknown'})\n- Encrypted backup: ${b.encrypted ? 'Yes' : 'No'}\n- Threat feeds checked: ${feeds}\n- App-list stalkerware matches: ${(b.iocMatches || []).length}\n- Deep Manifest.db unlocked: ${(b.deepScan && b.deepScan.unlocked) ? 'Yes (' + b.deepScan.totalFiles + ' files, ' + b.deepScan.domainCount + ' domains, ' + b.deepScan.configProfiles.length + ' profile entries, ' + (b.deepScan.manifestIocMatches || []).length + ' domain matches)' : 'No'}\n- Automated advisories: ${notes}\n- Installed apps (${b.appCount}): ${appNames}`;
   goTab('tab1');
-  $('chatInput').value = q;
-  sendChat();
+  const box = $('chatBox');
+  box.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(userLabel)}</div>`);
+  const wait = document.createElement('div'); wait.className = 'msg bot muted'; wait.textContent = '🤔 Asking local Ollama model to analyze your iPhone backup...';
+  box.appendChild(wait); box.scrollTop = box.scrollHeight;
+  try {
+    const j = await api('/api/ollama', { prompt });
+    wait.remove();
+    if (j && j.ok && j.answer) {
+      appendBotAnswer(j.answer, `Local Ollama (${j.model || 'local'})`, false);
+      return;
+    }
+  } catch (e) { wait.remove(); }
+  // Fallback if Ollama is offline
+  const fallback = `Local Ollama did not respond (make sure Ollama is running on port 11434).\n\nQuick summary for ${b.deviceName} (iOS ${b.iosVersion}):\n• Threat feeds (${feeds}): ${(b.iocMatches || []).length} matches found.\n• iOS Status: ${(b.iosStatus && b.iosStatus.message) || 'Check Settings > General > Software Update'}.\n• Key next steps: Update iOS, check Settings > Face ID & Passcode > Stolen Device Protection, review Settings > Privacy & Security permissions for social apps, and leave Lockdown Mode OFF unless you are specifically targeted by state-level spyware.`;
+  appendBotAnswer(fallback, 'Offline Summary', true);
 }
 function downloadIosBackupDoc() {
   if (!lastIosBackupResult || !lastIosBackupResult.backups || !lastIosBackupResult.backups.length) {
@@ -1769,6 +1783,14 @@ function downloadIosBackupDoc() {
         <tr><th align="left" style="background:#f1f5f9;">Local Backup Folder</th><td><code>${esc(b.folder)}</code></td></tr>
       </table>
       ${notesHtml}
+      <h3>Quick On-Device Settings Guide (What Backups Cannot Check)</h3>
+      <ul style="font-size:10pt;line-height:1.5;">
+        <li><b>Software Update:</b> <i>Settings &rarr; General &rarr; Software Update</i> — turn on Automatic Updates and Security Responses.</li>
+        <li><b>Stolen Device Protection (Recommended for everyone):</b> <i>Settings &rarr; Face ID &amp; Passcode &rarr; Stolen Device Protection</i> — turn ON so a thief with your passcode cannot take over your Apple Account.</li>
+        <li><b>Find My:</b> <i>Settings &rarr; [Your Name] &rarr; Find My &rarr; Find My iPhone</i> — keep ON with Send Last Location enabled.</li>
+        <li><b>Safety Check &amp; App Permissions:</b> <i>Settings &rarr; Privacy &amp; Security &rarr; Safety Check</i> to review who sees your location, plus check Microphone, Camera, and Tracking per app.</li>
+        <li><b>Lockdown Mode (Leave OFF for everyday use):</b> Only turn on Lockdown Mode if you believe you are personally targeted by advanced state-level spyware. For normal users, Lockdown Mode breaks message attachments, link previews, and some cross-platform texting with Android contacts.</li>
+      </ul>
       <h3>Installed Apps (${b.appCount})</h3>
       <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:10pt;">
         <thead><tr style="background:#f1f5f9;"><th align="left" style="width:42px;">#</th><th align="left" style="width:36%;">App Name</th><th align="left">Apple Bundle ID</th></tr></thead>

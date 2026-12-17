@@ -74,6 +74,10 @@ $hpEvent = @{
 $verdict = Get-HoneypotVerdict $hpEvent ([Environment]::SystemDirectory)
 $id = ([guid]::NewGuid().ToString('N')).Substring(0, 12)
 $record = [ordered]@{ id = $id; time = $hpEvent.time; event = $hpEvent }
+# Evidence: the fingerprint of the program that touched the decoy, taken now, before it can change.
+if ($hpEvent.processName -and $hpEvent.processName -match '^[A-Za-z]:\\' -and (Test-Path -LiteralPath $hpEvent.processName -PathType Leaf)) {
+    try { $record.programSha256 = (Get-FileHash -LiteralPath $hpEvent.processName -Algorithm SHA256).Hash } catch { }
+}
 
 if ($verdict.ignore) {
     $record.status = 'ignored'; $record.reason = $verdict.reason
@@ -112,8 +116,27 @@ try {
 } catch {}
 $record.severity = $verdict.severity; $record.summary = $verdict.summary; $record.ai = $ai
 
-# ---------------------------------------------------------------------------- Ask, with a countdown
-$settings = Read-JsonFile $settingsFile
+# ---------------------------------------------------------------------------- Go offline (button only)
+function Get-AwaitedWinRt($AsyncOp, [Type]$ResultType) {
+    $m = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+    $task = $m.MakeGenericMethod($ResultType).Invoke($null, @($AsyncOp)); [void]$task.Wait(10000); return $task.Result
+}
+function Set-HoneypotRadiosOff {
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $null = [Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
+        if ([string](Get-AwaitedWinRt ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])) -ne 'Allowed') { return $false }
+        $n = 0
+        foreach ($r in (Get-AwaitedWinRt ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]))) {
+            if ([string]$r.Kind -notin 'WiFi', 'Bluetooth', 'MobileBroadband') { continue }
+            if ([string](Get-AwaitedWinRt ($r.SetStateAsync([Windows.Devices.Radios.RadioState]::Off)) ([Windows.Devices.Radios.RadioAccessStatus])) -eq 'Allowed') { $n++ }
+        }
+        return ($n -gt 0)
+    } catch { return $false }
+}
+$script:wentOffline = $false
+
+# ---------------------------------------------------------------------------- Ask, with a countdown$settings = Read-JsonFile $settingsFile
 $auto = [bool]($settings -and $settings.autoQuarantine)
 $seconds = Get-CountdownSeconds $settings
 $target = $verdict.quarantine
@@ -122,7 +145,7 @@ try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $form = New-Object Windows.Forms.Form
     $form.Text = 'PC Security Toolkit - honeypot alert'; $form.TopMost = $true; $form.StartPosition = 'CenterScreen'
-    $form.Width = 560; $form.Height = 330; $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
+    $form.Width = 560; $form.Height = 375; $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
     $label = New-Object Windows.Forms.Label
     $label.Left = 16; $label.Top = 14; $label.Width = 520; $label.Height = 200; $label.Font = New-Object Drawing.Font('Segoe UI', 10)
     $what = "[$($verdict.severity)] $($verdict.summary)"
@@ -142,6 +165,13 @@ try {
     }
     $later = New-Object Windows.Forms.Button; $later.Text = 'Not sure - decide later'; $later.Left = 374; $later.Top = 245; $later.Width = 160
     $later.Add_Click({ $script:choice = 'later'; $form.Close() }); $form.Controls.Add($later)
+    # Go offline: Wi-Fi and Bluetooth off through Windows' own radio switch (the same as airplane mode).
+    $offline = New-Object Windows.Forms.Button; $offline.Text = 'Go offline now (Wi-Fi and Bluetooth off)'; $offline.Left = 16; $offline.Top = 285; $offline.Width = 518
+    $offline.Add_Click({
+        $script:wentOffline = Set-HoneypotRadiosOff
+        $offline.Enabled = $false
+        $offline.Text = if ($script:wentOffline) { 'Offline: Wi-Fi and Bluetooth are off. Turn them back on in Quick Settings.' } else { 'Could not switch the radios: use Airplane mode in Quick Settings.' }
+    }); $form.Controls.Add($offline)
     $script:remaining = $seconds
     $timerText = { if ($target -and $auto) { "Blocks automatically in $script:remaining s unless you answer." } elseif ($target) { "Closes in $script:remaining s. Auto-block is off, so nothing will be blocked." } else { "Closes in $script:remaining s." } }
     $countLabel.Text = & $timerText
@@ -152,6 +182,7 @@ try {
     $timer.Stop(); $form.Dispose()
 } catch { $choice = 'timeout' }
 $choice = $script:choice
+$record.wentOffline = [bool]$script:wentOffline
 
 # ---------------------------------------------------------------------------- Quarantine (reversible)
 $doBlock = $target -and ($choice -eq 'block' -or ($choice -eq 'timeout' -and $auto))

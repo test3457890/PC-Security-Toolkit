@@ -102,7 +102,7 @@ Phases with no dependency on each other may run at the same time.
 | 1 | Spy check | Claude | Gemini | – | **merged** (#42) |
 | 2 | Defend buttons | Claude | ChatGPT | 1 | **merged** (#43) |
 | 3 | Home Network | Gemini | Claude | – | not started |
-| 4 | Bait | Claude | Gemini and ChatGPT | 1, 2, 3 | waiting for 3 |
+| 4 | Bait | Claude | Gemini and ChatGPT | 1, 2, 3 | file bait in review; network bait next |
 | 5 | Router checks | ChatGPT | Gemini | 3 | waiting for 3 |
 | 6 | Family | decide later | | all | later |
 | – | Security review of everything | Gemini | | 0–5 | later |

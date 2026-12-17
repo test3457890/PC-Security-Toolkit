@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/phase4-file-bait`)
+
+- **More bait (Phase 4, files).** The honeypots add fake bank statements, a passport and driver's license scan, a Chrome password export, an old SSH key and a ransomware early-warning file at the top of Documents. That is 9 decoy files in all, with random fake values made at setup. **Decoys never go in a synced folder:** if Documents or the Desktop is in OneDrive, Dropbox, Google Drive or iCloud, they go to a local folder in your profile, and Remove also cleans up the old places. The alert window has **Go offline now** (Wi-Fi and Bluetooth off), records the touching program's SHA-256, and bait alerts are part of the Defend evidence report. Existing setups show **Re-arm honeypots** to pick up the new decoys. Network bait follows in its own pull request.
+
 ## 2026-12-17 (unreleased, branch `build/build-plan-docs`)
 
 - **The Master Build Plan is in the repo.** `Docs/Master Build Plan.md`, the per-AI instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the Phase 0 and Phase 3 build briefs were written on 2026-12-11 but never reached main. The plan now has a status column: Phase 1 Spy Check merged, Phase 2 Defend buttons merged. It also records two owner decisions: Windows first, and Claude may merge its own pull requests after every required check passes.

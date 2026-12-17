@@ -564,12 +564,14 @@
           <div id="appleChecklist"></div>
           <p class="small muted">Everything here uses Apple's own settings on the device, so it is fully within Apple's rules. Your ticks are saved in this browser. Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
         </div>
-        <div class="card" data-mgroup="apple">
-          <h2><span class="h-left">🕵️ iPhone & iPad Spyware Check <button class="info-btn" onclick="showInfo('mvt')">i</button></span></h2>
-          <p class="small">Checks a backup of your device for signs of known spyware (like Pegasus) with <b>Amnesty International's Mobile Verification Toolkit</b>. It only reads your own backup: nothing on the phone is changed.</p>
-          <div class="finding LOW"><b>1.</b> Install Apple's free <b>Apple Devices</b> app <button class="btn btn-sec btn-sm" onclick="openThing('apple-devices')">🛒 Open Microsoft Store</button></div>
-          <div class="finding LOW"><b>2.</b> Plug in the iPhone/iPad, tap <b>Trust</b>. In Apple Devices tick <b>Encrypt local backup</b> (pick a password you'll remember), then <b>Back Up Now</b>.</div>
-          <div class="finding LOW"><b>3.</b> <button class="btn btn-primary btn-sm" onclick="startSpywareCheck()">🕵️ Start spyware check</button> <span class="small muted">Uses Ubuntu (WSL) on this PC; installs MVT the first time after asking you.</span></div>
+        <div class="card" data-mgroup="apple" style="padding:10px 14px;">
+          <details>
+            <summary style="cursor:pointer;font-weight:600;font-size:.9rem;">🕵️ Advanced: Deep WSL Forensic Check (Amnesty MVT)</summary>
+            <div style="margin-top:8px;">
+              <p class="small">Optional deeper forensic check using <b>Amnesty International's Mobile Verification Toolkit</b> in Ubuntu (WSL). Most users only need the <b>iPad &amp; iPhone Local Backup Check</b> card above, which already runs Echap + AmnestyTech indicators natively on Windows.</p>
+              <button class="btn btn-sec btn-sm" onclick="startSpywareCheck()">🕵️ Launch WSL MVT Check</button>
+            </div>
+          </details>
         </div>
         <div class="card" data-mgroup="android chromebook">
           <h2><span class="h-left">🤖 Android, Google & Chromebook Checklist <button class="info-btn" onclick="showInfo('googleChecklist')">i</button></span><span id="googleProgress" class="small muted"></span></h2>

@@ -1,4 +1,4 @@
-"""Read-only local iPhone/iPad backup metadata + optional in-memory encrypted Manifest.db deep scan.
+"""Read-only local iPhone/iPad backup metadata + multi-feed STIX2 IOCs + iOS freshness + optional encrypted Manifest.db deep scan.
 
 Password (if provided for optional deep scan) is read ONLY from stdin (never CLI args),
 never written to disk, and never logged.
@@ -12,6 +12,7 @@ import sqlite3
 import struct
 import sys
 import tempfile
+import urllib.request
 
 FRIENDLY_APP_NAMES = {
     "com.amazon.Amazon": "Amazon Shopping",
@@ -81,12 +82,179 @@ FRIENDLY_APP_NAMES = {
     "com.canva.canvaeditor": "Canva",
 }
 
+HIGH_TRACKING_APPS = {
+    "com.facebook.Facebook",
+    "com.facebook.Messenger",
+    "com.burbn.instagram",
+    "com.burbn.barcelona",
+    "com.zhiliaoapp.musically",
+    "com.atebits.Tweetie2",
+    "com.toyopagroup.picaboo",
+    "com.linkedin.LinkedIn",
+}
+
+PRIVACY_TOOLS = {
+    "org.whispersystems.signal",
+    "ch.protonmail.protonmail",
+    "ch.protonmail.vpn",
+    "me.proton.pass.ios",
+    "ch.protonmail.calendar",
+    "com.brave.ios.browser",
+}
+
 
 def friendly_name(bundle_id: str) -> str:
     if bundle_id in FRIENDLY_APP_NAMES:
         return FRIENDLY_APP_NAMES[bundle_id]
     parts = [p for p in bundle_id.split(".") if p and p.lower() not in {"com", "net", "org", "io", "app", "mobile", "ios", "client", "prod"}]
     return parts[-1].replace("-", " ").replace("_", " ").title() if parts else bundle_id
+
+
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = []
+    for part in str(v or "").split("."):
+        if part.isdigit():
+            nums.append(int(part))
+        else:
+            break
+    return tuple(nums)
+
+
+def fetch_ios_release_table() -> list[dict]:
+    try:
+        req = urllib.request.Request("https://endoflife.date/api/ios.json", headers={"User-Agent": "PC-Security-Toolkit/3.1"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            if isinstance(data, list):
+                return data
+    except Exception:
+        pass
+    return []
+
+
+def check_ios_version(version_str: str, releases: list[dict]) -> dict:
+    cur = _parse_ver(version_str)
+    if not cur or not releases:
+        return {"checked": False, "upToDate": None, "latest": "", "eol": False, "message": "Offline (iOS release check skipped)"}
+    major = str(cur[0])
+    latest_overall = str(releases[0].get("latest", ""))
+    cycle_entry = next((r for r in releases if str(r.get("cycle", "")) == major), None)
+    if cycle_entry:
+        latest_cycle = str(cycle_entry.get("latest", ""))
+        eol_val = cycle_entry.get("eol", False)
+        is_eol = bool(eol_val) if isinstance(eol_val, bool) else True
+        if is_eol:
+            return {
+                "checked": True,
+                "upToDate": False,
+                "latest": latest_overall or latest_cycle,
+                "eol": True,
+                "message": f"iOS {version_str} is End-of-Life (no longer receiving security patches). Latest iOS is {latest_overall}.",
+            }
+        if _parse_ver(latest_cycle) > cur:
+            return {
+                "checked": True,
+                "upToDate": False,
+                "latest": latest_cycle,
+                "eol": False,
+                "message": f"iOS {version_str} is out of date — update to iOS {latest_cycle} in Settings > General > Software Update.",
+            }
+        return {
+            "checked": True,
+            "upToDate": True,
+            "latest": latest_cycle,
+            "eol": False,
+            "message": f"iOS {version_str} is up to date on the iOS {major} security train.",
+        }
+    if latest_overall and _parse_ver(latest_overall) > cur:
+        return {
+            "checked": True,
+            "upToDate": False,
+            "latest": latest_overall,
+            "eol": True,
+            "message": f"iOS {version_str} is older than current iOS {latest_overall}. Check Software Update.",
+        }
+    return {"checked": True, "upToDate": True, "latest": latest_overall, "eol": False, "message": f"iOS {version_str} checked."}
+
+
+def load_stix_feeds(config_dir: pathlib.Path | None) -> tuple[list[dict], set[str]]:
+    feeds: list[dict] = []
+    tokens: set[str] = set()
+    if not config_dir:
+        return feeds, tokens
+    candidates: list[pathlib.Path] = []
+    if config_dir.is_file():
+        candidates.append(config_dir)
+        config_dir = config_dir.parent
+    if config_dir.is_dir():
+        for p in sorted(config_dir.glob("*.stix2")):
+            if p not in candidates:
+                candidates.append(p)
+        iocs_sub = config_dir / "iocs"
+        if iocs_sub.is_dir():
+            for p in sorted(iocs_sub.glob("*.stix2")):
+                if p not in candidates:
+                    candidates.append(p)
+
+    label_map = {
+        "ioc.stix2": "Echap Stalkerware",
+        "stalkerware.stix2": "Echap Stalkerware",
+        "amnesty-pegasus.stix2": "AmnestyTech Pegasus/NSO",
+    }
+    for p in candidates:
+        try:
+            stix = json.loads(p.read_text(encoding="utf-8", errors="ignore"))
+            objs = stix.get("objects", [])
+            feed_count = len(objs)
+            for obj in objs:
+                pat = str(obj.get("pattern", "")).lower()
+                if pat:
+                    tokens.add(pat)
+            feeds.append({
+                "name": label_map.get(p.name.lower(), p.stem),
+                "file": p.name,
+                "count": feed_count,
+            })
+        except Exception:
+            pass
+    return feeds, tokens
+
+
+def build_privacy_notes(apps: list[str], encrypted: bool, ios_status: dict) -> list[dict]:
+    notes: list[dict] = []
+    if ios_status.get("checked") and ios_status.get("upToDate") is False:
+        notes.append({
+            "severity": "HIGH" if ios_status.get("eol") else "MEDIUM",
+            "title": "iOS Update Needed",
+            "detail": ios_status.get("message", "Update iOS in Settings > General > Software Update."),
+        })
+    if not encrypted:
+        notes.append({
+            "severity": "MEDIUM",
+            "title": "Backup Is Not Encrypted",
+            "detail": "Enable 'Encrypt local backup' in Apple Devices so sensitive data stays protected on disk.",
+        })
+    if "com.apple.TestFlight" in apps:
+        notes.append({
+            "severity": "LOW",
+            "title": "Apple TestFlight Installed",
+            "detail": "Beta apps installed via TestFlight bypass full App Store review — open TestFlight and remove any beta apps you no longer use.",
+        })
+    tracking_found = [friendly_name(a) for a in apps if a in HIGH_TRACKING_APPS]
+    if tracking_found:
+        notes.append({
+            "severity": "LOW",
+            "title": f"{len(tracking_found)} High-Tracking Social Apps",
+            "detail": f"Review Microphone, Camera, Location, and Tracking permissions in iOS Settings for: {', '.join(tracking_found)}.",
+        })
+    privacy_found = [friendly_name(a) for a in apps if a in PRIVACY_TOOLS]
+    if privacy_found:
+        notes.append({
+            "severity": "INFO",
+            "title": f"{len(privacy_found)} Privacy-Focused Tools Detected",
+            "detail": f"Good security hygiene: {', '.join(privacy_found)}.",
+        })
+    return notes
 
 
 def inspect_encrypted_manifest(folder: pathlib.Path, man: dict, password: str, ioc_tokens: set[str]) -> dict:
@@ -105,7 +273,6 @@ def inspect_encrypted_manifest(folder: pathlib.Path, man: dict, password: str, i
     if not isinstance(kb, (bytes, bytearray)) or not isinstance(mk, (bytes, bytearray)) or len(mk) < 8:
         return {"attempted": True, "unlocked": False, "error": "BackupKeyBag or ManifestKey missing from Manifest.plist."}
 
-    # Parse Apple TLV KeyBag
     i = 0
     attrs: dict = {}
     classes: dict[int, dict] = {}
@@ -196,7 +363,7 @@ def main() -> int:
         pathlib.Path(os.path.expandvars(r"%USERPROFILE%\Apple\MobileSync\Backup")),
         pathlib.Path(os.path.expandvars(r"%APPDATA%\Apple Computer\MobileSync\Backup")),
     ]
-    ioc_path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else None
+    config_arg = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else None
     password = ""
     if not sys.stdin.isatty():
         try:
@@ -204,19 +371,9 @@ def main() -> int:
         except Exception:
             password = ""
 
-    ioc_tokens: set[str] = set()
-    ioc_count = 0
-    if ioc_path and ioc_path.is_file():
-        try:
-            stix = json.loads(ioc_path.read_text(encoding="utf-8", errors="ignore"))
-            objs = stix.get("objects", [])
-            ioc_count = len(objs)
-            for obj in objs:
-                pat = str(obj.get("pattern", "")).lower()
-                if pat:
-                    ioc_tokens.add(pat)
-        except Exception:
-            pass
+    ioc_feeds, ioc_tokens = load_stix_feeds(config_arg)
+    total_ioc_count = sum(f["count"] for f in ioc_feeds)
+    ios_releases = fetch_ios_release_table()
 
     backups = []
     for root in roots:
@@ -243,22 +400,28 @@ def main() -> int:
                         if any(al in tok for tok in ioc_tokens):
                             hits.append(app)
                 lbd = info.get("Last Backup Date")
+                ios_ver = str(info.get("Product Version", ""))
+                ios_status = check_ios_version(ios_ver, ios_releases)
+                encrypted = bool(man.get("IsEncrypted", False))
+                privacy_notes = build_privacy_notes(apps, encrypted, ios_status)
                 deep = None
-                if password and bool(man.get("IsEncrypted", False)):
+                if password and encrypted:
                     deep = inspect_encrypted_manifest(folder, man, password, ioc_tokens)
                 backups.append({
                     "folder": str(folder),
                     "deviceName": str(info.get("Device Name", "Unknown")),
                     "productType": str(info.get("Product Type", "")),
-                    "iosVersion": str(info.get("Product Version", "")),
+                    "iosVersion": ios_ver,
                     "buildVersion": str(info.get("Build Version", "")),
                     "lastBackup": lbd.isoformat() if hasattr(lbd, "isoformat") else str(lbd or ""),
-                    "encrypted": bool(man.get("IsEncrypted", False)),
+                    "encrypted": encrypted,
                     "snapshotState": str(st.get("SnapshotState", "")),
                     "appCount": len(apps),
                     "apps": apps,
                     "appItems": app_items,
                     "iocMatches": hits,
+                    "iosStatus": ios_status,
+                    "privacyNotes": privacy_notes,
                     "deepScan": deep,
                 })
             except Exception as exc:
@@ -266,8 +429,9 @@ def main() -> int:
 
     print(json.dumps({
         "ok": True,
-        "iocLoaded": ioc_count > 0,
-        "iocCount": ioc_count,
+        "iocLoaded": total_ioc_count > 0,
+        "iocCount": total_ioc_count,
+        "iocFeeds": ioc_feeds,
         "backups": backups,
     }))
     return 0

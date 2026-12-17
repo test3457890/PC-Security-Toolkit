@@ -1696,6 +1696,23 @@ function startPhoneCheck() {
   privacyOpen('phone-check');
 }
 let lastIosBackupResult = null;
+let selectedIosBackupIdx = -1;
+function selectIosBackupIdx(val) {
+  selectedIosBackupIdx = parseInt(val, 10);
+  if (isNaN(selectedIosBackupIdx)) selectedIosBackupIdx = -1;
+  renderIosBackupResult();
+}
+function analyzeIosBackupWithAI(idx) {
+  if (!lastIosBackupResult || !lastIosBackupResult.backups || !lastIosBackupResult.backups[idx]) return;
+  const b = lastIosBackupResult.backups[idx];
+  const feeds = (lastIosBackupResult.iocFeeds || []).map(f => `${f.name} (${f.count})`).join(', ') || 'none';
+  const notes = (b.privacyNotes || []).map(n => `${n.title}: ${n.detail}`).join(' | ');
+  const appNames = (b.appItems || []).map(a => a.name).slice(0, 65).join(', ');
+  const q = `Review this local iPhone backup summary and give practical, plain-English privacy and security advice: Device ${b.deviceName} (${b.productType}), iOS ${b.iosVersion} (status: ${(b.iosStatus && b.iosStatus.message) || 'unknown'}), Encrypted: ${b.encrypted ? 'Yes' : 'No'}, Threat feeds checked: ${feeds}, Stalkerware matches: ${(b.iocMatches || []).length}, Deep Manifest.db unlocked: ${(b.deepScan && b.deepScan.unlocked) ? 'Yes (' + b.deepScan.totalFiles + ' files, ' + b.deepScan.configProfiles.length + ' profile entries, ' + (b.deepScan.manifestIocMatches || []).length + ' hits)' : 'No'}, Automated notes: ${notes}. Installed apps (${b.appCount}): ${appNames}.`;
+  goTab('tab1');
+  $('chatInput').value = q;
+  sendChat();
+}
 function downloadIosBackupDoc() {
   if (!lastIosBackupResult || !lastIosBackupResult.backups || !lastIosBackupResult.backups.length) {
     toast('Run Inspect Local iPhone Backup first.');
@@ -1703,14 +1720,24 @@ function downloadIosBackupDoc() {
   }
   const r = lastIosBackupResult;
   const now = new Date().toLocaleString();
-  const rows = r.backups.map(b => {
+  const feedSummary = (r.iocFeeds && r.iocFeeds.length)
+    ? r.iocFeeds.map(f => `${esc(f.name)} (${f.count.toLocaleString()})`).join(' + ')
+    : (r.iocLoaded ? `${r.iocCount.toLocaleString()} indicators` : 'none loaded');
+  const chosen = (selectedIosBackupIdx >= 0 && r.backups[selectedIosBackupIdx]) ? [r.backups[selectedIosBackupIdx]] : r.backups;
+  const rows = chosen.map(b => {
     if (b.error) return `<h2>Backup Error</h2><p>${esc(b.folder)}: ${esc(b.error)}</p>`;
     const appHits = (b.iocMatches || []).length;
     const manHits = (b.deepScan && b.deepScan.unlocked && b.deepScan.manifestIocMatches) ? b.deepScan.manifestIocMatches.length : 0;
     const totalHits = appHits + manHits;
     const banner = totalHits === 0
-      ? `<div style="background:#dcfce7;border:2px solid #16a34a;color:#14532d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>PASS &mdash; 0 Known Stalkerware Matches Found</b> (${r.iocLoaded ? r.iocCount + ' Echap indicators checked' : 'metadata checked'}${b.deepScan && b.deepScan.unlocked ? '; encrypted Manifest.db unlocked &amp; scanned' : ''})</div>`
-      : `<div style="background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>ALERT &mdash; ${totalHits} Stalkerware Indicator Match(es) Found</b></div>`;
+      ? `<div style="background:#dcfce7;border:2px solid #16a34a;color:#14532d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>PASS &mdash; 0 Known Stalkerware/Spyware Matches Found</b> (${feedSummary}${b.deepScan && b.deepScan.unlocked ? '; encrypted Manifest.db unlocked &amp; scanned' : ''})</div>`
+      : `<div style="background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;padding:12px 16px;margin:12px 0;font-size:12pt;"><b>ALERT &mdash; ${totalHits} Stalkerware/Spyware Match(es) Found</b></div>`;
+    const iosRow = (b.iosStatus && b.iosStatus.checked)
+      ? `<tr><th align="left" style="background:#f1f5f9;">iOS Update Status</th><td style="color:${b.iosStatus.upToDate ? '#15803d' : '#b45309'};font-weight:bold;">${esc(b.iosStatus.message)}</td></tr>`
+      : '';
+    const notesHtml = (b.privacyNotes && b.privacyNotes.length)
+      ? `<h3>Security &amp; Privacy Advisories</h3><ul>${b.privacyNotes.map(n => `<li><b>[${esc(n.severity)}] ${esc(n.title)}:</b> ${esc(n.detail)}</li>`).join('')}</ul>`
+      : '';
     const deepRow = b.deepScan
       ? (b.deepScan.unlocked
           ? `<tr><th align="left" style="background:#f1f5f9;">Deep Encrypted Manifest.db</th><td><b>Unlocked &amp; Scanned</b> &mdash; ${b.deepScan.totalFiles.toLocaleString()} files across ${b.deepScan.domainCount.toLocaleString()} domains · ${b.deepScan.configProfiles.length} config profile entries · ${manHits} IOC matches</td></tr>`
@@ -1723,14 +1750,16 @@ function downloadIosBackupDoc() {
       ${banner}
       <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:12px;">
         <tr><th align="left" style="background:#f1f5f9;width:30%;">iOS Version</th><td>${esc(b.iosVersion)} (Build ${esc(b.buildVersion)})</td></tr>
+        ${iosRow}
         <tr><th align="left" style="background:#f1f5f9;">Backup Encrypted</th><td>${b.encrypted ? 'Yes (Recommended)' : 'No'}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Backup Status</th><td>${esc(b.snapshotState || 'unknown')}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Last Backup Date</th><td>${esc(b.lastBackup)}</td></tr>
         <tr><th align="left" style="background:#f1f5f9;">Installed Apps</th><td>${b.appCount}</td></tr>
-        <tr><th align="left" style="background:#f1f5f9;">App-List Stalkerware Check</th><td>${appHits === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))} (${r.iocLoaded ? r.iocCount + ' indicators' : 'no IOC file'})</td></tr>
+        <tr><th align="left" style="background:#f1f5f9;">Threat Feeds Checked</th><td>${feedSummary} &mdash; ${appHits === 0 ? '0 app-list matches' : esc(b.iocMatches.join(', '))}</td></tr>
         ${deepRow}
         <tr><th align="left" style="background:#f1f5f9;">Local Backup Folder</th><td><code>${esc(b.folder)}</code></td></tr>
       </table>
+      ${notesHtml}
       <h3>Installed Apps (${b.appCount})</h3>
       <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:10pt;">
         <thead><tr style="background:#f1f5f9;"><th align="left" style="width:42px;">#</th><th align="left" style="width:36%;">App Name</th><th align="left">Apple Bundle ID</th></tr></thead>
@@ -1747,11 +1776,74 @@ function downloadIosBackupDoc() {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   toast('Downloaded Word report (.doc)');
 }
+function renderIosBackupResult() {
+  const box = $('appleBox');
+  const r = lastIosBackupResult;
+  if (!box || !r) return;
+  if (!r.backups || !r.backups.length) {
+    box.innerHTML = '<div class="finding LOW">No local iPhone/iPad backups were found in <code>%USERPROFILE%\\Apple\\MobileSync\\Backup</code> or <code>%APPDATA%\\Apple Computer\\MobileSync\\Backup</code>.</div>';
+    return;
+  }
+  const feedBadges = (r.iocFeeds && r.iocFeeds.length)
+    ? r.iocFeeds.map(f => `<span class="badge badge-on">${esc(f.name)} (${f.count.toLocaleString()})</span>`).join(' ')
+    : '<span class="badge badge-info">No STIX2 indicator feeds in Config</span>';
+  let selectorHtml = '';
+  if (r.backups.length > 1) {
+    const opts = `<option value="-1"${selectedIosBackupIdx === -1 ? ' selected' : ''}>All detected backups (${r.backups.length})</option>` +
+      r.backups.map((b, i) => `<option value="${i}"${selectedIosBackupIdx === i ? ' selected' : ''}>${esc(b.deviceName || 'Device')} — iOS ${esc(b.iosVersion || '?')} (${esc((b.lastBackup || '').slice(0, 10))})</option>`).join('');
+    selectorHtml = `<div class="row" style="margin-bottom:8px;align-items:center;"><label class="small muted" for="iosBackupPicker">Select device backup:</label><select id="iosBackupPicker" onchange="selectIosBackupIdx(this.value)" style="flex:1;">${opts}</select></div>`;
+  }
+  let html = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;"><div class="row" style="gap:6px;">${feedBadges}</div><button class="btn btn-sec btn-sm" onclick="downloadIosBackupDoc()">📄 Download Word Report (.doc)</button></div>${selectorHtml}`;
+  r.backups.forEach((b, idx) => {
+    if (selectedIosBackupIdx >= 0 && idx !== selectedIosBackupIdx) return;
+    if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.folder)}</b>: ${esc(b.error)}</div>`; return; }
+    const hitCount = (b.iocMatches || []).length;
+    const manHits = (b.deepScan && b.deepScan.unlocked && b.deepScan.manifestIocMatches) ? b.deepScan.manifestIocMatches.length : 0;
+    const totalHits = hitCount + manHits;
+    const cls = totalHits > 0 ? 'CRITICAL' : 'LOW';
+    const verdictBadge = totalHits === 0
+      ? '<span class="badge badge-on">PASS &mdash; 0 Threats Found</span>'
+      : `<span class="badge badge-off">ALERT &mdash; ${totalHits} Match(es)</span>`;
+    let iosHtml = '';
+    if (b.iosStatus && b.iosStatus.checked) {
+      if (b.iosStatus.upToDate === false) {
+        iosHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.12);">⚠️ <b>iOS Out of Date:</b> ${esc(b.iosStatus.message)}</div>`;
+      } else if (b.iosStatus.upToDate === true) {
+        iosHtml = `<div class="small" style="margin-top:6px;padding:5px 8px;border-left:3px solid #22c55e;background:rgba(34,197,94,.08);">✅ ${esc(b.iosStatus.message)}</div>`;
+      }
+    }
+    let deepHtml = '';
+    if (b.deepScan) {
+      if (b.deepScan.unlocked) {
+        deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #22c55e;background:rgba(34,197,94,.08);">🔓 <b>Encrypted Manifest.db Unlocked &amp; Scanned:</b> ${b.deepScan.totalFiles.toLocaleString()} files across ${b.deepScan.domainCount.toLocaleString()} domains · ${b.deepScan.configProfiles.length} config profile entries · <b>${manHits}</b> stalkerware domain matches</div>`;
+      } else {
+        deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.1);">🔒 <b>Deep scan not unlocked:</b> ${esc(b.deepScan.error || 'Incorrect password')}</div>`;
+      }
+    }
+    let notesHtml = '';
+    if (b.privacyNotes && b.privacyNotes.length) {
+      notesHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;background:rgba(127,178,229,.07);border-radius:4px;"><b>Privacy &amp; Security Advisories:</b><ul style="margin:4px 0 0 18px;padding:0;">${b.privacyNotes.map(n => `<li><b>${esc(n.title)}:</b> ${esc(n.detail)}</li>`).join('')}</ul></div>`;
+    }
+    const items = (b.appItems && b.appItems.length) ? b.appItems : (b.apps || []).map(a => ({ name: a, id: a }));
+    const appListText = items.map(a => `${a.name}  (${a.id})`).join('\n');
+    html += `<div class="finding ${cls}">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;"><b>${esc(b.deviceName)} (${esc(b.productType)}) &mdash; iOS ${esc(b.iosVersion)}</b><span class="row" style="gap:6px;">${verdictBadge}<button class="btn btn-sec btn-sm" onclick="analyzeIosBackupWithAI(${idx})">🤖 Ask Local AI</button></span></div>
+      <span class="small">Encrypted: <b>${b.encrypted ? 'Yes' : 'No'}</b> · Status: <b>${esc(b.snapshotState || 'unknown')}</b> · Apps: <b>${b.appCount}</b> · Last backup: ${esc(b.lastBackup)}</span><br>
+      <span class="small"><b>App-list IOC matches:</b> ${hitCount === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))}</span>
+      ${iosHtml}
+      ${deepHtml}
+      ${notesHtml}
+      <div class="small muted" style="margin-top:4px;">Folder: <code>${esc(b.folder)}</code></div>
+      <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Show all ${b.appCount} installed apps (with friendly names)</summary><pre style="max-height:200px;overflow:auto;font-size:.78rem;margin-top:6px;">${esc(appListText)}</pre></details>
+    </div>`;
+  });
+  box.innerHTML = html;
+}
 async function inspectLocalIosBackup() {
   const box = $('appleBox');
   const pwEl = $('iosBackupPw');
   const password = pwEl ? pwEl.value : '';
-  if (box) box.innerHTML = `<div class="muted small">${password ? 'Unlocking encrypted Manifest.db in memory &amp; scanning against Echap IOCs...' : 'Reading local Apple Devices / iTunes backup metadata...'}</div>`;
+  if (box) box.innerHTML = `<div class="muted small">${password ? 'Unlocking encrypted Manifest.db in memory &amp; scanning against all threat feeds...' : 'Scanning local Apple Devices / iTunes backups against all threat feeds...'}</div>`;
   try {
     const r = await api('/api/ios-backup-info', password ? { password } : {});
     if (!r || !r.ok) {
@@ -1759,41 +1851,8 @@ async function inspectLocalIosBackup() {
       return;
     }
     lastIosBackupResult = r;
-    if (!r.backups || !r.backups.length) {
-      if (box) box.innerHTML = '<div class="finding LOW">No local iPhone/iPad backups were found in <code>%USERPROFILE%\\Apple\\MobileSync\\Backup</code> or <code>%APPDATA%\\Apple Computer\\MobileSync\\Backup</code>.</div>';
-      return;
-    }
-    const iocNote = r.iocLoaded ? `<span class="badge badge-on">Echap IOC list loaded (${r.iocCount} indicators)</span>` : '<span class="badge badge-info">Echap IOC list not in Config\\ioc.stix2</span>';
-    let html = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">${iocNote}<button class="btn btn-sec btn-sm" onclick="downloadIosBackupDoc()">📄 Download Word Report (.doc)</button></div>`;
-    for (const b of r.backups) {
-      if (b.error) { html += `<div class="finding MEDIUM"><b>${esc(b.folder)}</b>: ${esc(b.error)}</div>`; continue; }
-      const hitCount = (b.iocMatches || []).length;
-      const manHits = (b.deepScan && b.deepScan.unlocked && b.deepScan.manifestIocMatches) ? b.deepScan.manifestIocMatches.length : 0;
-      const totalHits = hitCount + manHits;
-      const cls = totalHits > 0 ? 'CRITICAL' : 'LOW';
-      const verdictBadge = totalHits === 0
-        ? '<span class="badge badge-on">PASS &mdash; 0 Threats Found</span>'
-        : `<span class="badge badge-off">ALERT &mdash; ${totalHits} Match(es)</span>`;
-      let deepHtml = '';
-      if (b.deepScan) {
-        if (b.deepScan.unlocked) {
-          deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #22c55e;background:rgba(34,197,94,.08);">🔓 <b>Encrypted Manifest.db Unlocked &amp; Scanned:</b> ${b.deepScan.totalFiles.toLocaleString()} files across ${b.deepScan.domainCount.toLocaleString()} domains · ${b.deepScan.configProfiles.length} config profile entries · <b>${manHits}</b> stalkerware domain matches</div>`;
-        } else {
-          deepHtml = `<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid #f59e0b;background:rgba(245,158,11,.1);">🔒 <b>Deep scan not unlocked:</b> ${esc(b.deepScan.error || 'Incorrect password')}</div>`;
-        }
-      }
-      const items = (b.appItems && b.appItems.length) ? b.appItems : (b.apps || []).map(a => ({ name: a, id: a }));
-      const appListText = items.map(a => `${a.name}  (${a.id})`).join('\n');
-      html += `<div class="finding ${cls}">
-        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;"><b>${esc(b.deviceName)} (${esc(b.productType)}) &mdash; iOS ${esc(b.iosVersion)}</b>${verdictBadge}</div>
-        <span class="small">Encrypted: <b>${b.encrypted ? 'Yes' : 'No'}</b> · Status: <b>${esc(b.snapshotState || 'unknown')}</b> · Apps: <b>${b.appCount}</b> · Last backup: ${esc(b.lastBackup)}</span><br>
-        <span class="small"><b>App-list IOC matches:</b> ${hitCount === 0 ? '0 matches found' : esc(b.iocMatches.join(', '))}</span>
-        ${deepHtml}
-        <div class="small muted" style="margin-top:4px;">Folder: <code>${esc(b.folder)}</code></div>
-        <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Show all ${b.appCount} installed apps (with friendly names)</summary><pre style="max-height:200px;overflow:auto;font-size:.78rem;margin-top:6px;">${esc(appListText)}</pre></details>
-      </div>`;
-    }
-    if (box) box.innerHTML = html;
+    selectedIosBackupIdx = -1;
+    renderIosBackupResult();
   } catch (e) {
     if (box) box.innerHTML = `<div class="finding MEDIUM">Error inspecting backup: ${esc(String(e))}</div>`;
   }

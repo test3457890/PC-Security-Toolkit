@@ -4,6 +4,15 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
+
+- **Stop phoning home now covers Russia too, the same way as China.**
+  - Apps from Russian companies: Kaspersky, Doctor Web, Yandex, VK / Mail.ru, Lesta Games and 1C. Each can be blocked from the internet with per-program firewall rules, and Allow again undoes it. For the two antiviruses the card warns that blocking stops virus updates and suggests Windows Security instead. Companies that left Russia (Wargaming, ABBYY, Telegram, JetBrains) aren't listed.
+  - Russian AI sites: GigaChat, Kandinsky, YandexGPT / Alice and Shedevrum get their own hosts-file block, separate from the Chinese one. Yandex search and Sber banking keep working.
+  - Russian-made AI models (GigaChat, YandexGPT, T-Pro, Saiga, Vikhr and others) are never used by the Advisor or the honeypot review, and are listed with a Remove button if they're in Ollama.
+  - Tests: `Tests/Phone Home Policy Tests.ps1`.
+- **Fix: an app could stay PARTLY BLOCKED forever.** Windows PowerShell's `*.exe` search also matched leftovers like `WSHelper.exe_temp` (an empty file from a 2024 Wondershare update). The block script rightly skipped it, but the count still included it. Now only real `.exe` files are counted.
+
 ## 2026-12-17 (unreleased, branch `build/score-ring`)
 
 - **Score ring drawn as a real circle.** The CSS gradient ring rendered with flattened, jagged edges. It is now an SVG circle (grey track plus a coloured arc that fills to the score), smooth at any size and zoom.

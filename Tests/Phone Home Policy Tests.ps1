@@ -12,7 +12,7 @@ function Test-Parses([string]$Text) { $e = $null; [void][Management.Automation.P
 $vendors = @(Get-PhoneHomeVendors)
 Write-Host '== Catalog ==' -ForegroundColor Cyan
 Assert ($vendors.Count -ge 10) 'ten or more vendors'
-Assert (@($vendors | Where-Object { -not $_.based -or $_.based -notmatch 'China' }).Count -eq 0) 'every entry says where the company is based'
+Assert (@($vendors | Where-Object { -not $_.based -or $_.based -notmatch '(China|Russia)$' }).Count -eq 0) 'every entry says where the company is based'
 Assert (@($vendors | ForEach-Object { $_.id } | Sort-Object -Unique).Count -eq $vendors.Count) 'ids unique'
 foreach ($v in $vendors) { try { [void]('' -match $v.match); $ok = $true } catch { $ok = $false }; Assert $ok "$($v.id) pattern is a valid regex" }
 
@@ -65,6 +65,8 @@ Assert ($unblock -match [regex]::Escape("'Toolkit Block Outbound Wondershare - *
 $st = Get-PhoneHomeStatus 'Wondershare' @($exe, 'C:\a\b\c.exe') @($name)
 Assert ($st.state -eq 'partial' -and $st.files -eq 2 -and $st.blocked -eq 1) 'new program file after an update shows partial'
 Assert ((Get-PhoneHomeStatus 'W' @() @()).state -eq 'none') 'no files: none'
+$leftover = Get-PhoneHomeStatus 'Wondershare' @($exe, 'C:\Program Files (x86)\Common Files\Wondershare\Wondershare Helper Compact\WSHelper.exe_temp') @($name)
+Assert ($leftover.state -eq 'blocked' -and $leftover.files -eq 1) 'a leftover like WSHelper.exe_temp does not keep the app PARTLY BLOCKED'
 
 Write-Host '== Chinese AI sites ==' -ForegroundColor Cyan
 $domains = @(Get-ChineseAiDomains)
@@ -99,6 +101,68 @@ foreach ($m in 'gemma3:1b', 'gemma:2b', 'llama3.2:3b', 'phi4:14b', 'mistral:7b',
 }
 $allowed = Select-AllowedModels @('qwen2.5-coder:7b', 'nomic-embed-text:latest', 'qwen3:8b', 'gemma3:1b', 'gemma:2b')
 Assert (($allowed -join ',') -eq 'nomic-embed-text:latest,gemma3:1b,gemma:2b') 'this PC: keeps Gemma, drops both Qwen models'
+
+Write-Host '== Russian companies ==' -ForegroundColor Cyan
+$vendors = @(Get-PhoneHomeVendors)
+$ruFake = @(
+    @{ name = 'Kaspersky Plus'; publisher = 'AO Kaspersky Lab'; installLocation = 'C:\Program Files (x86)\Kaspersky Lab\Kaspersky Plus 21.17\' },
+    @{ name = 'Yandex'; publisher = 'YANDEX LLC'; installLocation = '' },
+    @{ name = 'VK Messenger'; publisher = 'VK'; installLocation = '' },
+    @{ name = 'Lesta Game Center'; publisher = 'Lesta Games'; installLocation = '' },
+    @{ name = 'Dr.Web Security Space'; publisher = 'Doctor Web'; installLocation = '' },
+    @{ name = 'World of Tanks'; publisher = 'Wargaming.net'; installLocation = '' },
+    @{ name = 'ABBYY FineReader PDF'; publisher = 'ABBYY'; installLocation = '' },
+    @{ name = 'Telegram Desktop'; publisher = 'Telegram FZ-LLC'; installLocation = '' },
+    @{ name = 'JetBrains Rider'; publisher = 'JetBrains s.r.o.'; installLocation = '' },
+    @{ name = 'Vivaldi'; publisher = 'Vivaldi Technologies AS'; installLocation = '' },
+    @{ name = 'VLC media player'; publisher = 'VideoLAN'; installLocation = '' }
+)
+$ruFound = @(Find-PhoneHomeApps $ruFake $vendors)
+$ruIds = @($ruFound | ForEach-Object { $_.id })
+Assert (($ruIds -join ',') -eq 'kaspersky,yandex,vk,lesta,drweb') "finds Kaspersky, Yandex, VK, Lesta, Dr.Web (got: $($ruIds -join ','))"
+Assert (@($ruFound | Where-Object { $_.based -notmatch 'Russia$' }).Count -eq 0) 'all labelled as based in Russia'
+$kas = $ruFound | Where-Object { $_.id -eq 'kaspersky' }
+Assert ($kas.note -match 'Windows Security' -and $kas.online) 'Kaspersky: warns that blocking stops virus updates'
+Assert ($kas.locations -contains 'C:\Program Files (x86)\Kaspersky Lab\Kaspersky Plus 21.17') 'Kaspersky install folder used'
+Assert ((Get-PhoneHomeRulePrefix 'VK (Mail.ru)') -eq 'Toolkit Block Outbound VK Mailru - ') 'VK rule prefix is plain text'
+Assert (@($vendors | Where-Object { $_.vendor -match 'Wargaming|ABBYY|Telegram|JetBrains' }).Count -eq 0) 'companies that left Russia are not listed'
+
+Write-Host '== Russian AI sites ==' -ForegroundColor Cyan
+$ru = @(Get-RussianAiDomains)
+Assert ($ru -contains 'giga.chat' -and $ru -contains 'gigachat.devices.sberbank.ru' -and $ru -contains 'llm.api.cloud.yandex.net') 'covers GigaChat and YandexGPT'
+Assert (@($ru | Where-Object { $_ -notmatch '^[a-z0-9.-]+$' }).Count -eq 0) 'plain host names only'
+Assert (@($ru | Where-Object { $_ -in 'yandex.ru', 'www.yandex.ru', 'ya.ru', 'yandex.com', 'sberbank.ru', 'www.sberbank.ru', 'online.sberbank.ru', 'vk.com', 'mail.ru' }).Count -eq 0) 'never blocks Yandex search, Sber banking, VK or Mail.ru as a whole'
+$both = Add-AiHostsBlockText (Add-AiHostsBlockText $hosts 'china') 'russia'
+Assert ((Test-AiHostsBlocked $both 'china') -and (Test-AiHostsBlocked $both 'russia')) 'China and Russia blocks sit side by side'
+$onlyRu = Remove-AiHostsBlockText $both 'china'
+Assert ((-not (Test-AiHostsBlocked $onlyRu 'china')) -and (Test-AiHostsBlocked $onlyRu 'russia') -and $onlyRu -match 'giga\.chat' -and $onlyRu -notmatch 'deepseek') 'removing China keeps the Russia block'
+$onlyCn = Remove-AiHostsBlockText $both 'russia'
+Assert ((Test-AiHostsBlocked $onlyCn 'china') -and -not (Test-AiHostsBlocked $onlyCn 'russia') -and $onlyCn -match 'Family Plan >>>') 'removing Russia keeps China and Family Plan'
+Assert ((Add-AiHostsBlockText $both 'russia') -eq $both) 'adding Russia twice changes nothing'
+Assert ((Get-AiHostsBlockText) -eq (Get-AiHostsBlockText 'china') -and (Get-AiHostsBlockText) -match 'Chinese AI block') 'China block unchanged by default (old markers still work)'
+foreach ($b in $true, $false) {
+    $s = Get-AiHostsScript $b 'russia'
+    Assert (Test-Parses $s) "Russia hosts script parses (block=$b)"
+    $sb = [scriptblock]::Create(($s -replace '(?m)^\$hostsPath = .*$', '$hostsPath = $env:PCST_FAKE_HOSTS' -replace '(?m)^ipconfig.*$', '' -replace '(?m)^Write-Host.*$', ''))
+    $tmp = [IO.Path]::Combine([IO.Path]::GetTempPath(), "pcst-hosts-$([guid]::NewGuid().ToString('N')).txt")
+    $start = Add-AiHostsBlockText $hosts 'china'; if (-not $b) { $start = Add-AiHostsBlockText $start 'russia' }
+    [IO.File]::WriteAllText($tmp, $start); $env:PCST_FAKE_HOSTS = $tmp
+    & $sb
+    $out = [IO.File]::ReadAllText($tmp); Remove-Item -LiteralPath $tmp
+    Assert ((Test-AiHostsBlocked $out 'russia') -eq $b -and (Test-AiHostsBlocked $out 'china') -and $out -match 'Family Plan >>>') "Russia hosts script works on a fake file and leaves China alone (block=$b)"
+}
+
+Write-Host '== Russian-made models ==' -ForegroundColor Cyan
+foreach ($m in 'gigachat', 'ai-sage/GigaChat-20B-A3B-instruct', 'hf.co/ai-sage/GigaChat-20B-A3B-instruct-GGUF:Q4_K_M', 'yandex/YandexGPT-5-Lite-8B-instruct', 'yandexgpt-lite', 't-tech/T-pro-it-1.0', 'ilyagusev/saiga_llama3_8b', 'saiga-mistral', 'Vikhrmodels/Vikhr-Nemo-12B-Instruct', 'vikhr-nemo', 'RefalMachine/ruadapt_qwen2.5_7B', 'ai-forever/ruGPT-3.5-13B', 'kandinsky-3') {
+    Assert (Test-RussianModelId $m) "$m is Russian-made"
+    Assert (Test-BlockedModelId $m) "$m is blocked"
+}
+foreach ($m in 'gemma3:1b', 'llama3.2:3b', 'phi4:14b', 'mistral:7b', 'granite3.1-dense:8b', 'nomic-embed-text', 'openai/gpt-oss-20b', 'mistralai/mistral-small', 'chat-pro', 'starcoder2', 'smollm2', 'olmo2', 'command-r') {
+    Assert (-not (Test-RussianModelId $m)) "$m is not Russian-made"
+}
+Assert ((Get-ModelOrigin 'gigachat') -eq 'Russian' -and (Get-ModelOrigin 'qwen3:8b') -eq 'Chinese' -and (Get-ModelOrigin 'gemma3:1b') -eq '') 'origin labels'
+$allowed2 = Select-AllowedModels @('qwen3:8b', 'gigachat:20b', 'gemma3:1b', 'yandexgpt-lite')
+Assert (($allowed2 -join ',') -eq 'gemma3:1b') 'Select-AllowedModels drops Chinese and Russian models'
 
 Write-Host ''
 if ($script:Failures) { Write-Host "$script:Failures test(s) FAILED" -ForegroundColor Red; exit 1 }

@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/win7-theme`)
+
+- **Windows 7 Aero theme.** A new theme in Pick a Theme; the existing themes are unchanged. It gives the dashboard a blue Windows 7 desktop, white windows with glass title bars, glossy grey buttons that glow blue on hover, a dark glass taskbar for the tabs, Windows 7 list headers, text boxes and balloon-style notices, Aero-framed dialogs, the green Windows 7 progress bar and Windows 7 scrollbars. The theme id is `aero`, because saved theme names are letters only.
+
 ## 2026-12-17 (unreleased, branch `build/offline-voice`)
 
 - **Offline natural voice for the Advisor.** Optional install (about 197 MB, no admin): whisper.cpp listens and Piper speaks with the natural-sounding Lessac voice, both on this PC. Your local Ollama model or the offline rules still answer. The Conversation button then works like a phone call: it stops listening when you pause, answers aloud, and listens again, and nothing goes to Microsoft or Google. Every download is pinned to a version and checked against its SHA-256 before it's kept. Logic in `Engine/Offline Voice.ps1`, tests in `Tests/Offline Voice Tests.ps1` (run in CI), guide in `Docs/Offline Voice.md`.

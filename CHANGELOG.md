@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/build-plan-docs`)
+
+- **The Master Build Plan is in the repo.** `Docs/Master Build Plan.md`, the per-AI instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the Phase 0 and Phase 3 build briefs were written on 2026-12-11 but never reached main. The plan now has a status column: Phase 1 Spy Check merged, Phase 2 Defend buttons in review. It also records two owner decisions: Windows first, and Claude may merge its own pull requests after every required check passes.
+
 ## 2026-12-17 (unreleased, branch `build/spy-check`)
 
 - **Spy Check is now actually in the toolkit.** It and the network labels were built on 2026-12-11 and described in that day's entry below, but their code never reached main. Watch Mode now asks "Is someone watching my traffic?" about once a minute: fake Wi-Fi copies (evil twin), the router's address being taken over (ARP spoofing), new trusted root certificates, DNS changes and new network adapters. Everything is read-only and needs no admin. `WATCH MODE Windows.bat` option 7 and the tray menu label a network Home, School, Work or Public. Tests: `Tests/Spy Check Tests.ps1` and `Tests/Network Label Tests.ps1` (fake data, in CI).

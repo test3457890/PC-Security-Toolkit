@@ -41,6 +41,9 @@ jobs:
       - name: Honeypot policy tests (fake events, sets up nothing)
         shell: powershell
         run: '& "./Tests/Honeypot Policy Tests.ps1"'
+      - name: Phone-home policy tests (fake apps and hosts text, blocks nothing)
+        shell: powershell
+        run: '& "./Tests/Phone Home Policy Tests.ps1"'
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'

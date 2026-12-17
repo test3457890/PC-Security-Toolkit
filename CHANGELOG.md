@@ -4,6 +4,12 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/phone-home`)
+
+- **Stop phoning home.** A new card lists installed apps from companies based in China (Wondershare, ByteDance, Tencent, NetEase and others). **Block internet** adds outbound firewall rules ("Toolkit Block Outbound ...") for the app's program files, so it keeps working offline. Updates that add files show as partly blocked.
+- **Block Chinese AI chat sites** (DeepSeek, Qwen, Kimi, Doubao, GLM, ERNIE, MiniMax and others) with a marked hosts section. Block, unblock and allow-again go through Verified Run.
+- **Advisor never uses Chinese-made models.** DeepSeek is removed as a cloud provider. Chinese-made models are hidden from Load models, refused on save and in chat, and skipped by the local auto-pick. They can be removed from Ollama with a confirm. See `Docs/Stop Phoning Home.md`.
+
 ## 2026-12-16 (unreleased, branch `build/honeypots`)
 
 - **Honeypots.** Decoy files (Documents and Desktop), a fake saved PuTTY password in HKCU and a disabled `admin_backup` account. Windows audit events start a scheduled task only when a decoy is touched: no resident process, no CPU use while you work. The task gets only the event record number. Defender, Search, svchost and OneDrive are ignored only from their real folders.

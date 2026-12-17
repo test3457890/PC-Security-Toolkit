@@ -1648,7 +1648,7 @@ function askPreset(q) { $('chatInput').value = q; sendChat(); }
 // ---- Voice: settings are remembered between visits. ----
 const VOICE_PREFS_KEY = 'pcst-voice-prefs';
 function loadVoicePrefs() { try { return Object.assign({ speak: false, handsFree: false, rate: 1.0, voice: '' }, JSON.parse(localStorage.getItem(VOICE_PREFS_KEY) || '{}')); } catch (e) { return { speak: false, handsFree: false, rate: 1.0, voice: '' }; } }
-function saveVoicePrefs() { try { localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({ speak: advisorVoiceOn, handsFree: advisorHandsFree, rate: voiceRate, voice: voiceName })); } catch (e) {} }
+function saveVoicePrefs() { try { localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({ speak: advisorVoiceOn, handsFree: advisorHandsFree, rate: voiceRate, voice: voiceName, offline: offlineVoiceOn })); } catch (e) {} }
 const _vp = loadVoicePrefs();
 let advisorVoiceOn = !!_vp.speak;
 let advisorHandsFree = !!_vp.handsFree;
@@ -1674,7 +1674,153 @@ function toggleConversation() {
   if (!advisorRec) toggleAdvisorMic();
 }
 setTimeout(updateVoiceButton, 0);
-function stopSpeaking() { if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} } }
+function stopSpeaking() {
+  if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  offlineSpeakGen++;
+  if (offlineAudio) { try { offlineAudio.pause(); } catch (e) {} offlineAudio = null; }
+}
+
+// ---- Offline voice: whisper.cpp listens and Piper speaks, both on this PC (see Offline Voice.ps1).
+// When it is installed and switched on, nothing you say or hear goes to an online service.
+let offlineVoice = null;           // { installed, missing, downloadMB, files } from the server
+let offlineVoiceOn = _vp.offline !== false;
+let offlineAudio = null, offlineSpeakGen = 0;
+function useOfflineVoice() { return !!(isLocalServer && offlineVoiceOn && offlineVoice && offlineVoice.installed); }
+async function loadOfflineVoice() {
+  if (!isLocalServer) return;
+  try { const j = await api('/api/voice-status'); if (j && j.ok) offlineVoice = j; } catch (e) {}
+}
+setTimeout(loadOfflineVoice, 1500);
+function setOfflineVoiceOn(v) { offlineVoiceOn = !!v; saveVoicePrefs(); toast(offlineVoiceOn ? 'Offline voice on: listening and speaking stay on this PC.' : 'Offline voice off: using the browser\'s voice features.'); }
+async function installOfflineVoice() {
+  const mb = offlineVoice ? offlineVoice.downloadMB : 197;
+  if (!confirm(`Download offline voice (about ${mb} MB)?\n\n- whisper.cpp + Whisper base.en model (speech to text)\n- Piper + the "Lessac" natural English voice (text to speech)\n\nFiles come from github.com and huggingface.co, are checked against fixed fingerprints, and go in the toolkit's Tools\\Offline Voice folder. No admin rights. A window shows the progress.`)) return;
+  const j = await api('/api/voice-install', {});
+  toast(j.message || (j.ok ? 'Install window opened.' : 'Could not start the install.'), !j.ok);
+  logEvent('Offline voice install started', '', 'INFO');
+}
+async function checkOfflineVoice() {
+  await loadOfflineVoice();
+  toast(offlineVoice && offlineVoice.installed ? 'Offline voice is installed and ready.' : 'Offline voice is not installed yet.');
+  if ($('infoModal').classList.contains('open') && $('modalTitle').textContent.includes('Settings')) openSettingsHub();
+}
+function offlineVoiceSettingsHtml() {
+  if (!isLocalServer) return '';
+  const ov = offlineVoice;
+  if (ov && ov.installed) return `<div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center;">
+      <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${offlineVoiceOn ? 'checked' : ''} onchange="setOfflineVoiceOn(this.checked)"> 🔒 Offline natural voice (Whisper + Piper, nothing leaves this PC)</label>
+    </div>`;
+  return `<div class="small muted" style="margin-top:6px;">🔒 <b>Offline natural voice</b> is not installed. Today, voice typing goes through your browser's online speech service. Install it (about ${ov ? ov.downloadMB : 197} MB) to listen and speak on this PC with a natural-sounding voice.</div>
+    <div class="row" style="margin-top:6px;gap:8px;"><button class="btn btn-sec btn-sm" onclick="installOfflineVoice()">⬇️ Install offline voice</button><button class="btn btn-sec btn-sm" onclick="checkOfflineVoice()">🔄 Check again</button></div>`;
+}
+
+// Records from the microphone and stops by itself after a pause in speech.
+// Returns 16 kHz mono 16-bit WAV as base64 (what whisper.cpp reads), or '' if nothing was said.
+function recordUtterance(onState) {
+  return new Promise(async (resolve, reject) => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+    catch (e) { reject(e); return; }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = []; let spoke = false, quietMs = 0, totalMs = 0, done = false, floor = 0.01;
+    const finish = (keep) => {
+      if (done) return; done = true;
+      try { proc.disconnect(); src.disconnect(); } catch (e) {}
+      stream.getTracks().forEach(t => t.stop());
+      const rate = ctx.sampleRate; try { ctx.close(); } catch (e) {}
+      resolve(keep && spoke ? encodeWav16k(chunks, rate) : '');
+    };
+    proc.onaudioprocess = (ev) => {
+      if (done) return;
+      const d = ev.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+      let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+      const rms = Math.sqrt(sum / d.length), ms = d.length / ctx.sampleRate * 1000;
+      totalMs += ms;
+      if (!spoke && totalMs < 600) floor = Math.max(floor, rms * 1.8);   // learn the room's noise
+      if (rms > Math.max(0.02, floor)) { spoke = true; quietMs = 0; } else quietMs += ms;
+      if (spoke && quietMs > 1100) finish(true);           // natural end of a sentence
+      else if (!spoke && totalMs > 7000) finish(false);    // nobody spoke
+      else if (totalMs > 28000) finish(true);              // keep turns short
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    if (onState) onState({ stop: () => finish(true), cancel: () => finish(false) });
+  });
+}
+function encodeWav16k(chunks, inRate) {
+  let len = 0; chunks.forEach(c => len += c.length);
+  const all = new Float32Array(len); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+  const ratio = inRate / 16000, n = Math.floor(all.length / ratio);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio));
+    let s = 0; for (let j = a; j < b; j++) s += all[j]; s = b > a ? s / (b - a) : 0;
+    s = Math.max(-1, Math.min(1, s)); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  const bytes = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function offlineListen() {
+  const btn = $('voiceMicBtn');
+  stopSpeaking();
+  let ctl = null;
+  advisorRec = { stop: () => ctl && ctl.stop(), abort: () => ctl && ctl.cancel() };
+  if (btn) btn.textContent = '⏹️ Listening... (click to stop)';
+  let wav = '';
+  try { wav = await recordUtterance(c => ctl = c); }
+  catch (e) {
+    advisorRec = null; if (btn) btn.textContent = '🎤 Talk';
+    toast(e && e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in the address bar (or Windows Settings > Privacy > Microphone).' : 'No microphone was found.', true);
+    return;
+  }
+  if (!wav) {
+    advisorRec = null; if (btn) btn.textContent = '🎤 Talk';
+    voiceNoSpeechCount++;
+    if (voiceNoSpeechCount >= 2 && advisorHandsFree) { advisorHandsFree = false; saveVoicePrefs(); updateVoiceButton(); toast('Conversation stopped after two silent turns.'); }
+    else if (advisorHandsFree) setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 300);
+    else toast('I did not hear anything.');
+    return;
+  }
+  if (btn) btn.textContent = '✍️ Writing down...';
+  let j; try { j = await api('/api/voice-listen', { wav }); } catch (e) { j = { ok: false, message: 'Could not reach the toolkit server.' }; }
+  advisorRec = null; if (btn) btn.textContent = '🎤 Talk';
+  if (!j.ok) { toast(j.message || 'Speech-to-text failed.', true); logEvent('Offline voice listen failed', j.message || '', 'WARN'); return; }
+  const text = String(j.text || '').trim();
+  if (!text) { voiceNoSpeechCount++; if (advisorHandsFree && voiceNoSpeechCount < 2) setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 300); return; }
+  voiceNoSpeechCount = 0;
+  $('chatInput').value = text;
+  sendChat();
+}
+// Speaks with Piper. Long answers are split into a few sentences at a time; the next part is
+// made while the current one plays, so it sounds continuous.
+function offlineSpeak(cleaned, noLoop) {
+  const gen = ++offlineSpeakGen;
+  const sentences = cleaned.match(/[^.!?]+[.!?]*\s*/g) || [cleaned];
+  const parts = [];
+  for (const s of sentences) { if (parts.length && (parts[parts.length - 1] + s).length < 280) parts[parts.length - 1] += s; else parts.push(s); }
+  const make = (t) => api('/api/voice-speak', { text: t.trim(), rate: voiceRate }).catch(() => ({ ok: false }));
+  let next = make(parts[0]);
+  const playAt = async (i) => {
+    const j = await next;
+    if (gen !== offlineSpeakGen) return;
+    if (i + 1 < parts.length) next = make(parts[i + 1]);
+    if (!j.ok) { logEvent('Offline voice could not speak', j.message || '', 'WARN'); if (i === 0) toast(j.message || 'The offline voice could not speak.', true); return; }
+    const a = new Audio('data:audio/wav;base64,' + j.wav); offlineAudio = a;
+    a.onended = () => {
+      if (gen !== offlineSpeakGen) return;
+      if (i + 1 < parts.length) playAt(i + 1);
+      else { offlineAudio = null; if (!noLoop && advisorHandsFree && !advisorRec) setTimeout(() => { if (advisorHandsFree && !advisorRec) toggleAdvisorMic(); }, 250); }
+    };
+    a.play().catch(() => {});
+  };
+  playAt(0);
+}
 function toggleAdvisorVoice() {
   advisorVoiceOn = !advisorVoiceOn;
   updateVoiceButton();
@@ -1702,6 +1848,12 @@ function setVoiceName(n) { voiceName = n; saveVoicePrefs(); testVoice(); }
 function setVoiceRate(r) { voiceRate = Math.min(1.6, Math.max(0.6, Number(r) || 1)); saveVoicePrefs(); const l = $('voiceRateLabel'); if (l) l.textContent = voiceRate.toFixed(1) + 'x'; }
 function testVoice() { const was = advisorVoiceOn; advisorVoiceOn = true; speakAdvisorReply('Hi. This is how the advisor will sound.', true); advisorVoiceOn = was; }
 function speakAdvisorReply(text, noLoop) {
+  if (advisorVoiceOn && useOfflineVoice()) {
+    const c = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```[\s\S]*?```/g, ' There is a script on screen. ')
+      .replace(/\[Local AI:[^\]]+\]/g, '').replace(/https?:\/\/\S+/g, 'the link on screen').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 2500);
+    if (c) { stopSpeaking(); offlineSpeak(c, noLoop); }
+    return;
+  }
   if (!advisorVoiceOn || !('speechSynthesis' in window)) return;
   try {
     stopSpeaking();
@@ -1940,6 +2092,7 @@ function openSettingsHub() {
           </label>
           <button class="btn btn-sec btn-sm" onclick="testVoice()">▶️ Test voice</button>
         </div>
+        ${offlineVoiceSettingsHtml()}
         <div class="small muted" style="margin-top:4px;">"On this PC" voices keep replies private. Voice <i>typing</i> (🎤 Talk) uses the browser's online speech service; you are asked once before it is used.</div>
       </div>
       <div class="finding LOW">
@@ -1990,6 +2143,10 @@ function openSettingsHub() {
 }
 setTimeout(applyHeaderPrefs, 50);
 function toggleAdvisorMic() {
+  if (useOfflineVoice()) {
+    if (advisorRec) { try { advisorRec.stop(); } catch (e) {} return; }
+    offlineListen(); return;
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('voiceMicBtn');
   if (!SR) {

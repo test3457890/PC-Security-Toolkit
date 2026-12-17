@@ -39,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -47,6 +47,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
 . (Join-Path $PSScriptRoot 'VPN Launchers.ps1')
+. (Join-Path $PSScriptRoot 'Offline Voice.ps1')
 . (Join-Path $PSScriptRoot 'Launch Policy.ps1')
 . (Join-Path $PSScriptRoot 'Honeypot Policy.ps1')
 . (Join-Path $PSScriptRoot 'Phone Home Policy.ps1')
@@ -383,6 +384,28 @@ function Invoke-Tool([string]$exe, [string]$arguments, [int]$timeoutMs = 8000) {
         # Windows Smart App Control / App Control blocks unsigned programs (error 4551)
         $blocked = ($msg -match 'Application Control|App Control|4551|blocked')
         return @{ ok = $false; out = ''; err = $msg; blocked = $blocked }
+    }
+}
+
+# Like Invoke-Tool, but feeds $InputText on standard input (Piper reads the text to speak there).
+function Invoke-ToolWithInput([string]$exe, [string]$arguments, [string]$InputText, [int]$timeoutMs = 20000) {
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe; $psi.Arguments = $arguments
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+        $psi.WorkingDirectory = Split-Path -Parent $exe
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
+        $w = New-Object IO.StreamWriter($p.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $w.Write($InputText); $w.Write("`n"); $w.Close()
+        if (-not $p.WaitForExit($timeoutMs)) { try { $p.Kill() } catch {}; return @{ ok = $false; out = ''; err = 'timed out' } }
+        return @{ ok = ($p.ExitCode -eq 0); out = $outTask.Result; err = $errTask.Result; blocked = $false }
+    } catch {
+        $msg = $_.Exception.Message
+        if ($_.Exception.InnerException) { $msg = $_.Exception.InnerException.Message }
+        return @{ ok = $false; out = ''; err = $msg; blocked = ($msg -match 'Application Control|App Control|4551|blocked') }
     }
 }
 
@@ -1388,6 +1411,59 @@ try {
                     Write-JsonFile (Join-Path $logDir 'honeypot undo request.json') @{ id = $uid; at = (Get-Date).ToString('o') }
                     try { Start-ScheduledTask -TaskPath '\PC Security Toolkit\' -TaskName 'PCST Honeypot Undo' -ErrorAction Stop; Send-Json $res @{ ok = $true; message = 'Confirm in the Windows box that just opened.' } }
                     catch { Send-Json $res @{ ok = $false; message = 'The undo task is missing. Set up the honeypots again, or remove the "Toolkit Quarantine" rule in Recovery Mode.' } }
+                    break
+                }
+                '/api/voice-status' {
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $vs = Get-OfflineVoiceStatus (Join-Path $rootDir 'Tools') { param($p) Test-Path -LiteralPath $p -PathType Leaf }
+                    Send-Json $res @{ ok = $true; installed = $vs.installed; missing = @($vs.missing); downloadMB = $vs.downloadMB
+                        files = @(Get-OfflineVoiceFiles | ForEach-Object { @{ what = $_.what; file = $_.file; sizeMB = $_.sizeMB; source = ([uri]$_.url).Host } }) }
+                    break
+                }
+                '/api/voice-install' {
+                    # Opens a visible, normal (not admin) PowerShell window that downloads and checks the files.
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $vsTools = Join-Path $rootDir 'Tools'; New-Item -ItemType Directory -Path $vsTools -Force | Out-Null
+                    $vsScript = Join-Path $vsTools 'Install offline voice.ps1'
+                    [IO.File]::WriteAllText($vsScript, (Get-OfflineVoiceInstallScript $vsTools), (New-Object Text.UTF8Encoding($true)))
+                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`""
+                    Write-Log 'INFO' 'Offline voice install window opened (owner clicked)'
+                    Send-Json $res @{ ok = $true; message = 'A window opened that downloads and checks the voice files. When it says installed, click Check again.' }
+                    break
+                }
+                '/api/voice-listen' {
+                    # Speech to text on this PC. The audio is written to a temporary file, read by whisper.cpp, then deleted.
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $vp = Get-OfflineVoicePaths (Join-Path $rootDir 'Tools')
+                    if (-not ((Test-Path -LiteralPath $vp.whisper) -and (Test-Path -LiteralPath $vp.model))) { Send-Json $res @{ ok = $false; message = 'Offline voice is not installed.' }; break }
+                    $wavBytes = $null; try { $wavBytes = [Convert]::FromBase64String([string]$body.wav) } catch {}
+                    $wv = Test-VoiceWav $wavBytes
+                    if (-not $wv.ok) { Send-Json $res @{ ok = $false; message = "Audio refused: $($wv.reason)." } 400; break }
+                    $wavTmp = Join-Path $env:TEMP ('pcst-voice-' + [guid]::NewGuid().ToString('N') + '.wav')
+                    try {
+                        [IO.File]::WriteAllBytes($wavTmp, $wavBytes)
+                        $threads = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount - 1))
+                        $wr = Invoke-Tool $vp.whisper "-m `"$($vp.model)`" -f `"$wavTmp`" -l en -nt -np -t $threads" 30000
+                        if (-not $wr.ok) { Send-Json $res @{ ok = $false; blocked = [bool]$wr.blocked; message = $(if ($wr.blocked) { 'Windows Smart App Control blocked the speech program.' } else { "Speech-to-text failed: $($wr.err)" }) }; break }
+                        Send-Json $res @{ ok = $true; text = (ConvertFrom-WhisperOutput $wr.out); seconds = $wv.seconds }
+                    } finally { Remove-Item -LiteralPath $wavTmp -Force -ErrorAction SilentlyContinue }
+                    break
+                }
+                '/api/voice-speak' {
+                    # Text to natural speech on this PC with Piper. Returns WAV audio for the page to play.
+                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    $vp = Get-OfflineVoicePaths (Join-Path $rootDir 'Tools')
+                    if (-not ((Test-Path -LiteralPath $vp.piper) -and (Test-Path -LiteralPath $vp.voice))) { Send-Json $res @{ ok = $false; message = 'Offline voice is not installed.' }; break }
+                    $say = ConvertTo-VoiceText ([string]$body.text)
+                    if (-not $say) { Send-Json $res @{ ok = $false; message = 'Nothing to say.' } 400; break }
+                    $rate = 1.0; [void][double]::TryParse([string]$body.rate, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$rate)
+                    $lengthScale = [Math]::Round(1.0 / [Math]::Min(1.6, [Math]::Max(0.6, $rate)), 2).ToString([Globalization.CultureInfo]::InvariantCulture)
+                    $outTmp = Join-Path $env:TEMP ('pcst-say-' + [guid]::NewGuid().ToString('N') + '.wav')
+                    try {
+                        $pr = Invoke-ToolWithInput $vp.piper "--model `"$($vp.voice)`" --config `"$($vp.config)`" --length_scale $lengthScale --sentence_silence 0.25 --output_file `"$outTmp`"" $say 30000
+                        if (-not $pr.ok -or -not (Test-Path -LiteralPath $outTmp)) { Send-Json $res @{ ok = $false; blocked = [bool]$pr.blocked; message = $(if ($pr.blocked) { 'Windows Smart App Control blocked the voice program.' } else { "Voice failed: $($pr.err)" }) }; break }
+                        Send-Json $res @{ ok = $true; wav = [Convert]::ToBase64String([IO.File]::ReadAllBytes($outTmp)) }
+                    } finally { Remove-Item -LiteralPath $outTmp -Force -ErrorAction SilentlyContinue }
                     break
                 }
                 '/api/vpn-status' {

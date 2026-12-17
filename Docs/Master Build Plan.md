@@ -100,7 +100,7 @@ Phases with no dependency on each other may run at the same time.
 |---|---|---|---|---|---|
 | 0 | Safe install | ChatGPT | Claude | – | not started |
 | 1 | Spy check | Claude | Gemini | – | **merged** (#42) |
-| 2 | Defend buttons | Claude | ChatGPT | 1 | **in review** (#43) |
+| 2 | Defend buttons | Claude | ChatGPT | 1 | **merged** (#43) |
 | 3 | Home Network | Gemini | Claude | – | not started |
 | 4 | Bait | Claude | Gemini and ChatGPT | 1, 2, 3 | waiting for 3 |
 | 5 | Router checks | ChatGPT | Gemini | 3 | waiting for 3 |

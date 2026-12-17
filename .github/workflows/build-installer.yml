@@ -1,0 +1,53 @@
+name: Build installer
+# Builds "PC Security Toolkit Setup.exe" and SHA256SUMS.txt as a workflow artifact.
+# It never publishes a GitHub Release (CONTRIBUTING.md: blocked until the license and
+# bundled-binary questions are settled).
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Installer tests (fake data, installs nothing)
+        shell: powershell
+        run: '& "./Tests/Installer Tests.ps1"'
+      - name: Get Inno Setup 6
+        shell: powershell
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress | Out-Host }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 did not install.' }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build the installer
+        shell: powershell
+        run: |
+          $version = "0.0.$env:GITHUB_RUN_NUMBER"
+          & $env:ISCC "/DAppVersion=$version" "Installer\PC Security Toolkit.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+      - name: Sign the installer (only when SIGNING_ENABLED is true)
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        shell: powershell
+        run: |
+          Write-Host 'Signing is switched on, but no signing certificate is set up for this repository yet.'
+          exit 1
+      - name: Write SHA256SUMS.txt
+        shell: powershell
+        run: |
+          $exe = Get-Item "Installer\Output\PC Security Toolkit Setup.exe"
+          $h = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$h  $($exe.Name)" | Out-File -FilePath "Installer\Output\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "Installer\Output\SHA256SUMS.txt"
+      - name: Install, check and uninstall on this throwaway runner
+        shell: powershell
+        run: '& "./Tests/Installer Smoke Test.ps1" -Setup "Installer\Output\PC Security Toolkit Setup.exe"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PC-Security-Toolkit-Setup
+          path: |
+            Installer/Output/PC Security Toolkit Setup.exe
+            Installer/Output/SHA256SUMS.txt
+          retention-days: 14

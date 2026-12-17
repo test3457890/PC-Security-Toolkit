@@ -71,6 +71,9 @@ jobs:
       - name: Home Network tests (fake data, no network)
         shell: powershell
         run: '& "./Tests/Home Network Tests.ps1"'
+      - name: Installer and update-check tests (fake data, installs nothing)
+        shell: powershell
+        run: '& "./Tests/Installer Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

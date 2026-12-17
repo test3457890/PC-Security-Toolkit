@@ -6,6 +6,10 @@ A local, portable security assessment project for computer owners and learners.
 Main branch: scan-only safety preview, based on the documented v3.1 source.
 This is not a released v3.2 build or a validated hardening/recovery product.
 
+## Install
+
+Setup wizard (Windows): run `PC Security Toolkit Setup.exe`. It installs to Program Files, where malware running as you cannot change the toolkit, and adds Start menu shortcuts. **Check for updates** always asks first and checks the download's fingerprint. Uninstall keeps your reports unless you choose otherwise. While the installer is unsigned, Windows SmartScreen shows a warning; see [Install and update](Docs/Install%20and%20Update.md). The ZIP folder still works too.
+
 ## Start a read-only scan
 
 On Windows 10 or 11, open [Install-PC-Security-Toolkit.cmd](Install-PC-Security-Toolkit.cmd),

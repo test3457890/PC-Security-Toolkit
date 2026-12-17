@@ -12,6 +12,8 @@ const { spawn } = require("node:child_process");
 // never as a pass.
 const executable = process.env.PCST_BROWSER_EXECUTABLE || "";
 const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(executable) : "Playwright Chromium");
+// The fixture's own background worker (manifest "service_worker": "background.js").
+const isOurWorker = w => /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(w.url());
 
 (async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "pcst-browser-fixture-"));
@@ -31,8 +33,9 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
         args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
               "--disable-features=DisableLoadExtensionCommandLineSwitch"]
       });
-      [worker] = context.serviceWorkers();
-      if (!worker) worker = await context.waitForEvent("serviceworker",{timeout:30000}).catch(() => null);
+      // Newer Chrome runs its own built-in component extensions, so pick our worker by its file name.
+      worker = context.serviceWorkers().find(isOurWorker) ||
+        await context.waitForEvent("serviceworker",{predicate:isOurWorker,timeout:30000}).catch(() => null);
     }
     if (!worker) {
       // Google Chrome 137+ ignores --load-extension. Its supported automation route is the
@@ -55,8 +58,9 @@ const label = process.env.PCST_BROWSER_LABEL || (executable ? path.basename(exec
         const loaded = await session.send("Extensions.loadUnpacked", {path: extension}).catch(e => ({error: String(e)}));
         context = cdpBrowser.contexts()[0];
         if (loaded && loaded.id) {
-          worker = context.serviceWorkers().find(w => w.url().includes(loaded.id)) ||
-            await context.waitForEvent("serviceworker", {timeout: 30000}).catch(() => null);
+          const ours = w => w.url().includes(loaded.id);
+          worker = context.serviceWorkers().find(ours) ||
+            await context.waitForEvent("serviceworker", {predicate: ours, timeout: 30000}).catch(() => null);
           loadedBy = "DevTools Extensions.loadUnpacked";
         } else console.log(`${label}: Extensions.loadUnpacked unavailable (${loaded && loaded.error})`);
       }

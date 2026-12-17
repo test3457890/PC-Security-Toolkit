@@ -38,6 +38,9 @@ jobs:
       - name: VPN trust tests (fake app and adapter lists)
         shell: powershell
         run: '& "./Tests/VPN Trust Tests.ps1"'
+      - name: Offline voice tests (fake files, downloads nothing)
+        shell: powershell
+        run: '& "./Tests/Offline Voice Tests.ps1"'
       - name: Launch policy tests (random port, loopback only, hidden-mode stop)
         shell: powershell
         run: '& "./Tests/Launch Policy Tests.ps1"'

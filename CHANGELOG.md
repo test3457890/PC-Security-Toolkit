@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/offline-voice`)
+
+- **Offline natural voice for the Advisor.** Optional install (about 197 MB, no admin): whisper.cpp listens and Piper speaks with the natural-sounding Lessac voice, both on this PC. Your local Ollama model or the offline rules still answer. The Conversation button then works like a phone call: it stops listening when you pause, answers aloud, and listens again, and nothing goes to Microsoft or Google. Every download is pinned to a version and checked against its SHA-256 before it's kept. Logic in `Engine/Offline Voice.ps1`, tests in `Tests/Offline Voice Tests.ps1` (run in CI), guide in `Docs/Offline Voice.md`.
+- **Slower Windows Vista loading bar.** The segmented bar now takes 5 seconds per sweep instead of 2.2, closer to the real Vista bar.
 ## 2026-12-17 (unreleased, branch `build/local-checks`)
 
 - **Run every check on your own PC.** `Tests/Run All Checks.ps1` runs the same checks as GitHub: every PowerShell suite listed in the workflow (read from the workflow, so the list stays current), the Python suite, an Engine parse, the ASCII rule and node --check on the page. It prints PASS or FAIL for each, and `-SkipPython` skips the 8-minute Python run.

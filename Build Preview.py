@@ -13,6 +13,7 @@ PACKAGE_FILES = (
     "README.md", "READ ME FIRST.txt", "SECURITY.md", "CONTRIBUTING.md",
     "START HERE Windows.bat", "START HERE Mac.command", "START HERE Linux.sh",
     "Engine/Toolkit Server.ps1", "Engine/Guest Policy.ps1", "Engine/Browser Inventory.ps1",
+    "Engine/Control Details.ps1", "Engine/Diagnostic Bundle.ps1",
     "Engine/Mac and Linux Server.py", "Engine/Guest Dashboard.html",
     "Docs/Safety Review.md", "Docs/Implementation Plan.md", "Docs/Safety Test Plan.md",
     "Docs/Preview Validation.md", "Docs/Three USB Modes.md", "Docs/Download and Run.md",

@@ -4,6 +4,22 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/matrix-explain`, part 2: logs, bug reports, AI and voice)
+
+- **Bug reports now carry the diagnostics.** "Make file & email" builds `Reports\Diagnostics\PCST Diagnostics <date>.zip` with your description, the dashboard activity and debug logs, the last 3 days of server logs, recent Verified Run logs and a scan summary. It shows the ZIP in File Explorer and opens the email draft telling you to attach it. User name, PC name, profile path, Wi-Fi name, emails, passwords, API keys and the session token are replaced first. Nothing is sent by the toolkit. New pure library `Engine/Diagnostic Bundle.ps1` with 18 fake-data tests (`Tests/Diagnostic Bundle Tests.ps1`, in CI).
+- **Logger.** Dashboard logs are kept between visits (300 activity / 800 debug lines), record tab changes, failed actions with the server's message, script errors with stack, and console warnings. Every WARN/ERROR is also written to the server log in the Logs folder (rate-limited). Settings shows the activity, debug or today's server log, with "warnings & errors only", Copy, Open Logs folder and Clear.
+- **AI.** The page gave up after 35 seconds while the server waited up to 5 minutes for a local model, so slow local answers were lost. The page now waits, shows "Thinking... Ns" and has a Stop button. The quick Ollama route skips embedding models (such as `nomic-embed-text`, which cannot chat), prefers the model chosen in AI settings, removes `<think>` sections and reports why it failed instead of failing silently.
+- **Back and Forward, like a browser.** The header has ‹ Back and › Forward. Alt+Left / Alt+Right, the mouse's side buttons and a two-finger sideways swipe on the touchpad do the same (the swipe works the same way as in StudyGOAT). Opening a new tab after going back clears Forward, as in Edge or Chrome. The browser's own swipe can no longer take you off the dashboard.
+- **Voice.** Voice settings are remembered. Pick the voice (voices "on this PC" are listed first) and speed, with a Test button. Long replies are spoken sentence by sentence so they are not cut off. Talking stops the advisor speaking. You see your words as you speak. Clear messages for a blocked or missing microphone. Hands-free stops after two silent turns. Voice typing uses the browser's online speech service (Microsoft in Edge, Google in Chrome); the toolkit now says so and asks once before using it.
+
+## 2026-12-16 (unreleased, branch `build/matrix-explain`)
+
+- **Privacy & Network matrix explains itself.** Click any tile to see what the toolkit found on this PC, what it means, and (for EXPOSED tiles) exactly what ⚡ Fix will change and how to undo it. Each tile also shows a one-line summary. New pure library `Engine/Control Details.ps1` with 51 fake-data tests (`Tests/Control Details Tests.ps1`, added to CI). Plain-words page: `Docs/Privacy Matrix.md`.
+- New tile states: **UNKNOWN** (Windows would not say) and **N/A** (does not apply, for example no Wi-Fi connected). Before, anything unreadable showed as EXPOSED.
+- Fixed: Disk Encryption showed EXPOSED on Windows 11 Home when Windows reported no status. It now shows UNKNOWN, explains Home's Device encryption, and opens that Settings page.
+- Fixed: the Wi-Fi NetBIOS check looked only at the first Wi-Fi adapter and used a different adapter match from its Fix. It now checks every Wi-Fi adapter, lists every adapter (virtual ones such as VirtualBox, WSL and GNS3 are labelled as reachable only from this PC) and shows where port 139 is open.
+- Fixed: the NetBIOS ⚡ Fix firewall rule was named `PCST ...`, which Recovery Mode does not recognise, so restoring a snapshot left it behind. It is now `Toolkit Block NetBIOS 139 (Wi-Fi)`, applies to Wi-Fi only, and is not added twice.
+
 ## 2026-12-16 (unreleased, feature branch `feature/mobile-wearable-scanner`, Phase 1)
 
 - New Owner-only `Engine/mobile_scanner/` (Python standard library only). It analyses one Android or Wear OS bug report file that the device user exported, locally and read-only. This is Option A, the approved method. No ADB, device connection, download or installation is involved.

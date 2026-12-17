@@ -101,16 +101,44 @@ function Get-HoneypotUndoTaskXml {
 
 function Format-PsQuoted([string]$s) { return "'" + $s.Replace("'", "''") + "'" }
 
+# The alert and undo tasks run with the owner's admin rights, so the scripts they start must sit
+# where only Administrators and SYSTEM can change them, never in the toolkit's own (user-writable)
+# folder. These are the folders under ProgramData; $ProgramData is passed in so tests stay pure.
+$script:HoneypotCopiedFiles = @('Honeypot Alert.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1')
+function Get-HoneypotHome([string]$ProgramData) {
+    $root = [IO.Path]::Combine($ProgramData, 'PC Security Toolkit')
+    $hp = [IO.Path]::Combine($root, 'Honeypots')
+    return @{ root = $root; home = $hp; engine = [IO.Path]::Combine($hp, 'Engine'); state = [IO.Path]::Combine($hp, 'State') }
+}
+
+# Lines that lock the folder in $dir (and everything under it) to Administrators + SYSTEM (full)
+# and Users (read). A fresh, protected ACL with Administrators as owner, so nothing another
+# program set up in advance (an extra allow rule, or owning the folder) survives.
+function Get-LockedFolderLines {
+    return @(
+        '$lockAcl = New-Object Security.AccessControl.DirectorySecurity',
+        '$lockAcl.SetAccessRuleProtection($true, $false)',
+        'foreach ($r in @(@(''S-1-5-32-544'', ''FullControl''), @(''S-1-5-18'', ''FullControl''), @(''S-1-5-32-545'', ''ReadAndExecute''))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], ''ContainerInherit, ObjectInherit'', ''None'', ''Allow''))) }',
+        '$lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-544''))',
+        'Set-Acl -LiteralPath $dir -AclObject $lockAcl',
+        'icacls.exe $dir /setowner ''*S-1-5-32-544'' /T /C /Q | Out-Null',
+        'if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir ''*'') /reset /T /C /Q | Out-Null }'
+    )
+}
+
 # Elevated setup script, run through Verified Run. $Paths: hashtable with documents, desktop,
-# engineDir, stateFile, userSid, userId.
+# engineDir, programData, requestDir, configDir, stateFile, userSid, userId, system32 and
+# sourceHashes (file name -> SHA256 of the engine copy the owner is installing).
 function Get-HoneypotSetupScript($Paths) {
     $files = @(Get-HoneypotDecoyFiles $Paths.documents $Paths.desktop)
     $queries = Get-HoneypotEventQuery -FilePaths @($files | ForEach-Object { $_.path }) -UserSid $Paths.userSid
     $conhost = [IO.Path]::Combine($Paths.system32, 'conhost.exe')
     $psExe = [IO.Path]::Combine($Paths.system32, 'WindowsPowerShell\v1.0\powershell.exe')
-    $alertPs1 = [IO.Path]::Combine($Paths.engineDir, 'Honeypot Alert.ps1')
-    $alertArgs = "--headless `"$psExe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$alertPs1`" -RecordId `$(RecordId)"
-    $undoArgs = "--headless `"$psExe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$alertPs1`" -Undo"
+    $hh = Get-HoneypotHome $Paths.programData
+    $alertPs1 = [IO.Path]::Combine($hh.engine, 'Honeypot Alert.ps1')
+    $dirArgs = "-StateDir `"$($hh.state)`" -RequestDir `"$($Paths.requestDir)`" -ConfigDir `"$($Paths.configDir)`""
+    $alertArgs = "--headless `"$psExe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$alertPs1`" -RecordId `$(RecordId) $dirArgs"
+    $undoArgs = "--headless `"$psExe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$alertPs1`" -Undo $dirArgs"
     $taskXml = Get-HoneypotTaskXml -Queries $queries -UserId $Paths.userId -Command $conhost -Arguments $alertArgs
     $undoXml = Get-HoneypotUndoTaskXml -UserId $Paths.userId -Command $conhost -Arguments $undoArgs
     $fileLines = @($files | ForEach-Object { "    @{ path = $(Format-PsQuoted $_.path); content = $(Format-PsQuoted $_.content) }" }) -join ",`r`n"
@@ -120,6 +148,25 @@ function Get-HoneypotSetupScript($Paths) {
     $L += '$ErrorActionPreference = ''Stop'''
     $L += "`$stateFile = $(Format-PsQuoted $Paths.stateFile)"
     $L += '$state = @{ created = (Get-Date).ToString(''o''); audit = @{} }'
+    $L += ''
+    $L += '# 0. A locked copy of the alert script. Its task runs with your admin rights, so it must never'
+    $L += '#    run a file that other programs can change. The copy is checked against what you clicked.'
+    $L += "`$dir = $(Format-PsQuoted $hh.root)"
+    $L += "New-Item -ItemType Directory -Path `$dir, $(Format-PsQuoted $hh.engine), $(Format-PsQuoted $hh.state) -Force | Out-Null"
+    $L += Get-LockedFolderLines
+    foreach ($name in $script:HoneypotCopiedFiles) {
+        $sha = [string]$Paths.sourceHashes[$name]
+        if ($sha -notmatch '^[0-9A-Fa-f]{64}$') { throw "Missing hash for $name" }
+        $src = [IO.Path]::Combine($Paths.engineDir, $name); $dst = [IO.Path]::Combine($hh.engine, $name)
+        $L += "Copy-Item -LiteralPath $(Format-PsQuoted $src) -Destination $(Format-PsQuoted $dst) -Force"
+        $L += "if ((Get-FileHash -LiteralPath $(Format-PsQuoted $dst) -Algorithm SHA256).Hash -ne '$($sha.ToUpperInvariant())') { Remove-Item -LiteralPath $(Format-PsQuoted $dst) -Force; throw '$name changed after you clicked Set up. Nothing was armed: click Set up honeypots again.' }"
+    }
+    # Earlier versions kept alert history and blocks in the toolkit's Logs folder; bring them along.
+    foreach ($old in 'honeypot alerts.jsonl', 'honeypot quarantine.json') {
+        $from = [IO.Path]::Combine($Paths.requestDir, $old); $to = [IO.Path]::Combine($hh.state, $old)
+        $L += "if ((Test-Path -LiteralPath $(Format-PsQuoted $from)) -and -not (Test-Path -LiteralPath $(Format-PsQuoted $to))) { Copy-Item -LiteralPath $(Format-PsQuoted $from) -Destination $(Format-PsQuoted $to) }"
+    }
+    $L += 'Write-Host ''Alert script installed in a folder only administrators can change.'' -ForegroundColor Green'
     $L += ''
     $L += '# 1. Turn on the Windows auditing that records touches (old settings are saved for Remove)'
     foreach ($k in 'FileSystem', 'Registry', 'Logon') {
@@ -198,7 +245,12 @@ function Get-HoneypotRemoveScript($Paths) {
     $L += '    }'
     $L += '}'
     $L += 'Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue'
-    $L += 'Write-Host ''Honeypots removed. Quarantine blocks (if any) stay until you click Undo on each.'' -ForegroundColor Green'
+    if ($Paths.programData) {
+        # The script copies go; alert history and the block list stay so you can still see them.
+        $hh = Get-HoneypotHome $Paths.programData
+        $L += "Remove-Item -LiteralPath $(Format-PsQuoted $hh.engine) -Recurse -Force -ErrorAction SilentlyContinue"
+    }
+    $L += 'Write-Host ''Honeypots removed. Any blocks a honeypot made stay on: Undo them before removing, or use Recovery Mode.'' -ForegroundColor Green'
     return ($L -join "`r`n")
 }
 

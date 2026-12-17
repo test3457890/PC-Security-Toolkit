@@ -68,8 +68,8 @@ but a click on **Undo**, for example when it turns out to be your Fitbit app.
   blocked program can't quietly unblock itself by starting the task. Recovery Mode also removes every `Toolkit ...` rule.
 - **Remove honeypots** goes through Verified Run. It removes the tasks, the decoy account,
   the registry key and the decoy files, and puts the three audit settings back to what they were
-  before setup. It reads those old settings from `Logs\<PC>\honeypots.json`, and only accepts
-  well-formed audit GUIDs from that file.
+  before setup. It reads those old settings from `honeypots.json`, and only accepts
+  well-formed audit GUIDs from that file. Alert history and the block list are kept.
 - Setup and removal both go through Verified Run: a recovery snapshot, the full script shown,
   and you type RUN.
 
@@ -86,9 +86,31 @@ anything.
 | `Engine/Honeypot Policy.ps1` | Pure logic: catalog, event filter, task XML, setup/remove scripts, verdicts, quarantine safety, model choice. No side effects. |
 | `Engine/Honeypot Alert.ps1` | The handler Windows starts. Also does Undo. |
 | `Tests/Honeypot Policy Tests.ps1` | Fake-data tests, run in CI. |
-| `Logs\<PC>\honeypot alerts.jsonl` | Alert history (Owner Mode only). |
-| `Logs\<PC>\honeypot quarantine.json` | Blocks and their Undo state. |
+| `C:\ProgramData\PC Security Toolkit\Honeypots\Engine\` | The copies of `Honeypot Alert.ps1`, `Honeypot Policy.ps1` and `Phone Home Policy.ps1` the tasks actually run. |
+| `C:\ProgramData\PC Security Toolkit\Honeypots\State\` | `honeypots.json` (setup record), `honeypot alerts.jsonl` (alert history), `honeypot quarantine.json` (blocks and their Undo state). |
+| `Logs\<PC>\honeypot undo request.json` | The dashboard's request for one Undo (an id only). |
 | `Config\honeypot settings.json` | Auto-block on/off and countdown. |
+
+### Why the alert runs from ProgramData
+
+The alert and undo tasks run with your admin rights. If they ran the script in the toolkit's own
+folder, any program running as you could edit that script and then touch a decoy to get admin
+rights without a prompt. So setup copies the three scripts into
+`C:\ProgramData\PC Security Toolkit`, which it locks:
+
+- A fresh, protected permission list: Administrators and SYSTEM can change it, Users can only read.
+- Administrators own it, so a folder another program created in advance can't keep control.
+- Anything inside is reset to those permissions before the copies go in.
+
+Each copy is checked against the fingerprint (SHA-256) taken when you clicked **Set up**. If a
+file changed in between, nothing is armed. The Family Plan schedule runner sits in the same
+locked folder.
+
+Honeypots set up before this change still run from the toolkit folder. The card then shows
+**Security update: Re-arm honeypots**, which redoes setup (Verified Run, type RUN). It also shows
+when the toolkit's copy of those scripts changes after an update. Nothing from
+`Logs\<PC>` or `Config` is trusted by the admin task: it only reads an Undo id, your auto-block
+setting and your preferred AI model from there.
 
 ## Known limits
 

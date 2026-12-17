@@ -4,6 +4,15 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/route-hardening`)
+
+- **Security fix: honeypot alerts no longer run a file you can edit without admin rights.**
+  - The problem: the alert and undo tasks run with admin rights but started `Engine\Honeypot Alert.ps1` from the toolkit's own folder. Any program running as you could have edited it, then touched a decoy, and got admin rights without a prompt.
+  - The fix: setup now copies the alert script and the two libraries it loads into `C:\ProgramData\PC Security Toolkit\Honeypots\Engine` and checks each copy against the SHA-256 taken when you clicked. That folder gets a fresh permission list: Administrators and SYSTEM can change it, Users can only read, and Administrators own it. Alert history, the block list and the setup record move to `...\Honeypots\State`, which is also admin-only, so other programs can't hide their own alerts or forge blocks.
+  - If you already set up honeypots: the card shows **Security update: Re-arm honeypots**.
+- **Family Plan schedule folder** gets the same stronger lock, adding owner and reset to the earlier `icacls` grant, so a folder another program created in advance can't keep control of the SYSTEM runner.
+- **Undo** never passes a rule name containing `* ? [ ]` to `Get-NetFirewallRule -DisplayName`, which treats them as wildcards.
+
 ## 2026-12-16 (unreleased, branch `build/cross-platform-plan`)
 
 - **Plan for Mac, Android and Chromebook** (document only, nothing built): `Docs/Mac Android Chromebook Plan.md`. It covers what exists today, the phased branches, what each platform can and cannot do honestly (Mac honeypots limited to change/delete tripwires; Android per-app blocking through a local VpnService; Chromebook via the Android app plus a checklist), and four decisions for the owner.

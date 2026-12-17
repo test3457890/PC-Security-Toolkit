@@ -8,7 +8,15 @@ This is not a released v3.2 build or a validated hardening/recovery product.
 
 ## Start a read-only scan
 
-[Download the main branch source ZIP](https://github.com/test3457890/PC-Security-Toolkit/archive/refs/heads/main.zip).
+On Windows 10 or 11, open [Install-PC-Security-Toolkit.cmd](Install-PC-Security-Toolkit.cmd),
+choose **Download raw file**, and run it. Setup downloads the official `main` branch archive
+from GitHub using built-in Windows tools (`curl.exe` and `tar.exe`), verifies the required
+files and PowerShell syntax, installs into `%LOCALAPPDATA%\PCSecurityToolkit\app`, adds
+**PC Security Toolkit** (Guest Mode) to the Start menu, and opens the dashboard. Run it
+again with `--update` to refresh while keeping `Reports`, `Config`, and `Logs`, or with
+`--check-install` to verify an existing copy.
+
+Prefer a manual portable folder or USB copy? [Download the main branch source ZIP](https://github.com/test3457890/PC-Security-Toolkit/archive/refs/heads/main.zip).
 For a curated single-folder preview with checksums and without legacy launchers or bundled
 binaries, use the latest successful CI artifact. See [Download and Run](Docs/Download%20and%20Run.md).
 

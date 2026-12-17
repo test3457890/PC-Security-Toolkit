@@ -93,6 +93,23 @@ function Write-Log([string]$Level, [string]$Message) {
 # Start the listener. Port 8765 normally; if something else has it, pick a random free
 # port (the address changes each time, and it is still only reachable from this PC).
 # ------------------------------------------------------------------------------
+function Open-ToolkitAppWindow([string]$url) {
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+        (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+        (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
+    )
+    foreach ($browserExe in $candidates) {
+        if ($browserExe -and (Test-Path -LiteralPath $browserExe -PathType Leaf)) {
+            Start-Process -FilePath $browserExe -ArgumentList @("--app=$url", '--window-size=1280,860', '--new-window')
+            return
+        }
+    }
+    Start-Process $url
+}
+
 function Start-Listener([int]$p) {
     $l = New-Object System.Net.HttpListener
     $l.Prefixes.Add("http://127.0.0.1:$p/")
@@ -106,8 +123,8 @@ if (-not $listener) {
         $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0
         $observedMode = [string]$page.Headers['X-Toolkit-Mode']
         if (Test-ToolkitReuse -RequestedMode $requestedMode -ObservedMode $observedMode -StatusCode ([int]$page.StatusCode)) {
-            Write-Host "The toolkit is already running in the same mode - opening it in your browser." -ForegroundColor Green
-            if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$port/" }
+            Write-Host "The toolkit is already running in the same mode - opening it in app mode." -ForegroundColor Green
+            if (-not $NoBrowser) { Open-ToolkitAppWindow "http://127.0.0.1:$port/" }
             exit
         }
         if ($observedMode) {
@@ -142,7 +159,7 @@ if ($script:guestMode) {
 }
 Write-Host "==================================================================" -ForegroundColor Cyan
 
-if (-not $NoBrowser) { Start-Process $prefix }
+if (-not $NoBrowser) { Open-ToolkitAppWindow $prefix }
 
 # ------------------------------------------------------------------------------
 # Helpers
@@ -1212,6 +1229,22 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         $aiRes = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/generate" -Method Post -Body $payload -ContentType "application/json" -TimeoutSec 25
                         Send-Json $res @{ ok = $true; model = $model; answer = $aiRes.response }
                     } catch { Send-Json $res @{ ok = $false; answer = "" } }
+                }
+                '/api/ios-backup-info' {
+                    $py = Get-Command python -ErrorAction SilentlyContinue
+                    $helper = Join-Path $engineDir 'ios_backup_info.py'
+                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read iPhone backup metadata.' } 400; break }
+                    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { Send-Json $res @{ ok = $false; message = 'Missing Engine\ios_backup_info.py helper.' } 500; break }
+                    $iocFile = Join-Path $configDir 'ioc.stix2'
+                    $pw = if ($body -and $body.password) { [string]$body.password } else { '' }
+                    try {
+                        $raw = ($pw | & $py.Source -I $helper $iocFile 2>&1 | Out-String)
+                        $parsed = $raw | ConvertFrom-Json
+                        if ($null -eq $parsed) { throw "Empty helper output: $raw" }
+                        Send-Json $res $parsed
+                    } catch {
+                        Send-Json $res @{ ok = $false; message = ("Could not read backup metadata: " + $_.Exception.Message) } 500
+                    }
                 }
 
                 '/api/ai-settings' {

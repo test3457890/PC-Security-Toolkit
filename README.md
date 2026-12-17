@@ -113,6 +113,8 @@ Every program's connections are shown with the **country and network owner**, lo
 
 **Defend buttons** (right-click the shield > Defend this PC): go offline (airplane mode), disconnect or forget this Wi-Fi, stop open networks joining by themselves, block an address on this PC, reset DNS, proxy and hosts, save an evidence report, and on school or work networks copy a short report for IT. After a High spying alert Watch Mode offers to go offline with a 30-second countdown you can cancel. Every change is a click; admin changes show the exact script first ([Defend buttons](Docs/Defend%20Buttons.md)).
 
+**Android tools in one step**: the Android spyware check offers to fetch and verify adb (from Google) and AndroidQF (from Amnesty International) for you, after you type YES ([Android tools](Docs/Android%20Tools.md)).
+
 **File shredder**: overwrite a file with random data and delete it, from the shield icon or right-click > Send to. It always asks first (default No), refuses Windows, program and toolkit files, and tells you plainly what it cannot promise on SSDs and cloud folders ([File shredder](Docs/File%20Shredder.md)).
 
 **Network bait** (Home networks only, off until you turn it on): fake printer, camera, router-page, remote-desktop, FTP and telnet ports that only something looking around your network would touch. They accept, record and close, and are reachable from your own network only ([Network bait](Docs/Network%20Bait.md)).

@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/android-tools-setup`)
+
+- **Android tools in one step.** New `Tools/Get Android Tools.ps1` fetches adb (Google Platform-Tools, `adb.exe` must be signed by Google) and AndroidQF (Amnesty International; SHA-256 must equal GitHub's published digest) from their official sources, after you type YES. The Android spyware check now offers to run it first (before the Linux step) and puts `Tools\adb` on the path. Never runs what it downloads, no admin, nothing changed in Windows; WSL and MVT are still set up by the check itself and explained honestly, and the unsigned AndroidQF file is noted as blocked by Smart App Control. New: `Engine/Android Tools Library.ps1` (pure), `Tests/Android Tools Tests.ps1` (in CI), `Docs/Android Tools.md`.
+
 ## 2026-12-17 (unreleased, branch `build/installer-keep-data`)
 
 - **Fix: updating with the one-file installer no longer deletes your Backups or downloads.** Found while testing the update path: `Install-PC-Security-Toolkit.cmd --update` kept Reports, Config and Logs but threw away `Backups` (the Network Guard and Recovery snapshots) and the downloads you chose (`Tools\Offline Voice`, `GeoIP`, `MacVendors`, `adb`, `androidqf`). It now keeps them all. Checked on a scratch copy with the old and new installer side by side, and `Tests/Installer Tests.ps1` now fails if the keep list ever drifts from the setup wizard's data folders.

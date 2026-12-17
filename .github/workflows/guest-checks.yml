@@ -74,6 +74,9 @@ jobs:
       - name: File shredder tests (fake files in a temp folder only)
         shell: powershell
         run: '& "./Tests/File Shredder Tests.ps1"'
+      - name: Android tools tests (fake data, no downloads)
+        shell: powershell
+        run: '& "./Tests/Android Tools Tests.ps1"'
       - name: Home Network tests (fake data, no network)
         shell: powershell
         run: '& "./Tests/Home Network Tests.ps1"'

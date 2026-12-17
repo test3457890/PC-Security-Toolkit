@@ -19,6 +19,19 @@ Say '=================================================================' Cyan
 Say 'Nothing on the phone is changed. You approve the connection on the phone itself.'
 Say ''
 
+# 0. Tools first (no admin needed): if AndroidQF is missing, offer to fetch it and adb for you.
+#    It downloads only from Google (adb) and Amnesty's AndroidQF page on GitHub, checks both, and asks YES first.
+$qfDir0 = Join-Path $ToolkitRoot 'Tools\androidqf'
+$haveQf = [bool](Get-ChildItem -LiteralPath $qfDir0 -Recurse -Filter 'androidqf*.exe' -ErrorAction SilentlyContinue) -or [bool](Get-Command androidqf -ErrorAction SilentlyContinue)
+$getter = Join-Path $ToolkitRoot 'Tools\Get Android Tools.ps1'
+if (-not $haveQf -and (Test-Path -LiteralPath $getter)) {
+    Say 'The Android tools (AndroidQF and adb) are not in the toolkit yet.' Yellow
+    Say 'This step can get them from their official sources and check them. It asks before downloading.'
+    if ((Read-Host 'Get them now? [y/n]') -match '^[Yy]') { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $getter }
+    Say ''
+}
+$adbDir0 = Join-Path $ToolkitRoot 'Tools\adb'
+if (Test-Path -LiteralPath (Join-Path $adbDir0 'adb.exe')) { $env:PATH = "$adbDir0;$env:PATH" }
 # 1. WSL with a Linux distro is required for MVT.
 $distros = @((wsl.exe -l -q 2>$null) -replace "`0", '' | Where-Object { $_.Trim() })
 if (-not $distros) { Stop-Here 'WSL (Linux on Windows) is not set up. Open PowerShell as administrator, run:  wsl --install  then restart and try again.' }

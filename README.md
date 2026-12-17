@@ -105,7 +105,9 @@ school or work computer.
 - Defender or the firewall is turned off, a new admin account or startup program appears, Remote Desktop is turned on, or a Wi-Fi/network service is disabled
 - someone may be **watching your traffic**: a fake copy of your Wi-Fi (evil twin / WiFi Pineapple), another device pretending to be your router (ARP spoofing), a new or dangerous root certificate, or DNS changes ([Spy Check](Docs/Spy%20Check.md))
 
-Every program's connections are shown with the **country and network owner**, looked up offline from free DB-IP Lite data, never online. Country is shown as context, not as proof. Watch Mode never blocks, deletes or uploads anything.
+Every program's connections are shown with the **country and network owner**, looked up offline from free DB-IP Lite data, never online. Country is shown as context, not as proof. Watching never blocks, deletes or uploads anything by itself.
+
+**Defend buttons** (right-click the shield > Defend this PC): go offline (airplane mode), disconnect or forget this Wi-Fi, stop open networks joining by themselves, block an address on this PC, reset DNS, proxy and hosts, save an evidence report, and on school or work networks copy a short report for IT. After a High spying alert Watch Mode offers to go offline with a 30-second countdown you can cancel. Every change is a click; admin changes show the exact script first ([Defend buttons](Docs/Defend%20Buttons.md)).
 
 [Read Watch Mode](Docs/Watch%20Mode.md). Option 2 is a one-time look at who your PC talks to and whether anyone is watching your traffic. Option 7 labels the current network as Home, School, Work or Public.
 

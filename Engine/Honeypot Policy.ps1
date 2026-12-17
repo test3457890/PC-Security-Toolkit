@@ -23,20 +23,57 @@ $script:HoneyTaskName = 'PCST Honeypot Alert'
 $script:UndoTaskName = 'PCST Honeypot Undo'
 $script:HoneyTaskFolder = '\PC Security Toolkit\'
 
-function Get-HoneypotDecoyFiles([string]$Documents, [string]$Desktop) {
-    $folder = [IO.Path]::Combine($Documents, 'Old Backups (do not delete)')
-    return @(
+# Folders that a sync app uploads (OneDrive, Dropbox, Google Drive, iCloud). Decoys never go there:
+# the cloud copy would leave the PC, and the sync app reads every file. $EnvVars: env name -> value.
+function Get-HoneypotSyncRoots([hashtable]$EnvVars, [string]$UserProfile) {
+    $roots = @()
+    foreach ($n in 'OneDrive', 'OneDriveConsumer', 'OneDriveCommercial') { if ($EnvVars -and $EnvVars[$n]) { $roots += [string]$EnvVars[$n] } }
+    if ($UserProfile) { foreach ($d in 'OneDrive', 'Dropbox', 'Google Drive', 'iCloudDrive', 'Box') { $roots += [IO.Path]::Combine($UserProfile, $d) } }
+    return @($roots | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Sort-Object -Unique)
+}
+
+function Test-HoneypotSyncedPath([string]$Path, [string[]]$SyncRoots) {
+    if (-not $Path) { return $false }
+    $p = $Path.TrimEnd('\') + '\'
+    foreach ($r in @($SyncRoots)) { if ($r -and $p.StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    return ($p -match '(?i)\\(OneDrive( - [^\\]+)?|Dropbox|Google Drive|iCloudDrive)\\')
+}
+
+# Where the decoys go. If Documents or the Desktop is synced, the decoys go in a local folder in
+# the user profile instead. '{RANDOM}' in content becomes random letters at setup, so fake
+# credentials differ on every PC and work nowhere.
+function Get-HoneypotDecoyFiles([string]$Documents, [string]$Desktop, [string]$UserProfile = '', [string[]]$SyncRoots = @()) {
+    $local = if ($UserProfile) { $UserProfile } else { $Documents }
+    $docs = if ($UserProfile -and (Test-HoneypotSyncedPath $Documents $SyncRoots)) { $local } else { $Documents }
+    $desk = if ($UserProfile -and (Test-HoneypotSyncedPath $Desktop $SyncRoots)) { $null } else { $Desktop }
+    $folder = [IO.Path]::Combine($docs, 'Old Backups (do not delete)')
+    $head = 'Decoy file placed by PC Security Toolkit. It holds no real data; nothing here works anywhere.'
+    $list = @(
         [ordered]@{ path = ([IO.Path]::Combine($folder, 'passwords-2025.xlsx.txt')); content = "Decoy file placed by PC Security Toolkit. It holds no real data.`r`nsite,user,password`r`nbank,example,decoy-not-real`r`n" },
         [ordered]@{ path = ([IO.Path]::Combine($folder, 'crypto-wallet-seed-backup.txt')); content = "Decoy file placed by PC Security Toolkit. These are not real seed words.`r`n" },
         [ordered]@{ path = ([IO.Path]::Combine($folder, 'tax-return-2025-SSN.pdf.txt')); content = "Decoy file placed by PC Security Toolkit. No real personal data.`r`n" },
-        [ordered]@{ path = ([IO.Path]::Combine($Desktop, 'wallet-recovery-words.txt')); content = "Decoy file placed by PC Security Toolkit. Not real recovery words.`r`n" }
+        [ordered]@{ path = ([IO.Path]::Combine($folder, 'bank-statements-2025.csv.txt')); content = "$head`r`ndate,description,amount,balance`r`n2025-01-02,DECOY {RANDOM},0.00,0.00`r`n" },
+        [ordered]@{ path = ([IO.Path]::Combine($folder, 'passport-and-drivers-license-scan.jpg.txt')); content = "$head`r`nNo ID image or number is stored here. Reference: DECOY-{RANDOM}`r`n" },
+        [ordered]@{ path = ([IO.Path]::Combine($folder, 'chrome-passwords-export.csv.txt')); content = "$head`r`nname,url,username,password`r`nemail,https://mail.example.invalid,decoy@example.invalid,{RANDOM}`r`n" },
+        [ordered]@{ path = ([IO.Path]::Combine($folder, 'old-server-key (id_rsa).txt')); content = "$head`r`nThis is not a private key. Decoy id {RANDOM}`r`n" },
+        # Ransomware usually starts at the top of Documents, in name order; this file sorts first.
+        [ordered]@{ path = ([IO.Path]::Combine($docs, '!0000 Read me first (do not delete).txt')); content = "$head`r`nIf this file was opened by a program you do not know, check your PC. Decoy id {RANDOM}`r`n" }
     )
+    $wallet = if ($desk) { [IO.Path]::Combine($desk, 'wallet-recovery-words.txt') } else { [IO.Path]::Combine($folder, 'wallet-recovery-words.txt') }
+    $list += [ordered]@{ path = $wallet; content = "Decoy file placed by PC Security Toolkit. Not real recovery words.`r`n" }
+    return $list
 }
 
-function Get-HoneypotCatalog([string]$Documents, [string]$Desktop) {
-    $files = @(Get-HoneypotDecoyFiles $Documents $Desktop)
+# The places earlier versions put decoys, so Remove can clean them up after a move.
+function Get-HoneypotLegacyPaths([string]$Documents, [string]$Desktop) {
+    $folder = [IO.Path]::Combine($Documents, 'Old Backups (do not delete)')
+    return @([IO.Path]::Combine($folder, 'passwords-2025.xlsx.txt'), [IO.Path]::Combine($folder, 'crypto-wallet-seed-backup.txt'),
+             [IO.Path]::Combine($folder, 'tax-return-2025-SSN.pdf.txt'), [IO.Path]::Combine($Desktop, 'wallet-recovery-words.txt'))
+}
+function Get-HoneypotCatalog([string]$Documents, [string]$Desktop, [string]$UserProfile = '', [string[]]$SyncRoots = @()) {
+    $files = @(Get-HoneypotDecoyFiles $Documents $Desktop $UserProfile $SyncRoots)
     return @(
-        [ordered]@{ id = 'files'; name = 'Decoy files'; what = "Fake 'passwords', 'crypto seed' and 'tax' files in Documents\Old Backups and on the Desktop."; trips = 'Any program that opens one.'; targets = @($files | ForEach-Object { $_.path }) },
+        [ordered]@{ id = 'files'; name = 'Decoy files'; what = "Fake passwords, crypto seed, tax, bank, ID scan, browser password export and SSH key files in Documents\Old Backups, a wallet file on the Desktop, and a ransomware early-warning file at the top of Documents. Never in a OneDrive, Dropbox or Google Drive folder."; trips = 'Any program that opens one.'; targets = @($files | ForEach-Object { $_.path }) },
         [ordered]@{ id = 'registry'; name = 'Decoy saved password'; what = 'A fake saved PuTTY server login in the registry, the kind password stealers search for.'; trips = 'Any program that reads it.'; targets = @("HKCU\$script:DecoyRegistrySubkey") },
         [ordered]@{ id = 'account'; name = 'Decoy account'; what = "A disabled Windows account called '$script:DecoyAccount'. Nobody should ever sign in to it."; trips = 'Anyone trying to sign in with it, on this PC or over the network.'; targets = @($script:DecoyAccount) }
     )
@@ -130,7 +167,7 @@ function Get-LockedFolderLines {
 # engineDir, programData, requestDir, configDir, stateFile, userSid, userId, system32 and
 # sourceHashes (file name -> SHA256 of the engine copy the owner is installing).
 function Get-HoneypotSetupScript($Paths) {
-    $files = @(Get-HoneypotDecoyFiles $Paths.documents $Paths.desktop)
+    $files = @(Get-HoneypotDecoyFiles $Paths.documents $Paths.desktop ([string]$Paths.userProfile) @($Paths.syncRoots))
     $queries = Get-HoneypotEventQuery -FilePaths @($files | ForEach-Object { $_.path }) -UserSid $Paths.userSid
     $conhost = [IO.Path]::Combine($Paths.system32, 'conhost.exe')
     $psExe = [IO.Path]::Combine($Paths.system32, 'WindowsPowerShell\v1.0\powershell.exe')
@@ -182,7 +219,7 @@ function Get-HoneypotSetupScript($Paths) {
     $L += "`$decoys = @(`r`n$fileLines`r`n)"
     $L += 'foreach ($d in $decoys) {'
     $L += '    New-Item -ItemType Directory -Path (Split-Path -Parent $d.path) -Force | Out-Null'
-    $L += '    if (-not (Test-Path -LiteralPath $d.path)) { [IO.File]::WriteAllText($d.path, $d.content) }'
+    $L += '    if (-not (Test-Path -LiteralPath $d.path)) { $rb = New-Object byte[] 12; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb); [IO.File]::WriteAllText($d.path, $d.content.Replace(''{RANDOM}'', (-join ($rb | ForEach-Object { $_.ToString(''x2'') })))) }'
     $L += '    $item = Get-Item -LiteralPath $d.path -Force; $item.Attributes = $item.Attributes -bor [IO.FileAttributes]::NotContentIndexed'
     $L += '    $acl = Get-Acl -LiteralPath $d.path -Audit'
     $L += '    $acl.AddAuditRule((New-Object Security.AccessControl.FileSystemAuditRule(''Everyone'', ''ReadData'', ''Success'')))'
@@ -224,7 +261,7 @@ function Get-HoneypotSetupScript($Paths) {
 }
 
 function Get-HoneypotRemoveScript($Paths) {
-    $files = @(Get-HoneypotDecoyFiles $Paths.documents $Paths.desktop)
+    $files = @(Get-HoneypotDecoyFiles $Paths.documents $Paths.desktop ([string]$Paths.userProfile) @($Paths.syncRoots))
     $L = @()
     $L += '# PC Security Toolkit - remove the honeypots'
     $L += "`$stateFile = $(Format-PsQuoted $Paths.stateFile)"
@@ -232,9 +269,14 @@ function Get-HoneypotRemoveScript($Paths) {
     $L += "foreach (`$t in @('$script:HoneyTaskName', '$script:UndoTaskName')) { Unregister-ScheduledTask -TaskPath '$script:HoneyTaskFolder' -TaskName `$t -Confirm:`$false -ErrorAction SilentlyContinue }"
     $L += "Remove-LocalUser -Name '$script:DecoyAccount' -ErrorAction SilentlyContinue"
     $L += "Remove-Item -Path 'HKCU:\$script:DecoyRegistrySubkey' -Recurse -Force -ErrorAction SilentlyContinue"
-    foreach ($f in $files) { $L += "Remove-Item -LiteralPath $(Format-PsQuoted $f.path) -Force -ErrorAction SilentlyContinue" }
-    $folder = [IO.Path]::GetDirectoryName($files[0].path)
-    $L += "if ((Test-Path -LiteralPath $(Format-PsQuoted $folder)) -and -not (Get-ChildItem -LiteralPath $(Format-PsQuoted $folder) -Force)) { Remove-Item -LiteralPath $(Format-PsQuoted $folder) -Force }"
+    # Today's list, the places earlier versions used, and whatever setup recorded. A recorded path
+    # is only deleted if the file still starts with the decoy header, so nothing real is ever removed.
+    $all = @(@($files | ForEach-Object { $_.path }) + @(Get-HoneypotLegacyPaths $Paths.documents $Paths.desktop) | Sort-Object -Unique)
+    foreach ($f in $all) { $L += "Remove-Item -LiteralPath $(Format-PsQuoted $f) -Force -ErrorAction SilentlyContinue" }
+    $L += 'if ($state -and $state.files) { foreach ($f in @($state.files)) { if ([string]$f -match ''^[A-Za-z]:\\'' -and (Test-Path -LiteralPath $f -PathType Leaf) -and ((Get-Content -LiteralPath $f -TotalCount 1) -like ''Decoy file placed by PC Security Toolkit*'')) { Remove-Item -LiteralPath $f -Force } } }'
+    foreach ($folder in @($all | ForEach-Object { [IO.Path]::GetDirectoryName($_) } | Where-Object { $_ -match 'Old Backups \(do not delete\)$' } | Sort-Object -Unique)) {
+        $L += "if ((Test-Path -LiteralPath $(Format-PsQuoted $folder)) -and -not (Get-ChildItem -LiteralPath $(Format-PsQuoted $folder) -Force)) { Remove-Item -LiteralPath $(Format-PsQuoted $folder) -Force }"
+    }
     $L += '# Put auditing back the way it was'
     $L += 'if ($state -and $state.audit) {'
     $L += '    foreach ($p in $state.audit.PSObject.Properties) {'

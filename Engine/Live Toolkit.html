@@ -2774,7 +2774,7 @@ async function loadHoneypots() {
 async function setupHoneypots(action) {
   const msg = action === 'remove'
     ? 'Remove the honeypots? The decoy files, decoy account, registry key and alert task are removed and Windows auditing goes back to how it was. Existing blocks stay until you click Undo.'
-    : 'Set up the honeypots?\n\n- 4 decoy files (Documents\\Old Backups and Desktop)\n- a fake saved password in the registry\n- a disabled decoy account "admin_backup"\n- Windows auditing for those, and a task that runs only when one is touched\n\nWindows asks for permission, a recovery snapshot is saved, and you type RUN.';
+    : 'Set up the honeypots?\n\n- 9 decoy files (Documents\\Old Backups, the top of Documents and the Desktop; never in a synced folder)\n- a fake saved password in the registry\n- a disabled decoy account "admin_backup"\n- Windows auditing for those, and a task that runs only when one is touched\n\nWindows asks for permission, a recovery snapshot is saved, and you type RUN.';
   if (!confirm(msg)) return;
   const j = await api('/api/honeypot-setup', { action });
   showToast(j.message, !j.ok);

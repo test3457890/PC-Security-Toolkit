@@ -98,11 +98,11 @@ Phases with no dependency on each other may run at the same time.
 
 | # | Phase | Builder | Reviewer | Depends on | Status (2026-12-17) |
 |---|---|---|---|---|---|
-| 0 | Safe install | ChatGPT | Claude | – | not started |
+| 0 | Safe install | Claude (owner's choice, 2026-12-17) | Claude | – | **in review** |
 | 1 | Spy check | Claude | Gemini | – | **merged** (#42) |
 | 2 | Defend buttons | Claude | ChatGPT | 1 | **merged** (#43) |
-| 3 | Home Network | Claude (owner's choice, 2026-12-17) | Claude | – | **in review** |
-| 4 | Bait | Claude | Gemini and ChatGPT | 1, 2, 3 | file bait next |
+| 3 | Home Network | Claude (owner's choice, 2026-12-17) | Claude | – | **merged** (#45) |
+| 4 | Bait | Claude | Gemini and ChatGPT | 1, 2, 3 | file bait **merged** (#46); network bait in review (#47) |
 | 5 | Router checks | ChatGPT | Gemini | 3 | waiting for 3 |
 | 6 | Family | decide later | | all | later |
 | – | Security review of everything | Gemini | | 0–5 | later |

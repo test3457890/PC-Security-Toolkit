@@ -39,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -50,6 +50,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Launch Policy.ps1')
 . (Join-Path $PSScriptRoot 'Honeypot Policy.ps1')
 . (Join-Path $PSScriptRoot 'Phone Home Policy.ps1')
+. (Join-Path $PSScriptRoot 'Family Schedule.ps1')
 $ErrorActionPreference = 'SilentlyContinue'
 $script:scanConsented = $false
 $script:guestMode = ($Mode -ne 'Owner')
@@ -2171,6 +2172,42 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     Send-Json $res (Start-Elevated ([string]$body.script) 'PC Security Toolkit Family Plan.ps1' 'Family Plan')
                 }
 
+                '/api/family-schedules' {
+                    $cfg = Read-JsonFile $familyFile
+                    if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }
+                    $v = Test-FamilySchedules @($body.schedules)
+                    if (-not $v.ok) { Send-Json $res @{ ok = $false; message = $v.message }; break }
+                    if ($body.settings) { Save-FamilySettings $body.settings }
+                    $lib = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Family Schedule.ps1'))
+                    Send-Json $res (Start-Elevated (Get-ScheduleInstallScript $v.schedules $lib) 'Family schedules.ps1' 'Family Plan schedules')
+                    break
+                }
+                '/api/family-test' {
+                    # Read-only: asks this PC's resolver (hosts file first) what each name points to.
+                    $groups = @($body.groups | Select-Object -First 16)
+                    $now = Get-Date
+                    $jobs = @()
+                    foreach ($g in $groups) {
+                        $expect = 'blocked'
+                        if ($g.schedule) { $sv = Test-FamilySchedules @(@{ label = 'x'; days = $g.schedule.days; from = $g.schedule.from; to = $g.schedule.to; hosts = @('example.com') }); $expect = if ($sv.ok -and (Test-ScheduleActive $sv.schedules[0] $now)) { 'blocked' } else { 'allowed' } }
+                        foreach ($h in @($g.hosts | ForEach-Object { ([string]$_).ToLowerInvariant() } | Where-Object { Test-ScheduleHost $_ } | Select-Object -Unique -First 8)) {
+                            $jobs += @{ group = [string]$g.name; host = $h; expect = $expect; ar = [Net.Dns]::BeginGetHostAddresses($h, $null, $null) }
+                        }
+                    }
+                    $deadline = (Get-Date).AddSeconds(4)
+                    $results = foreach ($j in $jobs) {
+                        $left = [Math]::Max(0, [int]($deadline - (Get-Date)).TotalMilliseconds)
+                        $addrs = @(); $err = ''
+                        if ($j.ar.AsyncWaitHandle.WaitOne($left)) { try { $addrs = @([Net.Dns]::EndGetHostAddresses($j.ar) | ForEach-Object { $_.ToString() }) } catch { $err = $_.Exception.InnerException.Message } } else { $err = 'timed out' }
+                        $c = Get-BlockCheck $j.host $addrs $err $j.expect
+                        $c.group = $j.group; $c.expect = $j.expect; $c
+                    }
+                    $st = Get-FamilyStatus
+                    Send-Json $res @{ ok = $true; results = @($results); passed = @($results | Where-Object { $_.pass }).Count; total = @($results).Count
+                        browser = @{ edgeRules = $st.policies.edge.blockedRules; chromeRules = $st.policies.chrome.blockedRules; safeSearch = $st.policies.edge.safeSearch }
+                        dns = @($st.dns | Where-Object { $_.provider } | ForEach-Object { "$($_.adapter): $($_.provider)" }) }
+                    break
+                }
                 '/api/family-remove' {
                     $cfg = Read-JsonFile $familyFile
                     if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }

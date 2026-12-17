@@ -3550,7 +3550,7 @@ const FAMILY_DNS = {
   opendns: { name: 'OpenDNS FamilyShield', note: 'Blocks adult sites. Long-running free service.', v4: ['208.67.222.123', '208.67.220.123'], v6: ['2620:119:35::123', '2620:119:53::123'] },
 };
 const DEFAULT_FAMILY = {
-  kids: [], categories: ['adult', 'gambling', 'stranger'], custom: [], words: [], dns: 'cloudflare',
+  kids: [], categories: ['adult', 'gambling', 'stranger'], custom: [], words: [], dns: 'cloudflare', schedules: [],
   safe: { google: true, bing: true, youtube: 'strict', noPrivate: true, noGuest: true, keepHistory: true, noDoh: true },
 };
 let familyState = null;   // server status
@@ -3566,6 +3566,7 @@ async function loadFamily() {
   family = JSON.parse(JSON.stringify(DEFAULT_FAMILY));
   Object.assign(family, s); family.safe = Object.assign({}, DEFAULT_FAMILY.safe, s.safe || {});
   family.kids = (s.kids || []).filter(k => familyState.users.some(u => u.name === k.name));
+  family.schedules = (s.schedules || []).filter(x => x && Array.isArray(x.cats) && typeof x.from === 'string' && typeof x.to === 'string');
   renderFamily();
 }
 
@@ -3608,7 +3609,7 @@ function renderFamily() {
       <div class="status-tile"><span>Browser rules (Edge / Chrome)</span><b>${esc(st.policies.edge.blockedRules)} / ${esc(st.policies.chrome.blockedRules)}</b></div>
       <div class="status-tile"><span>SafeSearch forced</span><span class="badge ${st.policies.edge.safeSearch ? 'badge-on' : 'badge-off'}">${st.policies.edge.safeSearch ? 'YES' : 'NO'}</span></div>
       <div class="status-tile"><span>Family DNS filter</span><span class="badge ${dnsNow ? 'badge-on' : 'badge-off'}" title="${esc(dnsNow)}">${dnsNow ? esc(st.dns.find(d => d.provider).provider) : 'OFF'}</span></div>
-      <div class="status-tile"><span>Bedtime tasks</span><b>${esc(st.tasks.filter(t => t.startsWith('Family')).length)}</b></div>
+      <div class="status-tile"><span>Bedtime / timed blocks</span><b>${esc(st.tasks.filter(t => t.startsWith('Family Bedtime')).length)} / ${esc((family.schedules || []).length)}</b></div>
     </div>`;
 
   const kidsHtml = others.length ? others.map(u => {
@@ -3639,6 +3640,8 @@ function renderFamily() {
   const sf = family.safe;
   const chk = (key, label, sub) => `<label class="opt-item"><input type="checkbox" ${sf[key] ? 'checked' : ''} onchange="family.safe.${key}=this.checked"><span><span class="opt-label">${label}</span>${sub ? `<span class="opt-sub">${sub}</span>` : ''}</span></label>`;
 
+  const sub = (id, label) => `<button class="btn btn-sm ${familySub === id ? 'btn-primary' : 'btn-sec'}" onclick="setFamilySub('${id}')">${label}</button>`;
+  const show = id => familySub === id ? '' : 'style="display:none"';
   $('familyRoot').innerHTML = `
     <div class="card">
       <h2><span class="h-left">👨‍👩‍👧 Family Plan <button class="info-btn" onclick="showInfo('family')">i</button></span>
@@ -3648,71 +3651,147 @@ function renderFamily() {
         </span></h2>
       ${statusTiles}
       ${!st.hasPin ? '<p class="small" style="color:var(--amber);margin-bottom:0;">Tip: set a parent PIN so the kids can\'t open this screen.</p>' : ''}
+      <div class="row family-subnav" style="margin-top:12px;">
+        ${sub('kids', '👧 Kids & hours')}${sub('block', '🚫 Websites')}${sub('schedules', '⏰ Schedules')}${sub('safe', '🛡️ Safe browsing & DNS')}${sub('test', '🧪 Test my blocks')}${sub('ipad', '📱 iPad / iPhone')}
+      </div>
     </div>
 
-    <div class="grid-2">
-      <div>
-        <div class="card">
-          <h2>1. Who are the kids?</h2>
-          <p class="small muted" style="margin-top:0;">Tick each child's Windows account. You (${esc(st.currentUser)}) are never restricted.</p>
-          ${kidsHtml}
-          <div class="row"><button class="btn btn-sec btn-sm" onclick="openThing('accounts')">➕ Add a child account (Windows Settings)</button><button class="btn btn-sec btn-sm" onclick="openThing('family-web')">Microsoft Family Safety website</button></div>
-        </div>
-        <div class="card">
-          <h2>2. What should be blocked?</h2>
-          <div class="cat-grid">${cats}</div>
-          <h3>Extra websites to block</h3>
-          <textarea id="famCustom" placeholder="One per line, for example:&#10;example.com&#10;somegame.io" onchange="family.custom=parseSites(this.value)">${esc((family.custom || []).join('\n'))}</textarea>
-          <h3>Blocked search words</h3>
-          <textarea id="famWords" placeholder="One word or phrase per line" onchange="family.words=parseWords(this.value)">${esc((family.words || []).join('\n'))}</textarea>
-          <p class="small muted">Searches that start with these words are blocked on Google, Bing, YouTube, DuckDuckGo and Yahoo in Edge and Chrome. SafeSearch and the family DNS filter catch the rest.</p>
-        </div>
+    <div class="card" ${show('kids')}>
+      <h2>Who are the kids?</h2>
+      <p class="small muted" style="margin-top:0;">Tick each child's Windows account. You (${esc(st.currentUser)}) are never restricted.</p>
+      ${kidsHtml}
+      <div class="row"><button class="btn btn-sec btn-sm" onclick="openThing('accounts')">➕ Add a child account (Windows Settings)</button><button class="btn btn-sec btn-sm" onclick="openThing('family-web')">Microsoft Family Safety website</button></div>
+    </div>
+
+    <div class="card" ${show('block')}>
+      <h2>What should always be blocked?</h2>
+      <div class="cat-grid">${cats}</div>
+      <h3>Extra websites to block</h3>
+      <textarea id="famCustom" placeholder="One per line, for example:&#10;example.com&#10;somegame.io" onchange="family.custom=parseSites(this.value)">${esc((family.custom || []).join('\n'))}</textarea>
+      <h3>Blocked search words</h3>
+      <textarea id="famWords" placeholder="One word or phrase per line" onchange="family.words=parseWords(this.value)">${esc((family.words || []).join('\n'))}</textarea>
+      <p class="small muted">Searches that start with these words are blocked on Google, Bing, YouTube, DuckDuckGo and Yahoo in Edge and Chrome. SafeSearch and the family DNS filter catch the rest. For blocks at certain times only, use ⏰ Schedules.</p>
+    </div>
+
+    <div class="card" ${show('schedules')}>
+      <h2>⏰ Timed blocks</h2>
+      <p class="small muted" style="margin-top:0;">For example <b>no social media from 9 PM to 7 AM on school nights</b>. Windows switches the block on and off at those times (and checks again at start-up and sign-in), with no program running in between. Timed blocks apply to everyone on this PC, like the website list.</p>
+      ${renderSchedules()}
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-sec btn-sm" onclick="addSchedule()">➕ Add a timed block</button>
+        <button class="btn btn-green btn-sm" onclick="applySchedules()">✅ Save timed blocks</button>
       </div>
-      <div>
-        <div class="card">
-          <h2>3. Safe browsing</h2>
-          ${chk('google', 'Force Google SafeSearch', 'Hides explicit images and results. Kids cannot turn it off.')}
-          ${chk('bing', 'Force Bing SafeSearch (strict)')}
-          <label class="opt-item"><span style="padding-left:24px;"><span class="opt-label">YouTube Restricted Mode</span>
-            <select onchange="family.safe.youtube=this.value" style="margin-top:4px;">
-              <option value="strict" ${sf.youtube === 'strict' ? 'selected' : ''}>Strict</option>
-              <option value="moderate" ${sf.youtube === 'moderate' ? 'selected' : ''}>Moderate</option>
-              <option value="off" ${sf.youtube === 'off' ? 'selected' : ''}>Off</option></select></span></label>
-          ${chk('noPrivate', 'Turn off InPrivate / Incognito windows', 'So the rules and history always apply.')}
-          ${chk('noGuest', 'Turn off browser Guest mode')}
-          ${chk('keepHistory', 'Kids can\'t delete browser history', 'So you can check what was looked up.')}
-          ${chk('noDoh', 'Stop browsers getting around the filter', 'Turns off "secure DNS" bypass in Edge, Chrome and Firefox.')}
-        </div>
-        <div class="card">
-          <h2>4. Family DNS filter (whole PC)</h2>
-          <p class="small muted" style="margin-top:0;">Filters every app and browser on this PC, including sites that aren't on any list.</p>
-          ${dns}
-        </div>
-        <div class="card">
-          <h2>5. Turn it on</h2>
-          <div class="row">
-            <button class="btn btn-green" onclick="applyFamily()">✅ Apply Family Plan</button>
-            <button class="btn btn-sec" onclick="saveFamily()">💾 Save settings</button>
-            <button class="btn btn-sec" onclick="previewFamily()">👁️ Preview script</button>
-            <button class="btn btn-red" onclick="removeFamily()">Turn Family Plan off</button>
-          </div>
-          <p class="small muted">Windows asks for permission, and a recovery snapshot is saved first. Restart the browsers afterwards. Everything keeps working after you unplug the USB.</p>
-          <pre id="familyPreview" style="display:none; margin-top:10px;"></pre>
-        </div>
-        <div class="card">
-          <h2>📱 Kids' iPad or iPhone (Screen Time)</h2>
-          <ol class="steps">
-            <li>On the child's iPad: <b>Settings > Screen Time > Turn On</b>, then pick <b>This is My Child's iPad</b>. Or set it up from your iPhone with Family Sharing.</li>
-            <li><b>Content & Privacy Restrictions > App Store, Media, Web & Games > Web Content > Limit Adult Websites.</b> Add any sites from your list under "Never Allow".</li>
-            <li><b>Downtime</b> = the same bedtime you picked above. <b>App Limits</b> for games and social media.</li>
-            <li>Set a <b>Screen Time passcode</b> that's different from the iPad passcode.</li>
-            <li>Turn on <b>Ask to Buy</b> in Family Sharing so new apps need your OK.</li>
-          </ol>
-        </div>
+      <p class="small muted">Saving goes through the usual RUN window. To remove all timed blocks, delete them here and save, or turn the Family Plan off.</p>
+    </div>
+
+    <div class="grid-2" ${show('safe')}>
+      <div class="card">
+        <h2>Safe browsing</h2>
+        ${chk('google', 'Force Google SafeSearch', 'Hides explicit images and results. Kids cannot turn it off.')}
+        ${chk('bing', 'Force Bing SafeSearch (strict)')}
+        <label class="opt-item"><span style="padding-left:24px;"><span class="opt-label">YouTube Restricted Mode</span>
+          <select onchange="family.safe.youtube=this.value" style="margin-top:4px;">
+            <option value="strict" ${sf.youtube === 'strict' ? 'selected' : ''}>Strict</option>
+            <option value="moderate" ${sf.youtube === 'moderate' ? 'selected' : ''}>Moderate</option>
+            <option value="off" ${sf.youtube === 'off' ? 'selected' : ''}>Off</option></select></span></label>
+        ${chk('noPrivate', 'Turn off InPrivate / Incognito windows', 'So the rules and history always apply.')}
+        ${chk('noGuest', 'Turn off browser Guest mode')}
+        ${chk('keepHistory', 'Kids can\'t delete browser history', 'So you can check what was looked up.')}
+        ${chk('noDoh', 'Stop browsers getting around the filter', 'Turns off "secure DNS" bypass in Edge, Chrome and Firefox.')}
       </div>
+      <div class="card">
+        <h2>Family DNS filter (whole PC)</h2>
+        <p class="small muted" style="margin-top:0;">Filters every app and browser on this PC, including sites that aren't on any list.</p>
+        ${dns}
+      </div>
+    </div>
+
+    <div class="card" ${show('test')}>
+      <h2>🧪 Test my blocks</h2>
+      <p class="small muted" style="margin-top:0;">Asks this PC what each blocked website points to, the same way a browser does. Nothing is changed. Timed blocks are checked against the current time: outside their hours the site should be reachable.</p>
+      <button class="btn btn-primary btn-sm" onclick="testFamilyBlocks()">🧪 Run the test</button>
+      <div id="familyTestOut" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card" ${show('ipad')}>
+      <h2>📱 Kids' iPad or iPhone (Screen Time)</h2>
+      <ol class="steps">
+        <li>On the child's iPad: <b>Settings > Screen Time > Turn On</b>, then pick <b>This is My Child's iPad</b>. Or set it up from your iPhone with Family Sharing.</li>
+        <li><b>Content & Privacy Restrictions > App Store, Media, Web & Games > Web Content > Limit Adult Websites.</b> Add any sites from your list under "Never Allow".</li>
+        <li><b>Downtime</b> = the same bedtime you picked above. <b>App Limits</b> for games and social media.</li>
+        <li>Set a <b>Screen Time passcode</b> that's different from the iPad passcode.</li>
+        <li>Turn on <b>Ask to Buy</b> in Family Sharing so new apps need your OK.</li>
+      </ol>
+    </div>
+
+    <div class="card" ${familySub === 'test' || familySub === 'ipad' || familySub === 'schedules' ? 'style="display:none"' : ''}>
+      <h2>Turn it on</h2>
+      <div class="row">
+        <button class="btn btn-green" onclick="applyFamily()">✅ Apply Family Plan</button>
+        <button class="btn btn-sec" onclick="saveFamily()">💾 Save settings</button>
+        <button class="btn btn-sec" onclick="previewFamily()">👁️ Preview script</button>
+        <button class="btn btn-red" onclick="removeFamily()">Turn Family Plan off</button>
+      </div>
+      <p class="small muted">Applies everything on the Kids, Websites and Safe browsing tabs. Windows asks for permission, and a recovery snapshot is saved first. Restart the browsers afterwards.</p>
+      <pre id="familyPreview" style="display:none; margin-top:10px;"></pre>
     </div>`;
 }
 
+// ---- Family Plan sections, timed blocks and the block test ----
+let familySub = 'kids';
+function setFamilySub(id) { readFamilyForm(); familySub = id; renderFamily(); }
+const SCHED_DAYS = { schoolnights: 'School nights (Sun-Thu)', weekdays: 'Weekdays (Mon-Fri)', weekends: 'Weekends (Sat-Sun)', every: 'Every day' };
+function catHosts(ids) {
+  const hosts = new Set();
+  for (const c of FAMILY_CATS) if (ids.includes(c.id)) { c.sites.forEach(s => { hosts.add(s); hosts.add('www.' + s); }); (c.extra || []).forEach(s => hosts.add(s)); }
+  return [...hosts];
+}
+function renderSchedules() {
+  const list = family.schedules || [];
+  if (!list.length) return '<p class="small muted">No timed blocks yet.</p>';
+  return list.map((s, i) => `<div class="finding LOW" style="display:flex;flex-direction:column;gap:6px;">
+      <div class="row" style="justify-content:space-between;"><input type="text" value="${esc(s.label)}" maxlength="40" placeholder="Name" onchange="family.schedules[${i}].label=this.value" style="max-width:240px;">
+        <button class="btn btn-sec btn-sm" onclick="family.schedules.splice(${i},1); renderFamily()">Delete</button></div>
+      <div class="row"><select onchange="family.schedules[${i}].days=this.value">${Object.entries(SCHED_DAYS).map(([k, v]) => `<option value="${k}" ${s.days === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        from <input type="time" value="${esc(s.from)}" step="900" onchange="family.schedules[${i}].from=this.value">
+        to <input type="time" value="${esc(s.to)}" step="900" onchange="family.schedules[${i}].to=this.value"></div>
+      <div class="row">${FAMILY_CATS.map(c => `<label class="small"><input type="checkbox" ${s.cats.includes(c.id) ? 'checked' : ''} onchange="schedCat(${i},'${c.id}',this.checked)"> ${c.icon} ${esc(c.name)}</label>`).join(' ')}</div>
+    </div>`).join('');
+}
+function addSchedule() {
+  family.schedules = family.schedules || [];
+  family.schedules.push({ label: 'No social media at night', days: 'schoolnights', from: '21:00', to: '07:00', cats: ['social'] });
+  renderFamily();
+}
+function schedCat(i, id, on) { const s = family.schedules[i]; s.cats = s.cats.filter(c => c !== id); if (on) s.cats.push(id); }
+async function applySchedules() {
+  readFamilyForm();
+  const list = family.schedules || [];
+  for (const s of list) { if (!s.cats.length) return showToast(`"${s.label}" has nothing ticked to block.`, true); if (s.from === s.to) return showToast(`"${s.label}" starts and ends at the same time.`, true); }
+  const schedules = list.map(s => ({ label: s.label, days: s.days, from: s.from, to: s.to, hosts: catHosts(s.cats) }));
+  if (!confirm(list.length ? `Save ${list.length} timed block(s)?\n\n` + list.map(s => `${s.label}: ${SCHED_DAYS[s.days]}, ${s.from} to ${s.to}`).join('\n') + '\n\nWindows will ask for permission.' : 'Remove all timed blocks?')) return;
+  const j = await api('/api/family-schedules', { schedules, settings: family });
+  showToast(j.message, !j.ok);
+}
+async function testFamilyBlocks() {
+  readFamilyForm();
+  const out = $('familyTestOut'); out.innerHTML = loaderHtml('Testing...', 'Asking this PC what each site points to.');
+  const always = new Set(catHosts(family.categories)); (family.custom || []).forEach(s => always.add(s));
+  const pick = arr => arr.filter(h => !h.startsWith('www.')).slice(0, 8);
+  const groups = [];
+  if (always.size) groups.push({ name: 'Always blocked', hosts: pick([...always]) });
+  for (const s of family.schedules || []) groups.push({ name: `${s.label} (${SCHED_DAYS[s.days]}, ${s.from}-${s.to})`, hosts: pick(catHosts(s.cats)), schedule: { days: s.days, from: s.from, to: s.to } });
+  if (!groups.length) { out.innerHTML = '<p class="small muted">Nothing is set to be blocked yet.</p>'; return; }
+  const j = await api('/api/family-test', { groups });
+  if (!j.ok) { out.innerHTML = `<p class="small">${esc(j.message || 'Test failed.')}</p>`; return; }
+  const byGroup = {};
+  for (const r of j.results) (byGroup[r.group] = byGroup[r.group] || []).push(r);
+  out.innerHTML = `<p><b>${j.passed} of ${j.total} checks passed.</b> ${j.passed === j.total ? '✅ Blocks are working.' : '⚠️ Some sites are not blocked yet. Did you click Apply (or Save timed blocks) and type RUN?'}</p>` +
+    Object.entries(byGroup).map(([g, rs]) => `<h3>${esc(g)} <span class="small muted">- should be ${rs[0].expect === 'blocked' ? 'blocked now' : 'reachable now (outside its hours)'}</span></h3>` +
+      rs.map(r => `<div class="row small" style="justify-content:space-between;"><span>${r.pass ? '✅' : '❌'} <code>${esc(r.host)}</code></span><span class="muted">${esc(r.say)}</span></div>`).join('')).join('') +
+    `<h3>Also in place</h3><p class="small">Browser block lists: Edge ${esc(j.browser.edgeRules)}, Chrome ${esc(j.browser.chromeRules)} · SafeSearch forced: ${j.browser.safeSearch ? 'yes' : 'no'} · Family DNS: ${j.dns.length ? esc(j.dns.join(', ')) : 'off'}</p>
+     <p class="small muted">Browsers keep their own short memory of addresses. If a site still opens right after a change, close and reopen the browser.</p>`;
+}
 function toggleKid(name, on) {
   if (on && !kidFor(name)) {
     const u = familyState.users.find(x => x.name === name);

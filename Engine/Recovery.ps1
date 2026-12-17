@@ -243,6 +243,19 @@ function Get-ToolkitTasks {
     } catch { return @() }
 }
 
+# Timed Family Plan blocks (Family Schedule). Removed after the 'Family Schedule' task, so it cannot add them back.
+function Remove-FamilyScheduleBlock {
+    $start = '# >>> PC Security Toolkit Family Schedule >>>'; $end = '# <<< PC Security Toolkit Family Schedule <<<'
+    if ([IO.File]::ReadAllText($HostsPath) -notmatch [regex]::Escape($start)) { return }
+    $pattern = '(?s)\r?\n?' + [regex]::Escape($start) + '.*?' + [regex]::Escape($end) + '\r?\n?'
+    Step 'Remove timed Family Plan blocks from the hosts file' {
+        attrib.exe -r $HostsPath 2>$null | Out-Null
+        $new = [regex]::Replace([IO.File]::ReadAllText($HostsPath), $pattern, "`r`n").TrimEnd() + "`r`n"
+        [IO.File]::WriteAllText($HostsPath, $new, [Text.Encoding]::ASCII)
+        ipconfig.exe /flushdns | Out-Null
+    }
+}
+
 function Remove-FamilyHostsBlock {
     $text = [IO.File]::ReadAllText($HostsPath)
     $pattern = '(?s)\r?\n?' + [regex]::Escape($FamilyStart) + '.*?' + [regex]::Escape($FamilyEnd) + '\r?\n?'
@@ -522,10 +535,14 @@ function Remove-FamilyPlan {
     foreach ($tn in @(Get-ToolkitTasks | Where-Object { $_ -like 'Family*' })) {
         if ($tn -match '^Family Bedtime (.+)$') { $kids += $Matches[1] }
         $name = $tn
-        Step "Remove bedtime task '$tn'" { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $name -Confirm:$false -ErrorAction Stop }
+        Step "Remove Family task '$tn'" { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $name -Confirm:$false -ErrorAction Stop }
     }
     foreach ($k in ($kids | Where-Object { $_ } | Select-Object -Unique)) {
         if ((Get-LogonHours $k) -and (Get-LogonHours $k) -ne 'All') { Step "Sign-in hours for $k -> any time" { net user "$k" /times:all | Out-Null } }
+    }
+    Remove-FamilyScheduleBlock
+    if (Test-Path -LiteralPath (Join-Path $ProgramDataDir 'Family Schedule.ps1')) {
+        Step 'Remove schedule helper script' { Remove-Item -LiteralPath (Join-Path $ProgramDataDir 'Family Schedule.ps1') -Force -ErrorAction Stop }
     }
     if (Test-Path -LiteralPath (Join-Path $ProgramDataDir 'Bedtime.ps1')) {
         Step 'Remove bedtime helper script' { Remove-Item -LiteralPath (Join-Path $ProgramDataDir 'Bedtime.ps1') -Force -ErrorAction Stop }

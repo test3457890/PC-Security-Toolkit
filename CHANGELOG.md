@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/phase3-home-devices`)
+
+- **Home Network (Phase 3).** On a network labelled Home only (refused in code on School, Work and Public), `WATCH MODE Windows.bat` option 8 and the shield menu list every device on the home network: name, type, address and maker. One light ping pass (/24 or smaller only) and one SSDP question fill the list, with no port scans, logins or passwords. Makers come from the offline IEEE list (option 9, `Tools/Get MAC Vendor Data.ps1`). Private (random) phone addresses are shown as such, and can be merged and named. Watch Mode reads Windows' neighbour table about once a minute (passive) and raises a Medium alert when a new device joins, after a 7-day learning week. New: `Engine/Home Network Library.ps1` (pure), `Engine/Home Network Reader.ps1`, `Engine/Home Network.ps1`, `Tests/Home Network Tests.ps1` (fake data, in CI), `Docs/Home Network.md`. Built by Claude instead of Gemini, at the owner's request.
+
 ## 2026-12-17 (unreleased, branch `build/build-plan-docs`)
 
 - **The Master Build Plan is in the repo.** `Docs/Master Build Plan.md`, the per-AI instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the Phase 0 and Phase 3 build briefs were written on 2026-12-11 but never reached main. The plan now has a status column: Phase 1 Spy Check merged, Phase 2 Defend buttons merged. It also records two owner decisions: Windows first, and Claude may merge its own pull requests after every required check passes.

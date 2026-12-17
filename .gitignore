@@ -31,3 +31,6 @@ Dist/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Offline MAC maker list (IEEE) - downloaded by Tools/Get MAC Vendor Data.ps1
+Tools/MacVendors/

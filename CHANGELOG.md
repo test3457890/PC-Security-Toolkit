@@ -7,6 +7,14 @@ This record summarizes verified repository development milestones, not necessari
 ## 2026-12-17 (unreleased, branch `build/flag-chat`)
 
 - **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
+## 2026-12-17 (unreleased, branch `build/win7-theme`)
+
+- **Windows 7 Aero theme.** A new theme in Pick a Theme; the existing themes are unchanged. It gives the dashboard a blue Windows 7 desktop, white windows with glass title bars, glossy grey buttons that glow blue on hover, a dark glass taskbar for the tabs, Windows 7 list headers, text boxes and balloon-style notices, Aero-framed dialogs, the green Windows 7 progress bar and Windows 7 scrollbars. The theme id is `aero`, because saved theme names are letters only.
+
+## 2026-12-17 (unreleased, branch `build/offline-voice`)
+
+- **Offline natural voice for the Advisor.** Optional install (about 197 MB, no admin): whisper.cpp listens and Piper speaks with the natural-sounding Lessac voice, both on this PC. Your local Ollama model or the offline rules still answer. The Conversation button then works like a phone call: it stops listening when you pause, answers aloud, and listens again, and nothing goes to Microsoft or Google. Every download is pinned to a version and checked against its SHA-256 before it's kept. Logic in `Engine/Offline Voice.ps1`, tests in `Tests/Offline Voice Tests.ps1` (run in CI), guide in `Docs/Offline Voice.md`.
+- **Slower Windows Vista loading bar.** The segmented bar now takes 5 seconds per sweep instead of 2.2, closer to the real Vista bar.
 ## 2026-12-17 (unreleased, branch `build/local-checks`)
 
 - **Run every check on your own PC.** `Tests/Run All Checks.ps1` runs the same checks as GitHub: every PowerShell suite listed in the workflow (read from the workflow, so the list stays current), the Python suite, an Engine parse, the ASCII rule and node --check on the page. It prints PASS or FAIL for each, and `-SkipPython` skips the 8-minute Python run.

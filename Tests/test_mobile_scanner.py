@@ -230,11 +230,17 @@ class PrivacyTests(Workspace):
         self.assertEqual(kept, "patch 2026-11-05 versionName=12.4.1 com.example.app/.Service")
 
     def test_nothing_is_extracted_or_written_outside_the_output_folder(self):
-        before = set(os.listdir(tempfile.gettempdir()))
-        code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
+        # Watch a private, empty temp folder rather than the shared one: on a busy PC other
+        # programs write to %TEMP% during the scan, which made this test fail at random.
+        private_tmp = tempfile.mkdtemp(prefix="pcst-scan-tmp-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(private_tmp, ignore_errors=True))
+        env = {k: private_tmp for k in ("TMP", "TEMP", "TMPDIR")}
+        with mock.patch.object(tempfile, "tempdir", private_tmp), mock.patch.dict(os.environ, env):
+            self.assertEqual(tempfile.gettempdir(), private_tmp)
+            code, src, out, data, text = self.scan(indicators_text=F.stix_bundle())
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["bugreport.zip", "ioc.stix2", "out"])
         self.assertEqual(F.out_names(out), ["report.json", "report.txt", "scan.log"])
-        self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
+        self.assertEqual(os.listdir(private_tmp), [])
 
     def test_no_network_access(self):
         def blocked(*a, **k):

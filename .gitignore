@@ -20,6 +20,9 @@ Tools/adb/
 Tools/androidqf/
 # Offline GeoIP data (DB-IP Lite, CC BY 4.0) - downloaded by Tools/Get GeoIP Data.ps1
 Tools/GeoIP/
+# Offline voice for the Advisor (whisper.cpp + Piper), installed from the toolkit
+Tools/Offline Voice/
+Tools/Install offline voice.ps1
 
 # Junk
 __pycache__/

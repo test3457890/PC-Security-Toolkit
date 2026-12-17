@@ -4,6 +4,9 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/flag-chat`)
+
+- **Country flag behind the Advisor chat.** Settings → Appearance → *Advisor chat background*: pick one of 41 country flags (or Plain). The flags are simple drawings made in the page, so nothing is downloaded. A see-through layer in the theme's own colour keeps messages readable on dark and light themes, and the flag stays put while the chat scrolls. Saved in this browser.
 ## 2026-12-17 (unreleased, branch `build/bloatware`)
 
 - **Bloatware check** (Privacy & Network). Finds trial antivirus, preinstalled games and streaming apps, driver updaters, PC cleaners, toolbars and apps from companies in China or Russia. Each item says honestly whether it sells your data, sends it abroad, shows adverts or is just clutter. Tick and remove through Verified Run (Store apps for all users; desktop programs open their own uninstaller). Drivers, PC-maker update tools and Windows parts are never listed. Also detects and can switch off firmware reinstalls (WPBT). Logic in `Engine/Bloatware Policy.ps1`, tests in `Tests/Bloatware Policy Tests.ps1` (run in CI), guide in `Docs/Bloatware Check.md`.

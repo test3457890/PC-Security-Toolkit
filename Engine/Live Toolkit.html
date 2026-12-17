@@ -558,11 +558,18 @@
         </div>
       </div>
       <div>
-        <div class="card" data-mgroup="apple">
-          <h2><span class="h-left">🍎 Apple Safety Checklist <button class="info-btn" onclick="showInfo('appleChecklist')">i</button></span><span id="appleProgress" class="small muted"></span></h2>
-          <div class="row" id="appleDeviceTabs" style="margin-bottom:8px"></div>
-          <div id="appleChecklist"></div>
-          <p class="small muted">Everything here uses Apple's own settings on the device, so it is fully within Apple's rules. Your ticks are saved in this browser. Kids' iPad? See the Screen Time steps in the 👨‍👩‍👧 Family Plan tab.</p>
+        <div class="card" data-mgroup="apple" style="padding:10px 14px;">
+          <details>
+            <summary style="cursor:pointer;font-weight:600;font-size:.9rem;display:flex;justify-content:space-between;align-items:center;">
+              <span>🍎 Optional: Manual Apple Safety Checklist</span>
+              <span id="appleProgress" class="small muted"></span>
+            </summary>
+            <div style="margin-top:10px;">
+              <div class="row" id="appleDeviceTabs" style="margin-bottom:8px"></div>
+              <div id="appleChecklist"></div>
+              <p class="small muted">Optional manual checks for on-device settings Apple does not include in backups (Stolen Device Protection, Find My, Lockdown Mode, per-app permissions). Ticks are saved locally.</p>
+            </div>
+          </details>
         </div>
         <div class="card" data-mgroup="apple" style="padding:10px 14px;">
           <details>

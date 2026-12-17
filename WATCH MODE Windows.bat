@@ -15,6 +15,8 @@ echo    4. Stop starting at sign-in
 echo    5. Get country / network-owner data      (free, about 1 minute)
 echo    6. Open the Watch Mode log folder
 echo    7. Label this network: Home, School, Work or Public
+echo    8. Devices on my home network            (Home networks only)
+echo    9. Get device-maker names                (free, about 1 minute)
 echo.
 echo    Q. Quit
 echo  ==========================================================
@@ -28,6 +30,8 @@ if /i "%choice%"=="5" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%
 if /i "%choice%"=="6" if not exist "%~dp0Reports\Watch Mode" mkdir "%~dp0Reports\Watch Mode"
 if /i "%choice%"=="6" start "" explorer.exe "%~dp0Reports\Watch Mode" & goto menu
 if /i "%choice%"=="7" goto label
+if /i "%choice%"=="8" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ENGINE%\Home Network.ps1" -Scan & pause & goto menu
+if /i "%choice%"=="9" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Tools\Get MAC Vendor Data.ps1" & pause & goto menu
 if /i "%choice%"=="q" exit /b 0
 goto menu
 :label

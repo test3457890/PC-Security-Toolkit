@@ -100,8 +100,8 @@
 
   /* ================= BASE ================= */
   * { box-sizing: border-box; }
-  html { background: var(--bg); min-height: 100%; overflow-x: hidden; overscroll-behavior-y: none; }
-  body { margin: 0; min-height: 100vh; overflow-x: hidden; overscroll-behavior-y: none; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
+  html { background: var(--bg); overscroll-behavior-y: none; }
+  body { margin: 0; min-height: 100vh; overflow-x: clip; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
   .container { max-width: 1380px; margin: 0 auto; padding: 18px 16px 48px; position: relative; z-index: 1; }
   code { font-family: var(--mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: var(--bw) solid var(--border); margin-bottom: 16px; }
@@ -201,7 +201,7 @@
   .opt-label { font-size: .88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
   .opt-sub { font-size: .76rem; color: var(--muted); display: block; }
   pre { background: var(--code-bg); border: var(--bw) solid var(--border); border-radius: var(--radius-sm); padding: 12px; font-family: var(--mono); font-size: .75rem; color: var(--code-text); max-height: 460px; overflow: auto; white-space: pre-wrap; margin: 0; }
-  .toast { display: none; color: var(--ok-text); font-size: .85rem; font-weight: 600; max-width: 420px; }
+  .toast { position: fixed; right: 18px; bottom: 18px; z-index: 250; display: none; padding: 10px 16px; border-radius: var(--radius-sm); background: var(--card); border: 1.5px solid var(--accent); box-shadow: 0 8px 28px rgba(0,0,0,.45); color: var(--ok-text); font-size: .86rem; font-weight: 600; max-width: 460px; }
 
   /* Family + recovery */
   .cat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
@@ -306,6 +306,31 @@
   :root[data-loader="ring"] .pcst-spin { width: 20px; height: 20px; border-width: 3px; border-bottom-color: var(--accent); animation: pcstRingPulse 1s linear infinite; }
   :root[data-loader="retro"] .pcst-spin, :root[data-loader="retro"] .pcst-bar { display: none !important; }
   :root[data-loader="retro"] .pcst-retro { display: inline !important; }
+  @keyframes pcstVistaGrow { 0% { width: 8%; } 50% { width: 72%; } 85% { width: 96%; } 100% { width: 100%; } }
+  :root[data-loader="vista"] .pcst-spin { display: none !important; }
+  :root[data-loader="vista"] .pcst-bar {
+    height: 14px; border-radius: 4px; border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.45); padding: 1px;
+  }
+  :root[data-loader="vista"] .pcst-bar-fill {
+    width: 100%; border-radius: 2px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.12) 48%, rgba(0,0,0,.1) 52%, rgba(255,255,255,.08) 100%),
+      repeating-linear-gradient(90deg, #22c55e 0px, #22c55e 10px, rgba(0,0,0,.35) 10px, rgba(0,0,0,.35) 12px);
+    box-shadow: 0 0 8px rgba(34,197,94,.45);
+    animation: pcstVistaGrow 2.2s steps(14, end) infinite;
+  }
+  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -327,7 +352,7 @@
       <button class="btn btn-sec" onclick="openSettingsHub()" title="Themes, feature toggles, Honeypot/Canary, AI & Voice">⚙️ Settings</button>
       <button class="btn btn-primary" onclick="runLiveScan()">🔍 Rescan PC</button>
       <button class="btn btn-amber" id="hdrHitmanPro" onclick="launchHitmanPro()" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Run HitmanPro</button>
-      <button class="btn btn-sec" id="hdrMalwarebytes" onclick="privacyOpen('malwarebytes')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0d6efd"/><path d="M6.8 16.2V8.2l5.2 4.6 5.2-4.6v8" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Run Malwarebytes</button>
+      <button class="btn btn-sec" id="hdrMalwarebytes" onclick="launchMalwarebytes()" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0d6efd"/><path d="M6.8 16.2V8.2l5.2 4.6 5.2-4.6v8" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Run Malwarebytes</button>
       <button class="btn btn-sec" id="hdrDefender" onclick="privacyOpen('security')" style="display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.5L4.5 5.5v5.8c0 5.1 3.2 9.2 7.5 10.2 4.3-1 7.5-5.1 7.5-10.2V5.5L12 2.5z" fill="#0078d4"/><path d="M12 4.2v15.4c3.3-.9 5.8-4.2 5.8-8.3V6.6L12 4.2z" fill="#50a7f9"/></svg>Run Windows Defender</button>
       <button class="btn btn-sec" id="hdrSaveReport" onclick="saveReport()">📄 Save Report</button>
       <button class="btn btn-red" id="stopBtn" onclick="shutdownServer()" style="display:none;">⏹️ Stop Server</button>
@@ -461,6 +486,27 @@
         <h2><span class="h-left">Backdoor Checks & Risky Browser Extensions <button class="info-btn" onclick="showInfo('backdoors')">i</button></span></h2>
         <div id="backdoorBox" style="margin-bottom:12px; font-size:.86rem;"></div>
         <div class="table-wrap"><table id="extTable"><thead><tr><th>Browser</th><th>Extension</th><th>ID</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:16px;">
+      <div class="card">
+        <h2>
+          <span class="h-left">📡 Devices on Your Wi-Fi / LAN</span>
+          <span class="row" style="gap:6px;">
+            <button class="btn btn-primary btn-sm" id="btnScanWifi" onclick="scanWifiDevices()">🔍 Scan Wi-Fi Devices</button>
+            <button class="btn btn-sec btn-sm" id="btnOpenRouter" style="display:none;" onclick="openRouterAdmin()">🌐 Router Admin (Kick / Block)</button>
+          </span>
+        </h2>
+        <p class="small muted" style="margin-top:0;">Lists devices active on your local Wi-Fi/router. To kick an unknown device off your Wi-Fi cleanly, use your router's admin page; you can also block any LAN IP from reaching <em>this</em> PC.</p>
+        <div id="wifiDevicesBox"><p class="small muted">Click <b>Scan Wi-Fi Devices</b> to discover who is on your network.</p></div>
+      </div>
+      <div class="card">
+        <h2>
+          <span class="h-left">📶 Nearby &amp; Paired Bluetooth Devices</span>
+          <button class="btn btn-primary btn-sm" id="btnScanBt" onclick="scanBluetoothDevices()">🔍 Scan Bluetooth</button>
+        </h2>
+        <p class="small muted" style="margin-top:0;">Shows Bluetooth devices detected, paired, or currently connected to this PC's Bluetooth radio.</p>
+        <div id="btDevicesBox"><p class="small muted">Click <b>Scan Bluetooth</b> to list Bluetooth devices.</p></div>
       </div>
     </div>
   </section>
@@ -646,7 +692,7 @@
 
   <!-- TAB 7: FAMILY PLAN -->
   <section id="tab7" class="tab-panel">
-    <div id="familyRoot"><div class="card"><p class="muted">Loading the Family Plan...</p></div></div>
+    <div id="familyRoot"><div class="card"><div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span class="pcst-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Loading Family Plan settings &amp; account status...</span><span class="pcst-retro">Loading</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div></div></div></div>
   </section>
 
   <!-- TAB 8: RECOVERY MODE -->
@@ -800,7 +846,17 @@ const API_LABELS = {
   '/api/ai-chat': 'Asking AI Advisor',
   '/api/canary': 'Checking Canary honeypot monitor',
   '/api/snapshots': 'Loading recovery snapshots',
+  '/api/family-status': 'Loading Family Plan status',
+  '/api/disable-startup': 'Saving snapshot & disabling startup app',
+  '/api/wifi-devices': 'Scanning local Wi-Fi / LAN devices',
+  '/api/bluetooth-devices': 'Scanning Bluetooth devices',
+  '/api/download-tool': 'Downloading & verifying official security tool',
+  '/api/update-toolkit': 'Downloading latest PC Security Toolkit from GitHub',
+  '/api/block-local-ip': 'Preparing firewall block rule for LAN IP',
 };
+function loaderHtml(title, sub) {
+  return `<div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span class="pcst-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(title || 'Loading...')}</span><span class="pcst-retro">Loading</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div>${sub ? `<div class="small muted">${esc(sub)}</div>` : ''}</div>`;
+}
 let busyActive = 0, busyTimer = null, busyStart = 0;
 function updateNetPill() {
   const el = $('netStatusPill');
@@ -877,7 +933,11 @@ window.addEventListener('unhandledrejection', (ev) => {
 async function api(path, body) {
   const t0 = performance.now();
   beginBusy(path);
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timeoutMs = (path === '/api/ollama' || path === '/api/ai-chat') ? 35000 : 25000;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Toolkit-Token': TOKEN } };
+  if (ctrl) opts.signal = ctrl.signal;
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   try {
     const r = await fetch(path, opts);
@@ -888,9 +948,12 @@ async function api(path, body) {
     logEvent(`${API_LABELS[path] || path} (${r.ok ? 'OK' : 'HTTP ' + r.status})`, { path, status: r.status, ms, ok: !!j.ok, theme: document.documentElement.dataset.theme }, r.ok ? 'INFO' : 'WARN');
     return j;
   } catch (err) {
-    logEvent(`Network error calling ${path}`, String(err), 'ERROR');
+    const isAbort = err && err.name === 'AbortError';
+    logEvent(isAbort ? `Request timed out calling ${path}` : `Network error calling ${path}`, String(err), 'ERROR');
+    if (isAbort) return { ok: false, message: `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for ${path}.` };
     throw err;
   } finally {
+    if (tid) clearTimeout(tid);
     endBusy(path, (performance.now() - t0) / 1000);
   }
 }
@@ -1230,7 +1293,7 @@ async function runLiveScan() {
   $('portTable').querySelector('tbody').innerHTML = (d.listeningPorts || []).map(p => `<tr><td class="mono">${esc(p.LocalAddress)}</td><td><b>${esc(p.LocalPort)}</b></td><td>${esc(pretty(p.Process || 'System'))}</td><td>${platform === 'Windows' ? `<button class="btn btn-red btn-sm" data-port="${esc(p.LocalPort)}" onclick="blockPort(this.dataset.port)">🧱 Block Public</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">No network-reachable ports.</td></tr>`;
   $('outTable').querySelector('tbody').innerHTML = (d.outboundConns || []).map(o => `<tr><td class="mono">${esc(o.RemoteAddress)}</td><td>${esc(o.RemotePort)}</td><td><b>${esc(pretty(o.Process))}</b></td></tr>`).join('') || `<tr><td colspan="3" class="muted">None right now.</td></tr>`;
   $('startupCount').textContent = (d.startupItems || []).length;
-  $('startupTable').querySelector('tbody').innerHTML = (d.startupItems || []).map(s => `<tr><td><b>${esc(pretty(s.Name))}</b></td><td class="muted wrap small">${esc(s.Command)}</td><td>${platform === 'Windows' ? `<button class="btn btn-sec btn-sm" data-name="${esc(s.Name)}" onclick="disableStartup(this.dataset.name)">🚫 Disable</button>` : ''}</td></tr>`).join('');
+  $('startupTable').querySelector('tbody').innerHTML = (d.startupItems || []).map(s => `<tr><td><b>${esc(pretty(s.Name))}</b></td><td class="muted wrap small">${esc(s.Command)}</td><td>${platform === 'Windows' ? `<button class="btn btn-sec btn-sm" data-name="${esc(s.Name)}" onclick="disableStartup(this.dataset.name, this)">🚫 Disable</button>` : ''}</td></tr>`).join('');
 
   $('backdoorBox').innerHTML = platform === 'Windows' ? `
     <div>Sticky Keys / Utilman signatures: <b style="color:${d.stickyKeysClean ? 'var(--ok-text)' : 'var(--bad-text)'}">${d.stickyKeysClean ? 'VALID (clean)' : 'TAMPERED!'}</b></div>
@@ -1243,12 +1306,91 @@ async function runLiveScan() {
   const labels = CONTROL_LABELS[platform] || CONTROL_LABELS.Windows;
   $('controlsGrid').innerHTML = labels.map(([lbl, key, info]) => {
     const ok = !!(d.controls || {})[key];
-    return `<div class="status-tile"><span class="tile-left">${esc(lbl)} <button class="info-btn" onclick="showInfo('${info}')">i</button></span><span class="badge ${ok ? 'badge-on' : 'badge-off'}">${ok ? 'PROTECTED' : 'EXPOSED'}</span></div>`;
+    const fixBtn = (!ok && platform === 'Windows')
+      ? `<button class="btn btn-primary btn-sm" style="padding:2px 8px;min-height:22px;font-size:.74rem;" onclick="fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')">⚡ Fix</button>`
+      : '';
+    return `<div class="status-tile"><span class="tile-left">${esc(lbl)} <button class="info-btn" onclick="showInfo('${info}')">i</button></span><span class="row" style="gap:6px;align-items:center;">${fixBtn}<span class="badge ${ok ? 'badge-on' : 'badge-off'}">${ok ? 'PROTECTED' : 'EXPOSED'}</span></span></div>`;
   }).join('');
 
   renderProtection();
   showToast(`Scan complete! Score: ${d.score}/100`);
   if (platform === 'Windows') loadCacheSizes();
+}
+
+const CONTROL_FIX_SCRIPTS = {
+  wifiNetbiosOff: {
+    label: 'Block Wi-Fi NetBIOS Port 139',
+    why: 'Windows leaves legacy NetBIOS-over-TCP/IP (port 139) enabled on Wi-Fi by default. On public Wi-Fi (airports, hotels, coffee shops), attackers can use it to probe your PC name and SMB shares. Disabling it on Wi-Fi does not affect normal internet browsing.',
+    script: `New-NetFirewallRule -DisplayName 'PCST Block NetBIOS 139 (Wi-Fi)' -Direction Inbound -Protocol TCP -LocalPort 139 -Action Block -Profile Public,Private -Enabled True -ErrorAction SilentlyContinue | Out-Null\nGet-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | Where-Object { $_.Description -match 'Wi-Fi|Wireless|802\\.11' } | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]2 } | Out-Null }\nWrite-Host 'Wi-Fi NetBIOS (port 139) disabled and blocked.' -ForegroundColor Green`
+  },
+  llmnrOff: {
+    label: 'Disable LLMNR Name Spoofing',
+    why: 'LLMNR lets anyone on the same Wi-Fi answer mistyped network names and capture your Windows NTLM login hash. Turning it off stops local credential theft.',
+    script: `New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Force | Out-Null\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name 'EnableMulticast' -Type DWord -Value 0\nWrite-Host 'LLMNR disabled.' -ForegroundColor Green`
+  },
+  smb1Off: {
+    label: 'Disable Legacy SMBv1',
+    why: 'SMBv1 is a 30-year-old file-sharing protocol exploited by WannaCry ransomware. Modern Windows uses SMBv3.',
+    script: `Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart -ErrorAction SilentlyContinue | Out-Null\nSet-SmbServerConfiguration -EnableSMB1Protocol $false -Force -ErrorAction SilentlyContinue\nWrite-Host 'SMBv1 disabled.' -ForegroundColor Green`
+  },
+  firewallOn: {
+    label: 'Enable Windows Firewall (All Profiles)',
+    why: 'Windows Firewall blocks unsolicited incoming connections on Domain, Private, and Public networks.',
+    script: `Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True\nWrite-Host 'Windows Firewall enabled on all profiles.' -ForegroundColor Green`
+  },
+  doSvcHttpOnly: {
+    label: 'Disable Windows Update P2P Sharing',
+    why: 'Stops your PC from uploading Windows Updates to unknown PCs on local networks or the internet.',
+    script: `New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Force | Out-Null\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Name 'DODownloadMode' -Type DWord -Value 0\nWrite-Host 'Windows Update P2P sharing disabled.' -ForegroundColor Green`
+  },
+  rdpOff: {
+    label: 'Disable Remote Desktop (RDP)',
+    why: 'Prevents remote logins over port 3389 unless you explicitly need Remote Desktop.',
+    script: `Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' -Name 'fDenyTSConnections' -Type DWord -Value 1\nWrite-Host 'Remote Desktop disabled.' -ForegroundColor Green`
+  },
+  defenderNetProt: {
+    label: 'Enable Defender Network Protection',
+    why: 'Blocks apps and browsers from connecting to known phishing, malware, and command-and-control domains.',
+    script: `Set-MpPreference -EnableNetworkProtection Enabled\nWrite-Host 'Defender Network Protection enabled.' -ForegroundColor Green`
+  },
+  defenderPua: {
+    label: 'Enable Defender PUA (Adware/Bloatware) Blocking',
+    why: 'Automatically blocks bundled adware, browser hijackers, and unwanted installers.',
+    script: `Set-MpPreference -PUAProtection Enabled\nWrite-Host 'Defender PUA blocking enabled.' -ForegroundColor Green`
+  }
+};
+function fixControlMatrixItem(key, infoKey, label) {
+  const meta = INFO[infoKey] || {};
+  const fix = CONTROL_FIX_SCRIPTS[key];
+  $('modalTitle').textContent = '⚡ Fix: ' + label;
+  const whyText = (fix && fix.why) || meta.why || meta.what || 'This setting is currently using a less-safe Windows default.';
+  const safeText = meta.safe || 'A Recovery Mode snapshot is saved first so you can undo this anytime.';
+  if (fix) {
+    $('modalBody').innerHTML = `
+      <p><strong>Why it shows EXPOSED:</strong> ${esc(whyText)}</p>
+      <div class="modal-box"><strong>Safety:</strong> ${esc(safeText)}</div>
+      <details style="margin:8px 0;"><summary class="small" style="cursor:pointer;">Preview exact PowerShell command</summary><pre style="margin-top:6px;font-size:.76rem;">${esc(fix.script)}</pre></details>
+      <div class="row" style="margin-top:12px;gap:8px;">
+        <button class="btn btn-primary" onclick="runControlMatrixFix('${esc(key)}')">⚡ Fix This Now (Verified Run)</button>
+        <button class="btn btn-sec" onclick="closeInfo(); goTab('tab5')">⚙️ Open Script Builder</button>
+      </div>`;
+  } else {
+    $('modalBody').innerHTML = `
+      <p><strong>Why it shows EXPOSED:</strong> ${esc(whyText)}</p>
+      <div class="modal-box"><strong>How to fix:</strong> ${esc(safeText)}</div>
+      <div class="row" style="margin-top:12px;gap:8px;">
+        <button class="btn btn-primary" onclick="closeInfo(); goTab('tab5')">⚙️ Fix in Script Builder</button>
+        <button class="btn btn-sec" onclick="privacyOpen('security')">🛡️ Open Windows Security</button>
+      </div>`;
+  }
+  $('infoModal').classList.add('open');
+}
+async function runControlMatrixFix(key) {
+  const fix = CONTROL_FIX_SCRIPTS[key];
+  if (!fix) return;
+  closeInfo();
+  const j = await runAction('/api/execute', { script: fix.script, label: fix.label });
+  if (j && j.ok) setTimeout(runLiveScan, 3500);
 }
 
 function trackScore(d) {
@@ -1365,14 +1507,23 @@ async function runCanaryAction(action) {
   }
 }
 function setLoaderStyle(style) {
-  const s = ['bar', 'dots', 'ring', 'retro'].includes(style) ? style : 'bar';
+  const s = ['bar', 'dots', 'ring', 'retro', 'vista'].includes(style) ? style : 'bar';
   document.documentElement.dataset.loader = s;
   try { localStorage.setItem('pcst-loader-style', s); } catch (e) {}
   toast('Loading animation set to: ' + s);
 }
+function setScrollbarStyle(style) {
+  const s = ['default', 'hidden', 'slim', 'accent'].includes(style) ? style : 'default';
+  if (s === 'default') delete document.documentElement.dataset.scrollbar;
+  else document.documentElement.dataset.scrollbar = s;
+  try { localStorage.setItem('pcst-scrollbar-style', s); } catch (e) {}
+  toast('Scrollbar style set to: ' + s);
+}
 try {
   const savedLoader = localStorage.getItem('pcst-loader-style');
   if (savedLoader) document.documentElement.dataset.loader = savedLoader;
+  const savedSb = localStorage.getItem('pcst-scrollbar-style');
+  if (savedSb && savedSb !== 'default') document.documentElement.dataset.scrollbar = savedSb;
 } catch (e) {}
 function switchDiagLogView(mode) {
   const pre = $('diagLogPreview');
@@ -1411,21 +1562,40 @@ function copySupportEmail() {
 function openSettingsHub() {
   const prefs = loadHeaderPrefs();
   const curLoader = document.documentElement.dataset.loader || 'bar';
+  const curSb = document.documentElement.dataset.scrollbar || 'default';
   $('modalTitle').textContent = '⚙️ PC Security Toolkit Settings';
   const toggles = HEADER_BTN_KEYS.map(k => `<label style="display:flex;align-items:center;gap:8px;margin:4px 0;cursor:pointer;"><input type="checkbox" ${prefs[k.id] !== false ? 'checked' : ''} onchange="toggleHeaderPref('${k.id}', this.checked)"> ${esc(k.label)}</label>`).join('');
   $('modalBody').innerHTML = `
     <div style="display:grid;gap:12px;">
       <div class="finding LOW">
-        <b>🎨 Appearance, Theme &amp; Loading Animation</b>
-        <div class="row" style="margin-top:6px;gap:10px;align-items:center;"><button class="btn btn-sec btn-sm" onclick="openThemes()">🎨 Pick Theme</button><span class="small muted">Theme: <b>${esc(document.documentElement.dataset.theme || 'graphite')}</b></span>
+        <b>🎨 Appearance, Theme, Scrollbar &amp; Loading Animation</b>
+        <div class="row" style="margin-top:6px;gap:10px;align-items:center;flex-wrap:wrap;"><button class="btn btn-sec btn-sm" onclick="openThemes()">🎨 Pick Theme</button><span class="small muted">Theme: <b>${esc(document.documentElement.dataset.theme || 'graphite')}</b></span>
           <label class="small" style="display:inline-flex;align-items:center;gap:6px;">Loader:
             <select onchange="setLoaderStyle(this.value)" style="padding:4px 8px;">
               <option value="bar"${curLoader === 'bar' ? ' selected' : ''}>Modern Bar + Spinner</option>
+              <option value="vista"${curLoader === 'vista' ? ' selected' : ''}>Windows Vista Segmented Bar</option>
               <option value="dots"${curLoader === 'dots' ? ' selected' : ''}>Classic Bouncing Dots (• • •)</option>
               <option value="ring"${curLoader === 'ring' ? ' selected' : ''}>Circular Pulse Ring</option>
               <option value="retro"${curLoader === 'retro' ? ' selected' : ''}>Retro Terminal (Loading...)</option>
             </select>
           </label>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;">Scrollbar:
+            <select onchange="setScrollbarStyle(this.value)" style="padding:4px 8px;">
+              <option value="default"${curSb === 'default' ? ' selected' : ''}>Default</option>
+              <option value="hidden"${curSb === 'hidden' ? ' selected' : ''}>Hidden (still scrolls)</option>
+              <option value="slim"${curSb === 'slim' ? ' selected' : ''}>Slim Minimal</option>
+              <option value="accent"${curSb === 'accent' ? ' selected' : ''}>Accent Colored</option>
+            </select>
+          </label>
+        </div>
+        <div class="pcst-loader" style="margin-top:8px;padding:8px 12px;">
+          <div class="pcst-loader-row">
+            <span class="pcst-spin"></span>
+            <span class="pcst-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="small">Live loader preview</span>
+            <span class="pcst-retro">Loading</span>
+          </div>
+          <div class="pcst-bar"><div class="pcst-bar-fill"></div></div>
         </div>
       </div>
       <div class="finding LOW">
@@ -1474,7 +1644,11 @@ function openSettingsHub() {
       </div>
       <div class="finding LOW">
         <b>🔄 Updates &amp; One-Click Installer</b>
-        <div class="small" style="margin-top:4px;">To update your install while preserving <code>Config</code>, <code>Reports</code>, and <code>Logs</code>, run:<br><code>Install-PC-Security-Toolkit.cmd --update</code></div>
+        <div class="row" style="margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="btnUpdateToolkit" onclick="runToolkitUpdate()">🔄 Update PC Security Toolkit Now</button>
+          <span class="small muted">Preserves <code>Config</code>, <code>Reports</code>, <code>Logs</code> &amp; <code>Tools</code>.</span>
+        </div>
+        <div id="updateToolkitStatus" class="small muted" style="margin-top:6px;"></div>
       </div>
     </div>`;
   $('infoModal').classList.add('open');
@@ -1789,17 +1963,130 @@ function showExtHelp(browser, name, id) {
 }
 function blockExtension(browser, id) { return runAction('/api/block-extension', { browser, id }); }
 function blockPort(port) { return runAction('/api/block-port', { port: Number(port) }); }
-async function disableStartup(name) {
+async function disableStartup(name, btn) {
   if (!confirm(`Stop "${pretty(name)}" from starting automatically?\n(A snapshot is saved first so you can undo it.)`)) return;
-  const j = await runAction('/api/disable-startup', { name });
-  if (j && j.ok) setTimeout(runLiveScan, 800);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Disabling...'; }
+  try {
+    const j = await runAction('/api/disable-startup', { name });
+    if (j && j.ok) {
+      if (btn) {
+        const tr = btn.closest('tr');
+        if (tr) { tr.style.opacity = '0.45'; btn.textContent = '✅ Disabled'; }
+      }
+      setTimeout(runLiveScan, 700);
+    } else if (btn) {
+      btn.disabled = false; btn.textContent = '🚫 Disable';
+    }
+  } catch (e) {
+    showToast('Failed to disable startup item: ' + String(e), true);
+    if (btn) { btn.disabled = false; btn.textContent = '🚫 Disable'; }
+  }
 }
 async function cleanCachesNow() {
   if (!confirm('Delete temporary files and developer caches? Documents, photos and projects are never touched.')) return;
   const j = await runAction('/api/clean-caches', {});
   if (j && j.ok) setTimeout(runLiveScan, 500);
 }
-function launchHitmanPro() { return runAction('/api/hitmanpro', {}); }
+async function launchHitmanPro() {
+  if (!isLocalServer) return needServer();
+  const j = await api('/api/hitmanpro', {});
+  if (j && j.missing === 'hitmanpro') {
+    if (confirm('HitmanPro is not downloaded yet.\n\nDownload the official signed Sophos HitmanPro_x64.exe into your Tools folder and launch it now?')) {
+      const dl = await runAction('/api/download-tool', { tool: 'hitmanpro' });
+      return dl;
+    }
+    showToast(j.message, true);
+    return j;
+  }
+  showToast(j.message || (j.ok ? 'Launched HitmanPro.' : 'Could not launch HitmanPro.'), !j.ok);
+  return j;
+}
+async function launchMalwarebytes() {
+  if (!isLocalServer) return needServer();
+  const j = await api('/api/privacy-open', { what: 'malwarebytes' });
+  if (j && j.message && /No verified installation found/i.test(j.message)) {
+    if (confirm('Malwarebytes is not installed on this PC yet.\n\nDownload and run the official signed Malwarebytes installer (MBSetup.exe) now?')) {
+      return await runAction('/api/download-tool', { tool: 'malwarebytes' });
+    }
+  }
+  showToast(j.message || (j.ok ? 'Launched Malwarebytes.' : 'Could not launch Malwarebytes.'), !j.ok);
+  return j;
+}
+async function runToolkitUpdate() {
+  const btn = $('btnUpdateToolkit');
+  const st = $('updateToolkitStatus');
+  if (!isLocalServer) return needServer();
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Updating...'; }
+  if (st) st.innerHTML = loaderHtml('Downloading latest PC Security Toolkit from GitHub...', 'Your Config, Reports, Logs, and Tools folders are preserved.');
+  try {
+    const j = await api('/api/update-toolkit', {});
+    if (st) st.innerHTML = j.ok ? `<span style="color:var(--ok-text);font-weight:600;">✅ ${esc(j.message)}</span>` : `<span style="color:var(--bad-text);">⚠️ ${esc(j.message || 'Update failed.')}</span>`;
+    showToast(j.message || (j.ok ? 'Updated!' : 'Update failed.'), !j.ok);
+  } catch (e) {
+    if (st) st.innerHTML = `<span style="color:var(--bad-text);">⚠️ ${esc(String(e))}</span>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 Update PC Security Toolkit Now'; }
+  }
+}
+let lastWifiGateway = '';
+function openRouterAdmin() {
+  if (!lastWifiGateway) return showToast('Scan Wi-Fi devices first to detect your router IP.', true);
+  window.open('http://' + lastWifiGateway + '/', '_blank', 'noopener');
+}
+async function blockLanIp(ip) {
+  if (!confirm(`Block all network traffic between THIS PC and ${ip} using Windows Firewall?\n(Safe & reversible in Recovery Mode.)`)) return;
+  return await runAction('/api/block-local-ip', { ip });
+}
+async function scanWifiDevices() {
+  const box = $('wifiDevicesBox');
+  const btn = $('btnScanWifi');
+  if (!isLocalServer) return needServer();
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
+  if (box) box.innerHTML = loaderHtml('Scanning local Wi-Fi / LAN subnet...', 'Pinging active local addresses and resolving device names (~2–3 seconds).');
+  try {
+    const j = await api('/api/wifi-devices');
+    if (!j || !j.ok) {
+      if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((j && j.message) || 'Could not scan Wi-Fi devices.')}</div>`;
+      return;
+    }
+    lastWifiGateway = j.gateway || '';
+    const rBtn = $('btnOpenRouter');
+    if (rBtn) rBtn.style.display = lastWifiGateway ? 'inline-flex' : 'none';
+    const rows = (j.devices || []).map(d => {
+      const action = d.role === 'This PC'
+        ? '<span class="badge badge-on">This PC</span>'
+        : d.role === 'Router / Gateway'
+          ? `<button class="btn btn-sec btn-sm" onclick="openRouterAdmin()">🌐 Router Admin</button>`
+          : `<button class="btn btn-red btn-sm" onclick="blockLanIp('${esc(d.ip)}')">🛡️ Block on PC</button>`;
+      return `<tr><td class="mono">${esc(d.ip)}</td><td class="mono small">${esc(d.mac)}</td><td><b>${esc(d.hostname || d.role)}</b><br><span class="small muted">${esc(d.vendor)}</span></td><td>${action}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<div class="small muted" style="margin-bottom:6px;">Found <b>${j.count}</b> active device(s) on your network${lastWifiGateway ? ` · Router: <code>${esc(lastWifiGateway)}</code>` : ''}.</div><div class="table-wrap"><table><thead><tr><th>IP</th><th>MAC</th><th>Device / Vendor</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">No other devices responded.</td></tr>'}</tbody></table></div>`;
+  } catch (e) {
+    if (box) box.innerHTML = `<div class="finding MEDIUM">Scan error: ${esc(String(e))}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 Scan Wi-Fi Devices'; }
+  }
+}
+async function scanBluetoothDevices() {
+  const box = $('btDevicesBox');
+  const btn = $('btnScanBt');
+  if (!isLocalServer) return needServer();
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
+  if (box) box.innerHTML = loaderHtml('Scanning Bluetooth devices...', 'Querying Windows Bluetooth radio for paired and active devices.');
+  try {
+    const j = await api('/api/bluetooth-devices');
+    if (!j || !j.ok) {
+      if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((j && j.message) || 'Could not scan Bluetooth devices.')}</div>`;
+      return;
+    }
+    const rows = (j.devices || []).map(d => `<tr><td><b>${esc(d.name)}</b></td><td class="mono small">${esc(d.address || '—')}</td><td><span class="badge ${d.present && d.status === 'OK' ? 'badge-on' : 'badge-info'}">${d.present && d.status === 'OK' ? 'Connected / Active' : esc(d.status || 'Paired')}</span></td></tr>`).join('');
+    box.innerHTML = `<div class="small muted" style="margin-bottom:6px;">Detected <b>${j.count}</b> Bluetooth device(s).</div><div class="table-wrap"><table><thead><tr><th>Device Name</th><th>Address</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="muted">No Bluetooth devices found (check if Bluetooth is turned on).</td></tr>'}</tbody></table></div>`;
+  } catch (e) {
+    if (box) box.innerHTML = `<div class="finding MEDIUM">Bluetooth scan error: ${esc(String(e))}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 Scan Bluetooth'; }
+  }
+}
 async function executeLive() {
   if (!confirm('Run the selected modules now? Windows will ask for permission, and a recovery snapshot is saved first.')) return;
   runAction('/api/execute', { script: $('codePreview').textContent, label: 'Script Builder' });
@@ -1850,6 +2137,31 @@ async function saveReport() {
   :root[data-loader="ring"] .pcst-spin { width: 20px; height: 20px; border-width: 3px; border-bottom-color: var(--accent); animation: pcstRingPulse 1s linear infinite; }
   :root[data-loader="retro"] .pcst-spin, :root[data-loader="retro"] .pcst-bar { display: none !important; }
   :root[data-loader="retro"] .pcst-retro { display: inline !important; }
+  @keyframes pcstVistaGrow { 0% { width: 8%; } 50% { width: 72%; } 85% { width: 96%; } 100% { width: 100%; } }
+  :root[data-loader="vista"] .pcst-spin { display: none !important; }
+  :root[data-loader="vista"] .pcst-bar {
+    height: 14px; border-radius: 4px; border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.45); padding: 1px;
+  }
+  :root[data-loader="vista"] .pcst-bar-fill {
+    width: 100%; border-radius: 2px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.12) 48%, rgba(0,0,0,.1) 52%, rgba(255,255,255,.08) 100%),
+      repeating-linear-gradient(90deg, #22c55e 0px, #22c55e 10px, rgba(0,0,0,.35) 10px, rgba(0,0,0,.35) 12px);
+    box-shadow: 0 0 8px rgba(34,197,94,.45);
+    animation: pcstVistaGrow 2.2s steps(14, end) infinite;
+  }
+  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -2156,6 +2468,31 @@ function downloadIosBackupDoc() {
   :root[data-loader="ring"] .pcst-spin { width: 20px; height: 20px; border-width: 3px; border-bottom-color: var(--accent); animation: pcstRingPulse 1s linear infinite; }
   :root[data-loader="retro"] .pcst-spin, :root[data-loader="retro"] .pcst-bar { display: none !important; }
   :root[data-loader="retro"] .pcst-retro { display: inline !important; }
+  @keyframes pcstVistaGrow { 0% { width: 8%; } 50% { width: 72%; } 85% { width: 96%; } 100% { width: 100%; } }
+  :root[data-loader="vista"] .pcst-spin { display: none !important; }
+  :root[data-loader="vista"] .pcst-bar {
+    height: 14px; border-radius: 4px; border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.45); padding: 1px;
+  }
+  :root[data-loader="vista"] .pcst-bar-fill {
+    width: 100%; border-radius: 2px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.12) 48%, rgba(0,0,0,.1) 52%, rgba(255,255,255,.08) 100%),
+      repeating-linear-gradient(90deg, #22c55e 0px, #22c55e 10px, rgba(0,0,0,.35) 10px, rgba(0,0,0,.35) 12px);
+    box-shadow: 0 0 8px rgba(34,197,94,.45);
+    animation: pcstVistaGrow 2.2s steps(14, end) infinite;
+  }
+  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -2314,6 +2651,31 @@ function downloadAndroidBackupDoc() {
   :root[data-loader="ring"] .pcst-spin { width: 20px; height: 20px; border-width: 3px; border-bottom-color: var(--accent); animation: pcstRingPulse 1s linear infinite; }
   :root[data-loader="retro"] .pcst-spin, :root[data-loader="retro"] .pcst-bar { display: none !important; }
   :root[data-loader="retro"] .pcst-retro { display: inline !important; }
+  @keyframes pcstVistaGrow { 0% { width: 8%; } 50% { width: 72%; } 85% { width: 96%; } 100% { width: 100%; } }
+  :root[data-loader="vista"] .pcst-spin { display: none !important; }
+  :root[data-loader="vista"] .pcst-bar {
+    height: 14px; border-radius: 4px; border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.45); padding: 1px;
+  }
+  :root[data-loader="vista"] .pcst-bar-fill {
+    width: 100%; border-radius: 2px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.12) 48%, rgba(0,0,0,.1) 52%, rgba(255,255,255,.08) 100%),
+      repeating-linear-gradient(90deg, #22c55e 0px, #22c55e 10px, rgba(0,0,0,.35) 10px, rgba(0,0,0,.35) 12px);
+    box-shadow: 0 0 8px rgba(34,197,94,.45);
+    animation: pcstVistaGrow 2.2s steps(14, end) infinite;
+  }
+  :root[data-scrollbar="hidden"] { scrollbar-width: none; }
+  :root[data-scrollbar="hidden"]::-webkit-scrollbar, :root[data-scrollbar="hidden"] body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  :root[data-scrollbar="slim"] { scrollbar-width: thin; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar { width: 6px; height: 6px; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-track { background: transparent; }
+  :root[data-scrollbar="slim"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  :root[data-scrollbar="accent"] { scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-track { background: var(--panel); }
+  :root[data-scrollbar="accent"]::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 99px; border: 2px solid var(--panel); }
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
@@ -2747,6 +3109,7 @@ let family = null;        // settings being edited
 async function loadFamily() {
   if (!isLocalServer) { $('familyRoot').innerHTML = '<div class="card"><p>The Family Plan needs the toolkit server. Double-click <code>START HERE Windows.bat</code>.</p></div>'; return; }
   if (platform !== 'Windows') { $('familyRoot').innerHTML = '<div class="card"><h2>👨‍👩‍👧 Family Plan</h2><p>The Family Plan is for Windows PCs. On a Mac, use System Settings > Screen Time > Content & Privacy (it works like an iPad). On Linux, set a family DNS filter such as 1.1.1.3 in your network settings.</p></div>'; return; }
+  $('familyRoot').innerHTML = `<div class="card">${loaderHtml('Loading Family Plan settings & Windows accounts...', 'Checking SafeSearch policies, DNS filters, and bedtime schedules.')}</div>`;
   familyState = await api('/api/family-status');
   if (familyState.locked) return renderFamilyLock();
   const s = familyState.settings || {};

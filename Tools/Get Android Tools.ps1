@@ -74,5 +74,5 @@ try {
 
 Write-Host ''
 Write-Host (Get-MvtAdvice @((wsl.exe -l -q 2>$null) -replace "`0", ''))
-if ($note) { Write-Host $note -ForegroundColor Yellow }
+$sacWarn = Get-SacAndroidWarning (Get-SacState); if ($sacWarn) { Write-Host $sacWarn -ForegroundColor Yellow }
 Write-Host 'Done. Start the Android spyware check from the toolkit when you have a phone to check.' -ForegroundColor Green

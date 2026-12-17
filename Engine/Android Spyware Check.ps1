@@ -32,6 +32,16 @@ if (-not $haveQf -and (Test-Path -LiteralPath $getter)) {
 }
 $adbDir0 = Join-Path $ToolkitRoot 'Tools\adb'
 if (Test-Path -LiteralPath (Join-Path $adbDir0 'adb.exe')) { $env:PATH = "$adbDir0;$env:PATH" }
+# 0b. Smart App Control (read-only check). AndroidQF's Windows file is unsigned, so with Smart App Control ON
+#     Windows blocks it and there is no Run anyway. Say so now instead of failing later. Never turned off here.
+$libPath = Join-Path $ToolkitRoot 'Engine\Android Tools Library.ps1'
+if (Test-Path -LiteralPath $libPath) {
+    . $libPath
+    $sacState = Get-SacState
+    $sacWarn = Get-SacAndroidWarning $sacState
+    if ($sacState -eq 'on') { Stop-Here $sacWarn }
+    if ($sacWarn) { Say $sacWarn Yellow; Say '' }
+}
 # 1. WSL with a Linux distro is required for MVT.
 $distros = @((wsl.exe -l -q 2>$null) -replace "`0", '' | Where-Object { $_.Trim() })
 if (-not $distros) { Stop-Here 'WSL (Linux on Windows) is not set up. Open PowerShell as administrator, run:  wsl --install  then restart and try again.' }

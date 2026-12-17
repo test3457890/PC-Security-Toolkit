@@ -17,6 +17,9 @@ function Get-VendorOrganizationList([string]$Vendor) {
         'Malwarebytes' { return @('Malwarebytes Inc', 'Malwarebytes Inc.', 'Malwarebytes Corporation') }
         'HitmanPro' { return @('Sophos Ltd', 'SurfRight B.V.') }
         'Microsoft' { return @('Microsoft Corporation') }
+        'ProtonVPN' { return @('Proton AG', 'Proton Technologies AG') }
+        'MullvadVPN' { return @('Mullvad VPN AB', 'Amagicom AB') }
+        'IVPN' { return @('Privatus Limited', 'IVPN Limited') }
         default { return @() }
     }
 }

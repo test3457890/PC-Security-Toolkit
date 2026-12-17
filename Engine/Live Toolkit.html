@@ -540,6 +540,12 @@
       <h2><span class="h-left">Live Security & Privacy Control Matrix <button class="info-btn" onclick="showInfo('matrix')">i</button></span></h2>
       <div class="grid-3" id="controlsGrid"><p class="muted">Waiting for live scan...</p></div>
     </div>
+    <div class="card" id="vpnCard">
+      <h2><span class="h-left">🛡️ VPN <button class="info-btn" onclick="showInfo('vpn')">i</button></span>
+        <button class="btn btn-sec btn-sm" onclick="loadVpns()">🔄 Check again</button></h2>
+      <p class="small muted" style="margin-top:0;">Use a VPN on public or hotel Wi-Fi. <b>Open</b> starts the app if it is installed (after checking its digital signature). <b>Install</b> uses winget, Windows' own installer, in a window where you see the script, type RUN and accept the VPN's licence yourself.</p>
+      <div class="grid-3" id="vpnList"><p class="muted">Checking which VPNs are installed...</p></div>
+    </div>
   </section>
 
   <!-- TAB 5: SCRIPT BUILDER -->
@@ -1130,6 +1136,7 @@ function goTab(id, fromBack) {
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (id === 'tab6') setMobileGroup(currentMobileGroup);
+  if (id === 'tab4') loadVpns();
   if (id === 'tab7') loadFamily();
   if (id === 'tab8') loadSnapshots();
   if (id === 'tab9') { renderProtection(); loadLogs(); }
@@ -1220,6 +1227,7 @@ const INFO_DB = {
   startup: { title: 'Startup Apps', what: 'Programs that start automatically when you sign in.', why: 'Too many slow down start-up and use RAM in the background.', safe: 'Disabling just means the app waits until you open it. A snapshot is saved first so you can undo it.' },
   backdoors: { title: 'Backdoor Checks & Risky Extensions', what: 'Checks the Sticky Keys / Utilman login-screen trick and IFEO debugger hijacks, plus known tracking or adware browser extensions.', why: 'If Sticky Keys or IFEO is tampered with, someone can bypass the login screen. Coupon extensions track your browsing.', safe: '"Valid" and "0 found" mean clean.' },
   matrix: { title: 'Security & Privacy Control Matrix', what: 'Live status of the key security and privacy settings.', why: 'PROTECTED means it is on or locked down; EXPOSED means Windows is using a less safe default; UNKNOWN means Windows would not say, so the toolkit does not guess; N/A means it does not apply right now (for example no Wi-Fi connected). Click any tile to see exactly what was found on this PC and why.', safe: 'Click a tile, read what ⚡ Fix will change, then decide. Nothing changes without you typing RUN.' },
+  vpn: { title: 'VPN', what: 'A VPN sends your internet traffic through an encrypted tunnel to the VPN company, so the café, hotel or airport Wi-Fi cannot see or change what you do.', why: 'Proton VPN, Mullvad and IVPN are listed because each has an independently audited no-logs policy and lets you sign up without giving much personal information. Proton has a free plan; Mullvad and IVPN need no email address. A VPN does not stop malware or phishing, and the VPN company can see your traffic instead of the Wi-Fi owner.', safe: 'Open only starts the app after checking its digital signature belongs to that VPN company. Install runs winget in a window where you see the script, type RUN and accept the licence yourself; winget refuses an installer whose fingerprint does not match.' },
   restorePoint: { title: 'System Restore Point', what: 'A Windows snapshot of system files and the registry taken right before changes.', why: 'Windows System Restore can roll the whole PC back to this moment. The toolkit also saves its own snapshot on the USB that you can restore from the Recovery Mode tab.', safe: 'Always recommended.' },
   ssdTrim: { title: 'SSD ReTrim', what: 'Tells your SSD which deleted blocks are free.', why: 'Keeps SSD write speed up after freeing space.', safe: 'Standard Windows maintenance.' },
   oneDrive: { title: 'OneDrive Cloud-Only', what: 'Keeps OneDrive files in the cloud until you open them.', why: 'Can free 20 to 70 GB with zero file deletion.', safe: 'Needs internet to open a cloud-only file.' },
@@ -2310,6 +2318,31 @@ async function launchHitmanPro() {
   }
   showToast(j.message || (j.ok ? 'Launched HitmanPro.' : 'Could not launch HitmanPro.'), !j.ok);
   return j;
+}
+// ---------------- VPN launchers ----------------
+async function loadVpns() {
+  const box = $('vpnList'); if (!box) return;
+  if (!isLocalServer || platform !== 'Windows') { box.innerHTML = '<p class="muted">VPN buttons need the toolkit server on Windows. Download links: <a href="https://protonvpn.com/download" target="_blank" rel="noopener">Proton VPN</a>, <a href="https://mullvad.net/download" target="_blank" rel="noopener">Mullvad</a>, <a href="https://www.ivpn.net/apps-windows/" target="_blank" rel="noopener">IVPN</a>.</p>'; return; }
+  const j = await api('/api/vpn-status');
+  if (!j || !j.ok) { box.innerHTML = `<p class="muted">${esc((j && j.message) || 'Could not check VPNs.')}</p>`; return; }
+  box.innerHTML = j.vpns.map(v => `<div class="status-tile" style="flex-direction:column;align-items:stretch;gap:6px;">
+      <span class="row" style="justify-content:space-between;"><b>${esc(v.name)}</b><span class="badge ${v.installed ? 'badge-on' : 'badge-unknown'}">${v.installed ? 'INSTALLED' : 'NOT INSTALLED'}</span></span>
+      <span class="tile-sum">${esc(v.note)}</span>
+      <span class="row">${v.installed
+        ? `<button class="btn btn-primary btn-sm" onclick="openVpn('${esc(v.id)}')">▶ Open</button>`
+        : `<button class="btn btn-sec btn-sm" onclick="installVpn('${esc(v.id)}','${esc(v.name)}')">⬇ Install</button>`}
+        <button class="btn btn-sec btn-sm" onclick="window.open('${esc(v.site)}','_blank','noopener')">Website</button></span>
+    </div>`).join('') + (j.winget ? '' : '<p class="small muted">winget is not on this PC, so Install opens the official download page.</p>');
+}
+async function openVpn(id) {
+  const j = await api('/api/vpn-open', { id });
+  if (j && j.missing) { showToast(j.message, true); return loadVpns(); }
+  showToast(j.message || (j.ok ? 'Opened.' : 'Could not open.'), !j.ok);
+}
+async function installVpn(id, name) {
+  if (!confirm(`Install ${name}?\n\nWindows will ask for permission, then a window shows the install script. Type RUN, then accept ${name}'s licence in that window. winget checks the installer's fingerprint before it runs.\n\nAfterwards click "Check again".`)) return;
+  const j = await api('/api/vpn-install', { id });
+  showToast(j.message, !j.ok);
 }
 async function launchMalwarebytes() {
   if (!isLocalServer) return needServer();

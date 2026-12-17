@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-16 (unreleased, branch `build/vpn-launchers`)
+
+- **VPN buttons** on Privacy & Network for Proton VPN, Mullvad and IVPN. Open starts the installed app only after its signature is checked against that VPN company. Install runs `winget install --id <id> --exact --source winget` through Verified Run, so you see the script and type RUN. winget checks the installer's fingerprint, and you accept the VPN's licence yourself; the toolkit never auto-accepts or installs silently. With no winget, the official download page opens. New pure library `Engine/VPN Launchers.ps1` with fake-path tests (`Tests/VPN Launcher Tests.ps1`, in CI). See `Docs/VPN Buttons.md`.
+
 ## 2026-12-16 (unreleased, branch `build/matrix-explain`, part 2: logs, bug reports, AI and voice)
 
 - **Bug reports now carry the diagnostics.** "Make file & email" builds `Reports\Diagnostics\PCST Diagnostics <date>.zip` with your description, the dashboard activity and debug logs, the last 3 days of server logs, recent Verified Run logs and a scan summary. It shows the ZIP in File Explorer and opens the email draft telling you to attach it. User name, PC name, profile path, Wi-Fi name, emails, passwords, API keys and the session token are replaced first. Nothing is sent by the toolkit. New pure library `Engine/Diagnostic Bundle.ps1` with 18 fake-data tests (`Tests/Diagnostic Bundle Tests.ps1`, in CI).

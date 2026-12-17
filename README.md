@@ -8,7 +8,7 @@ This is not a released v3.2 build or a validated hardening/recovery product.
 
 ## Install
 
-Setup wizard (Windows): run `PC Security Toolkit Setup.exe`. It installs to Program Files, where malware running as you cannot change the toolkit, and adds Start menu shortcuts. **Check for updates** always asks first and checks the download's fingerprint. Uninstall keeps your reports unless you choose otherwise. While the installer is unsigned, Windows SmartScreen shows a warning; see [Install and update](Docs/Install%20and%20Update.md). The ZIP folder still works too.
+Easiest way on another Windows 10 or 11 PC: download [Install-PC-Security-Toolkit.cmd](Install-PC-Security-Toolkit.cmd) (choose **Download raw file**) and double-click it. It fetches the official `main` branch from GitHub and sets the toolkit up in your own user folder, with no admin rights and no signing needed. A setup wizard (`PC Security Toolkit Setup.exe`, to Program Files, with Start menu shortcuts) is built by CI as an optional extra, but it is unsigned, so Windows with Smart App Control on blocks it; see [Install and update](Docs/Install%20and%20Update.md). The ZIP folder works too.
 
 ## Start a read-only scan
 

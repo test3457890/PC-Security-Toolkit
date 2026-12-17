@@ -1,6 +1,10 @@
 # Install and update
 
-## Install (setup wizard)
+## Easiest: the one-file installer (no admin, no signing)
+
+On any Windows 10 or 11 PC, including ones with Smart App Control on: download `Install-PC-Security-Toolkit.cmd` from the project page (choose **Download raw file**) and double-click it. It downloads the official main branch from GitHub and sets the toolkit up in your own user folder. Run it again later to update.
+
+## Optional: the setup wizard (unsigned)
 
 1. Get `PC Security Toolkit Setup.exe` and `SHA256SUMS.txt` from the person who gave you the
    toolkit. There is no public download yet.

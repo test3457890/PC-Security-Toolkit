@@ -1360,7 +1360,8 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                                 $p = New-Object System.Net.NetworkInformation.Ping
                                 $tasks.Add(@{ p = $p; t = $p.SendPingAsync("$prefix.$i", 140) })
                             }
-                            try { [System.Threading.Tasks.Task]::WaitAll(@($tasks | ForEach-Object { $_.t }), 900) | Out-Null } catch {}
+                            $taskArr = [System.Threading.Tasks.Task[]]@($tasks | ForEach-Object { $_.t })
+                            try { [System.Threading.Tasks.Task]::WaitAll($taskArr, 900) | Out-Null } catch {}
                             foreach ($item in $tasks) { try { $item.p.Dispose() } catch {} }
                         }
                         $ouiMap = @{

@@ -38,6 +38,9 @@ jobs:
       - name: Launch policy tests (random port, loopback only, hidden-mode stop)
         shell: powershell
         run: '& "./Tests/Launch Policy Tests.ps1"'
+      - name: Honeypot policy tests (fake events, sets up nothing)
+        shell: powershell
+        run: '& "./Tests/Honeypot Policy Tests.ps1"'
       - name: Owner disposal decision tests (no destructive actions)
         shell: powershell
         run: '& "./Tests/Owner Review Policy Tests.ps1"'

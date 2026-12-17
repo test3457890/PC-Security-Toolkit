@@ -15,6 +15,10 @@ This record summarizes verified repository development milestones, not necessari
 - **Conversation button in the Advisor.** One click turns on spoken replies and listening, and after each answer it listens again, like a phone call. Click End conversation, or stay silent twice, to stop. It was already possible through Settings; now it's one visible button.
 - **Fix: refreshing the page could stop the no-window server.** On a reload the old page's closing message could reach the server after the new page's first requests, so the server stopped 20 seconds later. The page now checks in 3 and 12 seconds after loading, which cancels a late closing message. Checked by reloading three times in a row: the server stayed up.
 
+## 2026-12-17 (unreleased, branch `build/vpn-trust`)
+
+- **VPN already on this PC.** The VPN card now lists any VPN that is installed or connected and says whether to trust it. Proton, Mullvad and IVPN are trusted; audited paid VPNs (NordVPN, ExpressVPN, Surfshark, Windscribe, PIA) are fine to keep and left alone. Hola, Urban VPN and Turbo VPN / VPN Proxy Master / Snap VPN / Thunder VPN get a warning with the documented reason. An unexplained connected tunnel is shown as unknown. Read-only: it never removes or switches off a VPN. Logic in `Engine/VPN Trust.ps1`, tests in `Tests/VPN Trust Tests.ps1` (run in CI).
+
 ## 2026-12-17 (unreleased, branch `build/route-hardening`)
 
 - **Security fix: honeypot alerts no longer run a file you can edit without admin rights.**

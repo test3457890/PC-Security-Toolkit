@@ -39,7 +39,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
@@ -47,6 +47,7 @@ foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control De
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
 . (Join-Path $PSScriptRoot 'VPN Launchers.ps1')
+. (Join-Path $PSScriptRoot 'VPN Trust.ps1')
 . (Join-Path $PSScriptRoot 'Offline Voice.ps1')
 . (Join-Path $PSScriptRoot 'Launch Policy.ps1')
 . (Join-Path $PSScriptRoot 'Honeypot Policy.ps1')
@@ -434,6 +435,17 @@ function Read-JsonFile([string]$path) {
 }
 # Installed apps from Chinese companies and their program files (read-only; cached 5 minutes).
 $script:phoneHomeCache = $null
+# Installed programs' names and publishers from the Uninstall keys (read-only; cached 5 minutes,
+# the registry read takes about 2 seconds).
+$script:installedAppsCache = $null
+function Get-InstalledAppList([bool]$Fresh) {
+    if (-not $Fresh -and $script:installedAppsCache -and ((Get-Date) - $script:installedAppsCache.at).TotalMinutes -lt 5) { return $script:installedAppsCache.list }
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    $list = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object { @{ name = [string]$_.DisplayName; publisher = [string]$_.Publisher } })
+    $script:installedAppsCache = @{ at = Get-Date; list = $list }
+    return $list
+}
+
 # Honeypot history and blocks live in the admin-only ProgramData folder since the alert script
 # moved there; honeypots set up by an older version kept them in this PC's Logs folder.
 function Get-HoneypotDataFile([string]$Name) {
@@ -1470,7 +1482,10 @@ try {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     $folders = @{ 'ProgramFiles' = $env:ProgramFiles; 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)} }
                     $list = @(Get-VpnStatusList $folders { param($p) Test-Path -LiteralPath $p -PathType Leaf })
-                    Send-Json $res @{ ok = $true; vpns = $list; winget = [bool](Get-Command winget.exe -ErrorAction SilentlyContinue) }
+                    # Which VPN is installed or connected, and can it be trusted (read-only; never changes a VPN).
+                    $vpnAdapters = @(); try { $vpnAdapters = @(Get-NetAdapter -IncludeHidden -ErrorAction Stop | ForEach-Object { @{ description = [string]$_.InterfaceDescription; status = [string]$_.Status } }) } catch {}
+                    $vpnTrust = @(Get-VpnTrustFindings (Get-InstalledAppList ([bool]$body.fresh)) $vpnAdapters)
+                    Send-Json $res @{ ok = $true; vpns = $list; winget = [bool](Get-Command winget.exe -ErrorAction SilentlyContinue); trust = $vpnTrust; trustSummary = (Get-VpnTrustSummary $vpnTrust) }
                     break
                 }
                 '/api/vpn-open' {

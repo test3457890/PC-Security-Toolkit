@@ -73,7 +73,12 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
         $len = [long]$item.Length
         $plan = Get-ShredPlan $full $Passes $len
         if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) { $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) }
-        $fs = New-Object IO.FileStream($full, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::None, 1048576, [IO.FileOptions]::WriteThrough)
+        # Antivirus often holds a file for a moment right after it is created or changed, so try a few times.
+        $fs = $null
+        for ($try = 1; $try -le 4 -and -not $fs; $try++) {
+            try { $fs = New-Object IO.FileStream($full, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::None, 1048576, [IO.FileOptions]::WriteThrough) }
+            catch [System.IO.IOException] { if ($try -eq 4) { throw }; Start-Sleep -Milliseconds 400 }
+        }
         try {
             if ($len -gt 0) {
                 $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider

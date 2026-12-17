@@ -4,6 +4,12 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/score-ring`)
+
+- **Score ring drawn as a real circle.** The CSS gradient ring rendered with flattened, jagged edges. It is now an SVG circle (grey track plus a coloured arc that fills to the score), smooth at any size and zoom.
+- **Conversation button in the Advisor.** One click turns on spoken replies and listening, and after each answer it listens again, like a phone call. Click End conversation, or stay silent twice, to stop. It was already possible through Settings; now it's one visible button.
+- **Fix: refreshing the page could stop the no-window server.** On a reload the old page's closing message could reach the server after the new page's first requests, so the server stopped 20 seconds later. The page now checks in 3 and 12 seconds after loading, which cancels a late closing message. Checked by reloading three times in a row: the server stayed up.
+
 ## 2026-12-17 (unreleased, branch `build/vpn-trust`)
 
 - **VPN already on this PC.** The VPN card now lists any VPN that is installed or connected and says whether to trust it. Proton, Mullvad and IVPN are trusted; audited paid VPNs (NordVPN, ExpressVPN, Surfshark, Windscribe, PIA) are fine to keep and left alone. Hola, Urban VPN and Turbo VPN / VPN Proxy Master / Snap VPN / Thunder VPN get a warning with the documented reason. An unexplained connected tunnel is shown as unknown. Read-only: it never removes or switches off a VPN. Logic in `Engine/VPN Trust.ps1`, tests in `Tests/VPN Trust Tests.ps1` (run in CI).

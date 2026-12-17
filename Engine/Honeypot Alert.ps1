@@ -6,20 +6,28 @@
 #
 # It never deletes files and never kills processes. Quarantine = a Windows Firewall block named
 # "Toolkit Quarantine ...", which Undo (or Recovery Mode) removes.
-param([long]$RecordId = 0, [switch]$Undo)
+#
+# Setup installs this file in ProgramData\PC Security Toolkit\Honeypots\Engine (only Administrators
+# can change it) and passes the folders in: -StateDir (alert history, blocks; also admin-only),
+# -RequestDir (where the dashboard asks for an Undo) and -ConfigDir (your settings). Everything
+# read from -RequestDir and -ConfigDir is treated as untrusted input.
+param([long]$RecordId = 0, [switch]$Undo, [string]$StateDir = '', [string]$RequestDir = '', [string]$ConfigDir = '')
 
 $ErrorActionPreference = 'Stop'
 $engineDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$rootDir = Split-Path -Parent $engineDir
 . (Join-Path $engineDir 'Honeypot Policy.ps1')
-$logDir = Join-Path $rootDir "Logs\$env:COMPUTERNAME"
-$configDir = Join-Path $rootDir 'Config'
-$alertsFile = Join-Path $logDir 'honeypot alerts.jsonl'
-$quarantineFile = Join-Path $logDir 'honeypot quarantine.json'
-$undoRequestFile = Join-Path $logDir 'honeypot undo request.json'
-$recentFile = Join-Path $logDir 'honeypot recent.json'
+if (-not ($StateDir -and $RequestDir -and $ConfigDir)) {
+    # Set up by an older version: everything lived next to the toolkit.
+    $rootDir = Split-Path -Parent $engineDir
+    $StateDir = Join-Path $rootDir "Logs\$env:COMPUTERNAME"; $RequestDir = $StateDir; $ConfigDir = Join-Path $rootDir 'Config'
+}
+$configDir = $ConfigDir
+$alertsFile = Join-Path $StateDir 'honeypot alerts.jsonl'
+$quarantineFile = Join-Path $StateDir 'honeypot quarantine.json'
+$undoRequestFile = Join-Path $RequestDir 'honeypot undo request.json'
+$recentFile = Join-Path $StateDir 'honeypot recent.json'
 $settingsFile = Join-Path $configDir 'honeypot settings.json'
-New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
 
 function Read-JsonFile([string]$Path) { try { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null } }
 function Get-QuarantineList { $q = Read-JsonFile $quarantineFile; if ($q) { return @($q) } else { return @() } }
@@ -39,7 +47,8 @@ if ($Undo) {
     $ans = [Windows.Forms.MessageBox]::Show("Remove this block?`n`n$($match[0].rule)`n$($match[0].reason)`n`nIt will be able to use the network again.", 'PC Security Toolkit - undo block', 'YesNo', 'Question', 'Button2', 'DefaultDesktopOnly')
     if ($ans -ne 'Yes') { exit }
     foreach ($e in $list) {
-        if ([string]$e.id -eq [string]$req.id -and $e.active -and ([string]$e.rule).StartsWith('Toolkit Quarantine ')) {
+        if ([string]$e.id -eq [string]$req.id -and $e.active -and ([string]$e.rule).StartsWith('Toolkit Quarantine ') -and ([string]$e.rule) -notmatch '[\*\?\[\]]') {
+            # -DisplayName takes wildcards, so a name containing * ? [ ] is never passed to it.
             Get-NetFirewallRule -DisplayName $e.rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
             $e.active = $false
             $e | Add-Member -NotePropertyName undone -NotePropertyValue (Get-Date).ToString('o') -Force

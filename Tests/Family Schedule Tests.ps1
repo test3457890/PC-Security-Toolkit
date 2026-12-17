@@ -96,7 +96,8 @@ $install = Get-ScheduleInstallScript $v.schedules $libText
 Assert (Test-Parses $install) 'install script parses'
 Assert ($install -match "-Daily -At '21:00'" -and $install -match "-Daily -At '07:00'" -and $install -match 'AtStartup' -and $install -match 'AtLogOn') 'triggers at each time, start-up and sign-in'
 Assert ($install -match "TaskName 'Family Schedule'") 'task named Family* (Recovery removes it with the Family Plan)'
-Assert ($install -match 'icacls\.exe \$dir /inheritance:r') 'runner folder locked to Administrators and SYSTEM'
+Assert ($install -match 'SetAccessRuleProtection\(\$true, \$false\)' -and $install -match "SetOwner\(\(New-Object Security\.Principal\.SecurityIdentifier 'S-1-5-32-544'\)\)" -and $install -match '/reset /T') 'runner folder locked to Administrators and SYSTEM (fresh ACL, Administrators own it)'
+Assert ($install.IndexOf('Set-Acl -LiteralPath $dir') -lt $install.IndexOf('WriteAllText($runner')) 'folder is locked before the runner is written'
 Assert ($install -match "UserId 'SYSTEM'") 'runs as SYSTEM (needs to write hosts)'
 $clear = Get-ScheduleInstallScript @() $libText
 $clearOuter = [regex]::Replace($clear, "(?s)\$runnerText = @'.*?\r?\n'@", '')

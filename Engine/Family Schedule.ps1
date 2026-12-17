@@ -124,6 +124,21 @@ function Get-ScheduleRunnerText($Schedules, [string]$LibraryText) {
     )) -join "`r`n"
 }
 
+# Locks $dir to Administrators + SYSTEM (full) and Users (read): a fresh protected ACL owned by
+# Administrators, so a rule or ownership another program set up in advance does not survive.
+# Same text as Get-LockedFolderLines in "Honeypot Policy.ps1" (a test keeps them equal).
+function Get-ScheduleLockLines {
+    return @(
+        '$lockAcl = New-Object Security.AccessControl.DirectorySecurity',
+        '$lockAcl.SetAccessRuleProtection($true, $false)',
+        'foreach ($r in @(@(''S-1-5-32-544'', ''FullControl''), @(''S-1-5-18'', ''FullControl''), @(''S-1-5-32-545'', ''ReadAndExecute''))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], ''ContainerInherit, ObjectInherit'', ''None'', ''Allow''))) }',
+        '$lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-544''))',
+        'Set-Acl -LiteralPath $dir -AclObject $lockAcl',
+        'icacls.exe $dir /setowner ''*S-1-5-32-544'' /T /C /Q | Out-Null',
+        'if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir ''*'') /reset /T /C /Q | Out-Null }'
+    )
+}
+
 function Get-ScheduleInstallScript($Schedules, [string]$LibraryText) {
     $times = @(Get-ScheduleBoundaryTimes $Schedules)
     $runner = Get-ScheduleRunnerText $Schedules $LibraryText
@@ -131,8 +146,7 @@ function Get-ScheduleInstallScript($Schedules, [string]$LibraryText) {
         '$ErrorActionPreference = ''Stop''',
         '$dir = Join-Path $env:ProgramData ''PC Security Toolkit''',
         'New-Item -ItemType Directory -Path $dir -Force | Out-Null',
-        '# Only Administrators and SYSTEM may change files here: the runner runs as SYSTEM.',
-        'icacls.exe $dir /inheritance:r /grant:r ''*S-1-5-32-544:(OI)(CI)F'' ''*S-1-5-18:(OI)(CI)F'' ''*S-1-5-32-545:(OI)(CI)RX'' | Out-Null',
+        '# Only Administrators and SYSTEM may change files here: the runner runs as SYSTEM.') + @(Get-ScheduleLockLines) + @(
         '$runner = Join-Path $dir ''Family Schedule.ps1''',
         "`$runnerText = @'`r`n$runner`r`n'@",
         '[IO.File]::WriteAllText($runner, $runnerText, (New-Object Text.UTF8Encoding($false)))',

@@ -7,6 +7,14 @@ This record summarizes verified repository development milestones, not necessari
 ## 2026-12-17 (unreleased, branch `build/bloatware`)
 
 - **Bloatware check** (Privacy & Network). Finds trial antivirus, preinstalled games and streaming apps, driver updaters, PC cleaners, toolbars and apps from companies in China or Russia. Each item says honestly whether it sells your data, sends it abroad, shows adverts or is just clutter. Tick and remove through Verified Run (Store apps for all users; desktop programs open their own uninstaller). Drivers, PC-maker update tools and Windows parts are never listed. Also detects and can switch off firmware reinstalls (WPBT). Logic in `Engine/Bloatware Policy.ps1`, tests in `Tests/Bloatware Policy Tests.ps1` (run in CI), guide in `Docs/Bloatware Check.md`.
+## 2026-12-17 (unreleased, branch `build/russia-phone-home`)
+
+- **Stop phoning home now covers Russia too, the same way as China.**
+  - Apps from Russian companies: Kaspersky, Doctor Web, Yandex, VK / Mail.ru, Lesta Games and 1C. Each can be blocked from the internet with per-program firewall rules, and Allow again undoes it. For the two antiviruses the card warns that blocking stops virus updates and suggests Windows Security instead. Companies that left Russia (Wargaming, ABBYY, Telegram, JetBrains) aren't listed.
+  - Russian AI sites: GigaChat, Kandinsky, YandexGPT / Alice and Shedevrum get their own hosts-file block, separate from the Chinese one. Yandex search and Sber banking keep working.
+  - Russian-made AI models (GigaChat, YandexGPT, T-Pro, Saiga, Vikhr and others) are never used by the Advisor or the honeypot review, and are listed with a Remove button if they're in Ollama.
+  - Tests: `Tests/Phone Home Policy Tests.ps1`.
+- **Fix: an app could stay PARTLY BLOCKED forever.** Windows PowerShell's `*.exe` search also matched leftovers like `WSHelper.exe_temp` (an empty file from a 2024 Wondershare update). The block script rightly skipped it, but the count still included it. Now only real `.exe` files are counted.
 
 ## 2026-12-17 (unreleased, branch `build/score-ring`)
 

@@ -314,11 +314,11 @@ function Get-QuarantineRuleName($Target) {
     return ('Toolkit Quarantine ' + ($label -replace '[^A-Za-z0-9 ._:\-]', '_'))
 }
 
-# Chinese-made model families are never picked (the owner's choice). Shared matcher in Phone Home Policy.ps1.
+# Chinese- and Russian-made model families are never picked (the owner's choice). Shared matcher in Phone Home Policy.ps1.
 . ([IO.Path]::Combine($PSScriptRoot, 'Phone Home Policy.ps1'))
-function Test-ChineseModelName([string]$Name) { return (Test-ChineseModelId $Name) }
+function Test-ChineseModelName([string]$Name) { return (Test-BlockedModelId $Name) }
 
-# Pick a local chat model for alert review: never embedding models, never Chinese-made models.
+# Pick a local chat model for alert review: never embedding models, never Chinese- or Russian-made models.
 function Select-ReviewModel([string[]]$Names, [string]$Preferred) {
     $ok = @($Names | Where-Object { $_ -and $_ -notmatch 'embed' -and -not (Test-ChineseModelName $_) })
     if ($Preferred -and ($ok -contains $Preferred)) { return $Preferred }

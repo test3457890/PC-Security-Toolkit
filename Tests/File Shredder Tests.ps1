@@ -28,6 +28,8 @@ try {
     Assert (-not (Test-ShredAllowed '\\server\share\a.txt' $fileInfo $prot 'C:\Users\x').Ok) 'network shares refused'
     Assert (-not (Test-ShredAllowed 'C:\Users\x\*.txt' $fileInfo $prot 'C:\Users\x').Ok) 'wildcards refused'
     Assert (-not (Test-ShredAllowed 'relative.txt' $fileInfo $prot 'C:\Users\x').Ok) 'relative paths refused'
+    Assert (-not (Test-ShredAllowed 'C:\Users\x\..\..\Windows\notepad.exe' $fileInfo $prot 'C:\Users\x').Ok) 'a path with .. in it is refused (it could lead into Windows)'
+    $f6 = $fileInfo.Clone(); $f6.HardLinks = 2; Assert (-not (Test-ShredAllowed 'C:\Users\x\twice.txt' $f6 $prot 'C:\Users\x').Ok) 'a file with more than one name (hard link) is refused'
 
     Write-Host '== warnings and words ==' -ForegroundColor Cyan
     $w = Get-ShredWarnings @{ DriveKind = 'SSD'; IsSynced = $true; HardLinks = 2; IsReadOnly = $true }
@@ -81,6 +83,23 @@ try {
     Assert ($ji.IsLink -and -not (Test-ShredAllowed $junction $ji $ctx.ProtectedRoots $ctx.UserProfile).Ok) 'a junction is seen as a link and refused'
     Assert ((Get-Content (Join-Path $targetDir 'keep.txt') -Raw) -match 'keep me') 'what the junction points at was not touched'
     cmd /c rmdir "$junction" | Out-Null
+
+    Write-Host '== real path and hard links (temp folder only) ==' -ForegroundColor Cyan
+    $jw = Join-Path $tmp 'jwin'; cmd /c mklink /J "$jw" "$env:SystemRoot" | Out-Null
+    $viaJunction = Join-Path $jw 'notepad.exe'
+    $facts = Get-ShredHandleFacts $viaJunction
+    Assert ($facts -and (Test-ShredPathUnder $facts.RealPath $env:SystemRoot)) 'a path through a junction is traced to the real place (inside Windows)'
+    $okJ = Test-ShredAllowed $facts.RealPath (Get-ShredInfo $facts.RealPath) $ctx.ProtectedRoots $ctx.UserProfile
+    Assert (-not $okJ.Ok) 'that real place is refused as protected'
+    cmd /c rmdir "$jw" | Out-Null
+    $hl1 = Join-Path $tmp 'name1.txt'; [IO.File]::WriteAllText($hl1, 'two names'); $hl2 = Join-Path $tmp 'name2.txt'
+    cmd /c mklink /H "$hl2" "$hl1" | Out-Null
+    $hi = Get-ShredInfo $hl1
+    Assert ($hi.HardLinks -eq 2 -and -not (Test-ShredAllowed $hl1 $hi $ctx.ProtectedRoots $ctx.UserProfile).Ok) 'a file with two names is counted and refused'
+    Assert ([IO.File]::ReadAllText($hl2) -eq 'two names') 'the other name was not touched'
+    $one = Join-Path $tmp 'single.txt'; [IO.File]::WriteAllText($one, 'one name')
+    Assert ((Get-ShredInfo $one).HardLinks -eq 1) 'an ordinary file has one name'
+    Remove-Item -LiteralPath $hl1, $hl2, $one -Force -ErrorAction SilentlyContinue
 
     Write-Host '== it never acts without asking ==' -ForegroundColor Cyan
     $src = Get-Content -LiteralPath (Join-Path $root 'Engine\File Shredder.ps1') -Raw

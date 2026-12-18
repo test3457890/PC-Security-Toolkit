@@ -51,6 +51,13 @@ known, because a wrong guess could offer something useful. To help: run the chec
 - **Drivers:** cleaning old copies out of the Windows driver store, and lighter driver choices. Removing the wrong driver can break Wi-Fi, sound or start-up,
   so this waits until the app list is proven on real PCs. See "Later: deeper debloat" in `Docs/Master Build Plan.md`.
 - **Maker background items:** telemetry, feedback and promo scheduled tasks, start-up items and services.
+### How the protection works (and its limit)
+
+- A desktop program is skipped if its name contains a known maker tool (SupportAssist, HP Support Assistant, Lenovo Vantage, MyASUS, Armoury Crate, MSI Center,
+  Razer Synapse and others), or if it comes from a PC maker and its name says update, support, driver, firmware, BIOS, diagnostic, recovery or hotkey.
+- The maker entries match on the program **name only**, never just the publisher.
+- A Store app is only offered if its package name is on the catalog.
+- The list cannot know every maker tool. Read each reason before you tick an item, and keep anything you use.
 ## What is never listed
 
 - Drivers (Intel, AMD, NVIDIA, Realtek, Qualcomm and others).

@@ -29,6 +29,11 @@ Assert (-not (Get-AndroidQfChoice (New-Rel -Digest 'sha256:zzz')).Ok) 'malformed
 Assert (-not (Get-AndroidQfChoice (New-Rel -Url 'https://evil.example/a.exe')).Ok) 'download link outside the project -> refused'
 Assert (-not (Get-AndroidQfChoice (New-Rel -Name 'androidqf_windows_arm64_1.8.3.exe')).Ok) 'wrong program (not 64-bit Windows) -> refused'
 
+Write-Host '== where a download may end up ==' -ForegroundColor Cyan
+Assert ((Test-FinalDownloadHost 'adb' 'https://dl.google.com/android/repository/platform-tools_r37_windows.zip') -and -not (Test-FinalDownloadHost 'adb' 'https://github.com/x/y.zip')) 'adb must end on dl.google.com'
+Assert ((Test-FinalDownloadHost 'qf' 'https://release-assets.githubusercontent.com/github-production-release-asset/1/2') -and (Test-FinalDownloadHost 'qf' 'https://objects.githubusercontent.com/a')) 'AndroidQF may end on GitHub file servers'
+foreach ($bad in 'http://dl.google.com/a.zip', 'https://evil.example/a.zip', 'https://github.com.evil.example/a', 'ftp://dl.google.com/a') { Assert (-not (Test-FinalDownloadHost 'adb' $bad) -and -not (Test-FinalDownloadHost 'qf' $bad)) "refused end point: $bad" }
+Assert (-not (Test-FinalDownloadHost 'other' 'https://dl.google.com/a')) 'unknown kind refused'
 Write-Host '== checks on what was downloaded ==' -ForegroundColor Cyan
 Assert (Test-DownloadHash $good.ToUpperInvariant() $good) 'matching SHA-256 passes (any case)'
 Assert (-not (Test-DownloadHash ('c' * 64) $good)) 'different SHA-256 refused'
@@ -52,7 +57,10 @@ Assert ((Get-QfSigningNote 'androidqf_windows_amd64_1.8.3_unsigned.exe') -match 
 
 Write-Host '== the downloader and the check ==' -ForegroundColor Cyan
 $tool = Get-Content -LiteralPath (Join-Path $root 'Tools\Get Android Tools.ps1') -Raw
-Assert ($tool.IndexOf("Read-Host 'Download these two files") -gt 0 -and $tool.IndexOf("Read-Host 'Download these two files") -lt $tool.IndexOf('Invoke-WebRequest')) 'it asks YES before the first download'
+$iAsk = $tool.IndexOf("Read-Host 'Contact those two sites")
+Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf('Invoke-RestMethod') -and $iAsk -lt $tool.IndexOf('Invoke-WebRequest')) 'it asks YES before it contacts GitHub or Google at all'
+Assert (([regex]::Matches($tool, 'Test-GoogleSignature')).Count -ge 1 -and $tool -match 'foreach \(\$name in \$script:AdbWanted\)') 'all three adb files are checked for a Google signature'
+Assert ($tool -match "Test-FinalDownloadHost 'adb'" -and $tool -match "Test-FinalDownloadHost 'qf'") 'where each download ended up is checked'
 Assert ($tool -match "\-ne 'YES'") 'anything but YES downloads nothing'
 Assert ($tool -notmatch '(?i)Start-Process|Invoke-Expression|\biex\b|Set-ExecutionPolicy|wsl --install\s*\||New-NetFirewall|reg add') 'it never runs what it downloads or changes Windows'
 $chk = Get-Content -LiteralPath (Join-Path $root 'Engine\Android Spyware Check.ps1') -Raw

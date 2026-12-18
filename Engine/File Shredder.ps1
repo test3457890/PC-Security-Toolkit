@@ -22,6 +22,37 @@ $EngineDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyI
 $RootDir = Split-Path -Parent $EngineDir
 . (Join-Path $EngineDir 'File Shredder Library.ps1')
 
+# ------------------------------------------------------------------------------ real path and link count
+# Opens the file for reading only and asks Windows for its REAL path (after following short 8.3 names,
+# links and junctions in any parent folder) and how many names (hard links) it has.
+if (-not ('PcstFileFacts' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices; using System.Text; using Microsoft.Win32.SafeHandles;
+public static class PcstFileFacts {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetFinalPathNameByHandleW(SafeFileHandle h, StringBuilder sb, uint cch, uint flags);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BHFI { public uint Attr; public System.Runtime.InteropServices.ComTypes.FILETIME C, A, W; public uint Vol, SizeHigh, SizeLow, Links, IdHigh, IdLow; }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle h, out BHFI info);
+    public static string FinalPath(SafeFileHandle h) { StringBuilder sb = new StringBuilder(2048); uint n = GetFinalPathNameByHandleW(h, sb, 2048, 0); return (n == 0 || n >= 2048) ? null : sb.ToString(); }
+    public static int Links(SafeFileHandle h) { BHFI i; return GetFileInformationByHandle(h, out i) ? (int)i.Links : 0; }
+}
+"@
+}
+function Get-ShredHandleFacts([string]$File) {
+    try {
+        $full = [IO.Path]::GetFullPath($File)
+        $fs = New-Object IO.FileStream($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            $p = [PcstFileFacts]::FinalPath($fs.SafeFileHandle)
+            $links = [PcstFileFacts]::Links($fs.SafeFileHandle)
+        } finally { $fs.Dispose() }
+        if (-not $p) { return $null }
+        if ($p.StartsWith('\\?\UNC\')) { $p = '\\' + $p.Substring(8) } elseif ($p.StartsWith('\\?\')) { $p = $p.Substring(4) }
+        return @{ RealPath = $p; Links = [int]$links }
+    } catch { return $null }
+}
 # ------------------------------------------------------------------------------ reader
 function Get-ShredInfo([string]$File) {
     $info = @{ Exists = $false; IsFolder = $false; IsLink = $false; IsDriveRoot = $false; Length = 0; HardLinks = 1; IsReadOnly = $false; IsSynced = $false; DriveKind = 'Unknown' }
@@ -35,7 +66,8 @@ function Get-ShredInfo([string]$File) {
         if ($info.IsFolder -or $info.IsLink) { return $info }
         $info.Length = [long]$item.Length
         $info.IsReadOnly = [bool]($item.Attributes -band [IO.FileAttributes]::ReadOnly)
-        if ($item.LinkType -eq 'HardLink') { $info.HardLinks = @($item.Target).Count + 1 }
+        $facts = Get-ShredHandleFacts $full
+        if ($facts) { $info.HardLinks = $facts.Links }
         $syncRoots = @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial,
                        (Join-Path $env:USERPROFILE 'Dropbox'), (Join-Path $env:USERPROFILE 'Google Drive'),
                        (Join-Path $env:USERPROFILE 'iCloudDrive'), (Join-Path $env:USERPROFILE 'iCloud Drive')) | Where-Object { $_ }
@@ -152,10 +184,20 @@ if (-not $Path -or -not @($Path | Where-Object { $_ }).Count) {
 
 $ctx = Get-ShredContext
 $results = @(); $exit = 0
-foreach ($f in @($Path | Where-Object { $_ })) {
-    $info = Get-ShredInfo $f
-    $ok = Test-ShredAllowed $f $info $ctx.ProtectedRoots $ctx.UserProfile
-    if (-not $ok.Ok) { $results += "NOT SHREDDED  $([IO.Path]::GetFileName($f)): $($ok.Why)"; $exit = 2; continue }
+foreach ($typed in @($Path | Where-Object { $_ })) {
+    $name = [IO.Path]::GetFileName($typed)
+    # The path as typed, cleaned up (dots, double slashes), and the path Windows really means
+    # (short names, links and junctions in parent folders followed). Both must pass; the real one is used.
+    try { $f = [IO.Path]::GetFullPath($typed) } catch { $results += "NOT SHREDDED  ${name}: That is not a usable file path."; $exit = 2; continue }
+    $typedInfo = Get-ShredInfo $f
+    if ($typedInfo.IsLink) { $results += "NOT SHREDDED  ${name}: That is a shortcut or link, not the file itself. The shredder will not follow it."; $exit = 2; continue }
+    $facts = Get-ShredHandleFacts $f
+    if (-not $facts) { $results += "NOT SHREDDED  ${name}: That file was not found or cannot be opened."; $exit = 2; continue }
+    $info = Get-ShredInfo $facts.RealPath
+    $ok = Test-ShredAllowed $f $typedInfo $ctx.ProtectedRoots $ctx.UserProfile
+    if ($ok.Ok) { $ok = Test-ShredAllowed $facts.RealPath $info $ctx.ProtectedRoots $ctx.UserProfile }
+    if (-not $ok.Ok) { $results += "NOT SHREDDED  ${name}: $($ok.Why)"; $exit = 2; continue }
+    $f = $facts.RealPath
     $warn = Get-ShredWarnings $info
     $n = (Get-ShredPlan $f $Passes $info.Length).Passes
     if ($Preview) {

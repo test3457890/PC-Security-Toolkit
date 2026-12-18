@@ -32,6 +32,17 @@ function Get-AndroidQfChoice($Release) {
     return @{ Ok = $true; Name = $a.name; Url = $a.browser_download_url; Sha256 = $m.Groups[1].Value.ToUpperInvariant(); Size = [long]$a.size; Version = ([string]$Release.tag_name) }
 }
 
+# Where a download may END UP after redirects (GitHub hands release files to its own file servers).
+function Test-FinalDownloadHost([string]$Kind, [string]$Url) {
+    $u = $null
+    if (-not [Uri]::TryCreate([string]$Url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -ne 'https') { return $false }
+    $h = $u.Host.ToLowerInvariant()
+    switch ($Kind) {
+        'adb' { return $h -eq 'dl.google.com' }
+        'qf'  { return ($h -in 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com') }
+        default { return $false }
+    }
+}
 function Test-DownloadHash([string]$Actual, [string]$Expected) {
     return ((-not [string]::IsNullOrWhiteSpace($Actual)) -and ([string]$Actual).ToUpperInvariant() -eq ([string]$Expected).ToUpperInvariant())
 }

@@ -34,6 +34,7 @@ function Test-ShredPathUnder([string]$Path, [string]$Root) {
 function Test-ShredAllowed([string]$Path, $Info, [string[]]$ProtectedRoots, [string]$UserProfile) {
     if (-not $Path -or $Path -match '[\*\?<>|"]') { return @{ Ok = $false; Why = 'That is not a single file path.' } }
     if (-not [IO.Path]::IsPathRooted($Path) -or $Path.StartsWith('\\')) { return @{ Ok = $false; Why = 'Only files on this PC''s own drives can be shredded (no network shares).' } }
+    if (([string]$Path) -match '(^|[\\/])\.\.?([\\/]|$)') { return @{ Ok = $false; Why = 'The path has dots in it (. or ..). Give the full path of the file.' } }
     if (-not $Info -or -not $Info.Exists) { return @{ Ok = $false; Why = 'That file was not found.' } }
     if ($Info.IsDriveRoot) { return @{ Ok = $false; Why = 'A whole drive cannot be shredded.' } }
     if ($Info.IsFolder) { return @{ Ok = $false; Why = 'Folders are not shredded in one go. Pick the files inside it.' } }
@@ -41,6 +42,7 @@ function Test-ShredAllowed([string]$Path, $Info, [string[]]$ProtectedRoots, [str
     foreach ($r in $ProtectedRoots) { if (Test-ShredPathUnder $Path $r) { return @{ Ok = $false; Why = 'That file belongs to Windows, a program, or the toolkit itself. It is protected from the shredder.' } } }
     if ($UserProfile -and (([string]$Path).TrimEnd('\').ToLowerInvariant() -eq ([string]$UserProfile).TrimEnd('\').ToLowerInvariant())) { return @{ Ok = $false; Why = 'That is your user folder.' } }
     if ($UserProfile -and ((Test-ShredPathUnder $Path (Join-Path $UserProfile 'AppData\Local\Microsoft')) -or [IO.Path]::GetFileName($Path) -like 'NTUSER.DAT*')) { return @{ Ok = $false; Why = 'That is part of your Windows profile. It is protected from the shredder.' } }
+    if ($Info -and [int]$Info.HardLinks -gt 1) { return @{ Ok = $false; Why = "This file has $($Info.HardLinks) names on this drive (hard links). Shredding it would destroy the data behind all of them, so it is not done." } }
     return @{ Ok = $true; Why = '' }
 }
 

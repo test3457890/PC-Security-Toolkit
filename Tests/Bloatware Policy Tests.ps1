@@ -84,6 +84,14 @@ foreach ($not in 'Support Assistant', 'HP Smart', 'SupportAssist', 'Dell Command
     Assert (-not ($oemFound | Where-Object { $_.program -like "*$not*" })) "maker tool never listed: $not"
 }
 Assert (@($oemFound | Where-Object { $_.kind -eq 'app' -and $_.removable }).Count -eq 5) 'each maker extra program has a safe uninstaller'
+Write-Host 'Maker protection is by name, not only by exact start'
+foreach ($tool in 'Dell SupportAssist OS Recovery', 'SupportAssist', 'HP Support Solutions Framework', 'Lenovo Hotkeys', 'Dell Update for Windows Universal', 'ASUS Battery Health Charging') {
+    Assert (Test-BloatwareProtected $tool 'Dell Inc.') "protected: $tool"
+}
+Assert (Test-BloatwareProtected 'Some Driver Package' 'Lenovo') 'a maker program that says driver, update or support is protected'
+Assert (-not (Test-BloatwareProtected 'Dell Customer Connect' 'Dell Inc.')) 'the maker offers program itself is not protected'
+$pubOnly = @(@{ key = 'pp'; name = 'Some Photo Tool'; publisher = 'Dell Customer Connect Ltd'; uninstall = '"C:\x\unins000.exe"' })
+Assert (@(Find-Bloatware $pubOnly @()).Count -eq 0) 'maker entries match the program name only, never just the publisher'
 Write-Host 'More makers and bundled sponsored apps'
 $moreApps = @(
     @{ key = 'm1'; name = 'MSI App Player'; publisher = 'MSI'; uninstall = '"C:\Program Files\MSI\AP\unins000.exe"' },

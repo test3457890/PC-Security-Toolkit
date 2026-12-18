@@ -36,7 +36,8 @@ files that something else has open (it tells you and leaves the file as it was).
 - **Cloud folders** (OneDrive, Dropbox, Google Drive, iCloud) keep copies and older versions
   online. Delete the file in the cloud service too.
 - **Recycle Bin, backups, File History and older copies** of the file are not touched.
-- If a file has several names on the drive (hard links), the data behind all of them is destroyed.
+- A file with several names on the drive (hard links) is **refused**, because shredding it would destroy the data behind all of its names.
+- Before anything else the shredder asks Windows where the file really is (after short 8.3 names, `..` in the path, and links or junctions in any parent folder are followed). The protected-folder check runs on that real place, so a path that merely *looks* harmless cannot reach Windows or program files.
 
 ## Tested
 

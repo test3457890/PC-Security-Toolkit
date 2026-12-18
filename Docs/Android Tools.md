@@ -10,7 +10,8 @@ first time ("Get them now? [y/n]"), so nobody has to hunt for downloads.
 | **adb** (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`) | Google's SDK Platform-Tools, `dl.google.com` | `adb.exe` must carry a valid signature from Google | about 8 MB |
 | **AndroidQF** (Amnesty International's collector) | `github.com/mvt-project/androidqf` releases | SHA-256 must equal the digest GitHub publishes for that exact file | about 10 MB |
 
-- It shows both files, their sources and sizes, and **asks you to type YES** before any download.
+- It shows both sources and approximate sizes and **asks you to type YES before it contacts either site**. Only after YES does it ask GitHub which AndroidQF release is current.
+- It also checks where each download ended up after redirects (dl.google.com for adb, GitHub's own file servers for AndroidQF) and deletes it if that is anywhere else.
 - It downloads nowhere else, keeps only the three adb files from the zip, never runs what it downloaded,
   needs no admin rights and changes nothing in Windows.
 - A file that does not check out is deleted and nothing is installed. A record of the sources and

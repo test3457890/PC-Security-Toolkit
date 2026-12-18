@@ -46,6 +46,44 @@ foreach ($not in 'Intel', 'NVIDIA', 'Dell SupportAssist', 'Lenovo Vantage', 'Mic
     Assert (-not ($found | Where-Object { $_.program -like "*$not*" })) "never lists $not"
 }
 Assert (-not ($found | Where-Object { $_.program -eq 'Microsoft.BingNews' })) 'skips Store apps Windows marks as not removable'
+Write-Host 'Maker extras (Dell, HP, Lenovo, ASUS, Acer, Microsoft)'
+$oemApps = @(
+    @{ key = 'dcc'; name = 'Dell Customer Connect'; publisher = 'Dell Inc.'; uninstall = '"C:\Program Files\Dell\DCC\unins000.exe"' },
+    @{ key = 'hpreg'; name = 'HP Registration Service'; publisher = 'HP Inc.'; uninstall = '"C:\Program Files\HP\Reg\unins000.exe"' },
+    @{ key = 'lw'; name = 'Lenovo Welcome'; publisher = 'Lenovo'; uninstall = '"C:\Program Files\Lenovo\Welcome\unins000.exe"' },
+    @{ key = 'gb'; name = 'ASUS GiftBox'; publisher = 'ASUSTeK Computer Inc.'; uninstall = '"C:\Program Files\ASUS\GiftBox\unins000.exe"' },
+    @{ key = 'ac'; name = 'Acer Collection'; publisher = 'Acer Incorporated'; uninstall = '"C:\Program Files\Acer\Collection\unins000.exe"' },
+    # Maker update and support tools: never listed
+    @{ key = 'h1'; name = 'HP Support Assistant'; publisher = 'HP Inc.'; uninstall = 'x' },
+    @{ key = 'h2'; name = 'HP Smart'; publisher = 'HP Inc.'; uninstall = 'x' },
+    @{ key = 'd1'; name = 'Dell SupportAssist OS Recovery'; publisher = 'Dell Inc.'; uninstall = 'x' },
+    @{ key = 'd2'; name = 'Dell Command | Update'; publisher = 'Dell Inc.'; uninstall = 'x' },
+    @{ key = 'l1'; name = 'Lenovo System Update'; publisher = 'Lenovo'; uninstall = 'x' },
+    @{ key = 'a1'; name = 'MyASUS'; publisher = 'ASUSTeK Computer Inc.'; uninstall = 'x' },
+    @{ key = 'a2'; name = 'Armoury Crate'; publisher = 'ASUSTeK Computer Inc.'; uninstall = 'x' },
+    @{ key = 'a3'; name = 'Acer Care Center'; publisher = 'Acer Incorporated'; uninstall = 'x' }
+)
+$oemStore = @(
+    @{ name = 'DellInc.DellCustomerConnect'; nonRemovable = $false },
+    @{ name = 'AD2F1837.HPRegistration'; nonRemovable = $false },
+    @{ name = 'AD2F1837.HPSupportAssistant'; nonRemovable = $false },
+    @{ name = 'AD2F1837.HPPrivacySettings'; nonRemovable = $false },
+    @{ name = 'Microsoft.MicrosoftOfficeHub'; nonRemovable = $false },
+    @{ name = 'Clipchamp.Clipchamp'; nonRemovable = $false },
+    @{ name = 'MicrosoftTeams'; nonRemovable = $false },
+    @{ name = 'MSTeams'; nonRemovable = $false },
+    @{ name = 'Microsoft.WindowsFeedbackHub'; nonRemovable = $false },
+    @{ name = 'Microsoft.Getstarted'; nonRemovable = $false },
+    @{ name = 'Microsoft.WindowsStore'; nonRemovable = $false },
+    @{ name = 'DellInc.DellDigitalDelivery'; nonRemovable = $false }
+)
+$oemFound = @(Find-Bloatware $oemApps $oemStore)
+$oemIds = @($oemFound | ForEach-Object { $_.id })
+foreach ($want in 'dellpromo', 'hpextras', 'lenovoextras', 'asusgift', 'aceroffers', 'dellcustomer', 'hpwelcome', 'officehub', 'clipchamp', 'teamspersonal', 'feedbackhub', 'tipsapp') { Assert ($oemIds -contains $want) "finds maker extra: $want" }
+foreach ($not in 'Support Assistant', 'HP Smart', 'SupportAssist', 'Dell Command', 'System Update', 'MyASUS', 'Armoury', 'Care Center', 'HPSupportAssistant', 'MSTeams', 'WindowsStore', 'DellDigitalDelivery') {
+    Assert (-not ($oemFound | Where-Object { $_.program -like "*$not*" })) "maker tool never listed: $not"
+}
+Assert (@($oemFound | Where-Object { $_.kind -eq 'app' -and $_.removable }).Count -eq 5) 'each maker extra program has a safe uninstaller'
 Assert ($found[0].risk -eq 'spying') 'spying is listed first'
 Assert ((($found | Where-Object id -eq 'wildtangent').removable) -eq $false) 'no uninstaller: points to Settings instead'
 Assert ((($found | Where-Object id -eq 'qihoo').country) -eq 'China') 'shows the country'

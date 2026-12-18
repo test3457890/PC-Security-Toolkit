@@ -19,12 +19,38 @@ Items that sell data or send it abroad are ticked for you. The rest you tick onl
 
 The list also offers each maker's *welcome, registration, survey and offer* programs, and a few preinstalled Microsoft apps that mostly advertise
 or collect feedback: Dell Customer Connect; HP Registration, Welcome and Privacy Settings; Lenovo Welcome, Reach and Feedback; ASUS GiftBox; Acer
-Collection, Jumpstart and Registration; the Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Their update and support
+Collection, Jumpstart and Registration; MSI App Player; Razer Cortex; Toshiba/Dynabook registration; VAIO messages; plus sponsored apps that ship on many makes (Alexa, Hulu, X, Adobe Photoshop Express, Keeper trial, sponsored games); the Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Their update and support
 tools stay protected (see below).
 
 > **Not tested on a real PC yet.** These entries are covered only by the fake-data tests that GitHub runs. Nobody has run them on a real Dell, HP,
 > Lenovo, ASUS or Acer machine. The package names are the usual ones, and a name that is not found simply does not show up. Tick items yourself and
 > read each reason before removing.
+### Which makers are covered
+
+| Maker | Offered for removal | Never offered (kept) |
+|---|---|---|
+| Dell | Customer Connect | SupportAssist, Command Update, Dell Update |
+| HP | Registration, Welcome, Privacy Settings, Documentation | Support Assistant, HP Smart |
+| Lenovo | Welcome, Reach, Customer Feedback | Vantage, System Update |
+| ASUS | GiftBox | MyASUS, Armoury Crate |
+| Acer | Collection, Jumpstart, Product Registration | Care Center |
+| MSI | App Player | MSI Center, Dragon Center, Mystic Light |
+| Razer | Cortex | Synapse |
+| Toshiba / Dynabook | Registration, Online Product Information | Service Station |
+| VAIO | Messages from VAIO, VAIO Registration | VAIO Care |
+| Microsoft | 365 shortcut app, Clipchamp, personal Teams, Feedback Hub, Tips, News, Solitaire | Edge, .NET, Visual C++, Defender, Windows parts |
+| Any make | Alexa, Hulu, X, Adobe Photoshop Express, Keeper trial, sponsored games, trial antivirus, toolbars, "cleaners" | Drivers |
+
+Protected but with no junk entries yet: GIGABYTE, LG, Huawei, Samsung.
+**Not covered yet:** Samsung, LG, Huawei, Xiaomi, Fujitsu, Medion, Gateway, Packard Bell and others. Entries are only added for names that are well
+known, because a wrong guess could offer something useful. To help: run the check on a real PC from that maker, then add what it finds to
+`Get-BloatwareCatalog` in `Engine/Bloatware Policy.ps1` (with a test in `Tests/Bloatware Policy Tests.ps1` showing the maker's update tool is still kept).
+
+### Not built yet (parked on purpose)
+
+- **Drivers:** cleaning old copies out of the Windows driver store, and lighter driver choices. Removing the wrong driver can break Wi-Fi, sound or start-up,
+  so this waits until the app list is proven on real PCs. See "Later: deeper debloat" in `Docs/Master Build Plan.md`.
+- **Maker background items:** telemetry, feedback and promo scheduled tasks, start-up items and services.
 ## What is never listed
 
 - Drivers (Intel, AMD, NVIDIA, Realtek, Qualcomm and others).

@@ -39,6 +39,7 @@ function Test-FinalDownloadHost([string]$Kind, [string]$Url) {
     $h = $u.Host.ToLowerInvariant()
     switch ($Kind) {
         'adb' { return $h -eq 'dl.google.com' }
+        'api' { return $h -eq 'api.github.com' }
         'qf'  { return ($h -in 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com') }
         default { return $false }
     }

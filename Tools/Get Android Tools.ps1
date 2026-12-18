@@ -53,18 +53,21 @@ Write-Host '  2. AndroidQF (Amnesty International), about 10 MB, from github.com
 Write-Host '  Nothing is contacted until you type YES. Each file is checked after it arrives and deleted if it does not match.'
 if (-not $Yes) { if ((Read-Host 'Contact those two sites and download the files into the toolkit''s Tools folder? Type YES') -ne 'YES') { Write-Host 'Nothing was contacted or downloaded.'; return } }
 
-# Now (after YES) ask GitHub which AndroidQF release is current and what its published SHA-256 is.
+# Now (after YES) ask GitHub (api.github.com only, every redirect checked) which AndroidQF release is current and its published SHA-256.
 if (-not (Test-AndroidToolUrl $script:QfReleaseApi)) { throw 'Internal check failed.' }
-$release = Invoke-RestMethod -Uri $script:QfReleaseApi -Headers $headers -TimeoutSec 30
-$qf = Get-AndroidQfChoice $release
-if (-not $qf.Ok) { throw $qf.Why }
-Write-Host "  AndroidQF $($qf.Version), $([math]::Round($qf.Size / 1MB, 1)) MB, SHA-256 must be $($qf.Sha256.Substring(0, 16))..."
-$note = Get-QfSigningNote $qf.Name; if ($note) { Write-Host "  Note: $note" -ForegroundColor Yellow }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('pcst-android-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 $manifest = [ordered]@{ Downloaded = (Get-Date).ToString('s'); Tools = @() }
 try {
-    # ---- adb
+    $json = Join-Path $work 'release.json'
+    Save-SafeDownload 'api' $script:QfReleaseApi $json 30
+    $release = [IO.File]::ReadAllText($json) | ConvertFrom-Json
+    $qf = Get-AndroidQfChoice $release
+    if (-not $qf.Ok) { throw $qf.Why }
+    Write-Host "  AndroidQF $($qf.Version), $([math]::Round($qf.Size / 1MB, 1)) MB, SHA-256 must be $($qf.Sha256.Substring(0, 16))..."
+    $note = Get-QfSigningNote $qf.Name; if ($note) { Write-Host "  Note: $note" -ForegroundColor Yellow }
+
+    # ---- Step 1: download and check BOTH files in a temporary folder. Nothing is installed yet.
     $zip = Join-Path $work 'platform-tools.zip'
     Write-Host "`nDownloading adb..." -ForegroundColor Cyan
     Save-SafeDownload 'adb' $script:AdbZipUrl $zip 300
@@ -78,27 +81,28 @@ try {
     } finally { $za.Dispose() }
     foreach ($name in $script:AdbWanted) {
         $sig = Test-GoogleSignature (Get-AuthenticodeSignature -LiteralPath (Join-Path $stage $name))
-        if (-not $sig.Ok) { throw ("$name : " + $sig.Why) }
+        if (-not $sig.Ok) { throw ("$name : " + $sig.Why + ' Nothing was installed.') }
     }
-    $adbDir = Join-Path $ToolsDir 'adb'; New-Item -ItemType Directory -Path $adbDir -Force | Out-Null
-    foreach ($f in Get-ChildItem -LiteralPath $stage -File) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $adbDir $f.Name) -Force }
-    Write-Host '  adb and its two helper files are signed by Google and are in Tools\adb' -ForegroundColor Green
-    $manifest.Tools += [ordered]@{ Name = 'adb'; Source = $script:AdbZipUrl; Sha256 = (Get-FileHash -LiteralPath (Join-Path $adbDir 'adb.exe') -Algorithm SHA256).Hash; Check = 'Authenticode: Google (all three files)' }
+    Write-Host '  adb and its two helper files are signed by Google' -ForegroundColor Green
 
-    # ---- AndroidQF
     Write-Host 'Downloading AndroidQF...' -ForegroundColor Cyan
     $exe = Join-Path $work $qf.Name
     Save-SafeDownload 'qf' $qf.Url $exe 600
     $h = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-    if (-not (Test-DownloadHash $h $qf.Sha256)) { throw 'AndroidQF does not match the SHA-256 GitHub published for it. It was deleted and nothing was installed.' }
+    if (-not (Test-DownloadHash $h $qf.Sha256)) { throw 'AndroidQF does not match the SHA-256 GitHub published for it. Nothing was installed.' }
+    Write-Host "  AndroidQF $($qf.Version) matches its published SHA-256" -ForegroundColor Green
+
+    # ---- Step 2: both passed, so install both.
+    $adbDir = Join-Path $ToolsDir 'adb'; New-Item -ItemType Directory -Path $adbDir -Force | Out-Null
+    foreach ($f in Get-ChildItem -LiteralPath $stage -File) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $adbDir $f.Name) -Force }
+    $manifest.Tools += [ordered]@{ Name = 'adb'; Source = $script:AdbZipUrl; Sha256 = (Get-FileHash -LiteralPath (Join-Path $adbDir 'adb.exe') -Algorithm SHA256).Hash; Check = 'Authenticode: Google (all three files)' }
     $qfDir = Join-Path $ToolsDir 'androidqf'; New-Item -ItemType Directory -Path $qfDir -Force | Out-Null
     Get-ChildItem -LiteralPath $qfDir -Filter 'androidqf*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
     Copy-Item -LiteralPath $exe -Destination (Join-Path $qfDir $qf.Name) -Force
-    Write-Host "  AndroidQF $($qf.Version) matches its published SHA-256 and is in Tools\androidqf" -ForegroundColor Green
     $manifest.Tools += [ordered]@{ Name = "AndroidQF $($qf.Version)"; Source = $qf.Url; Sha256 = $h; Check = 'SHA-256 equals the digest GitHub publishes' }
     $manifest | ConvertTo-Json -Depth 4 | Out-File (Join-Path $qfDir 'manifest.json') -Encoding utf8
+    Write-Host '  Installed: adb in Tools\adb, AndroidQF in Tools\androidqf' -ForegroundColor Green
 } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
-
 Write-Host ''
 Write-Host (Get-MvtAdvice @((wsl.exe -l -q 2>$null) -replace "`0", ''))
 $sacWarn = Get-SacAndroidWarning (Get-SacState); if ($sacWarn) { Write-Host $sacWarn -ForegroundColor Yellow }

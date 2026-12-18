@@ -34,6 +34,7 @@ Assert ((Test-FinalDownloadHost 'adb' 'https://dl.google.com/android/repository/
 Assert ((Test-FinalDownloadHost 'qf' 'https://release-assets.githubusercontent.com/github-production-release-asset/1/2') -and (Test-FinalDownloadHost 'qf' 'https://objects.githubusercontent.com/a')) 'AndroidQF may end on GitHub file servers'
 foreach ($bad in 'http://dl.google.com/a.zip', 'https://evil.example/a.zip', 'https://github.com.evil.example/a', 'ftp://dl.google.com/a') { Assert (-not (Test-FinalDownloadHost 'adb' $bad) -and -not (Test-FinalDownloadHost 'qf' $bad)) "refused end point: $bad" }
 Assert (-not (Test-FinalDownloadHost 'other' 'https://dl.google.com/a')) 'unknown kind refused'
+Assert ((Test-FinalDownloadHost 'api' 'https://api.github.com/repos/mvt-project/androidqf/releases/latest') -and -not (Test-FinalDownloadHost 'api' 'https://github.com/x') -and -not (Test-FinalDownloadHost 'api' 'https://evil.example/x')) 'the release lookup may only end on api.github.com'
 Write-Host '== checks on what was downloaded ==' -ForegroundColor Cyan
 Assert (Test-DownloadHash $good.ToUpperInvariant() $good) 'matching SHA-256 passes (any case)'
 Assert (-not (Test-DownloadHash ('c' * 64) $good)) 'different SHA-256 refused'
@@ -62,7 +63,10 @@ Assert ((Get-QfSigningNote 'androidqf_windows_amd64_1.8.3_unsigned.exe') -match 
 Write-Host '== the downloader and the check ==' -ForegroundColor Cyan
 $tool = Get-Content -LiteralPath (Join-Path $root 'Tools\Get Android Tools.ps1') -Raw
 $iAsk = $tool.IndexOf("Read-Host 'Contact those two sites")
-Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf('Invoke-RestMethod') -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'adb'")) 'it asks YES before it contacts GitHub or Google at all'
+Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'api'") -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'adb'")) 'it asks YES before it contacts GitHub or Google at all'
+$iVerify = $tool.IndexOf('Test-DownloadHash'); $iCopy = $tool.IndexOf('Copy-Item -LiteralPath $f.FullName')
+Assert ($iVerify -gt 0 -and $iCopy -gt $iVerify) 'nothing is copied into Tools until BOTH downloads have been checked'
+Assert ($tool -notmatch 'Invoke-RestMethod') 'no unchecked web request is left in the downloader'
 Assert (([regex]::Matches($tool, 'Test-GoogleSignature')).Count -ge 1 -and $tool -match 'foreach \(\$name in \$script:AdbWanted\)') 'all three adb files are checked for a Google signature'
 $iSave = $tool.IndexOf('function Save-SafeDownload'); $body = $tool.Substring($iSave, [Math]::Min(1600, $tool.Length - $iSave))
 Assert ($body -match 'AllowAutoRedirect = \$false' -and $body.IndexOf('Test-FinalDownloadHost') -lt $body.IndexOf('HttpWebRequest]::Create')) 'every redirect hop is checked BEFORE it is requested (no automatic redirects)'

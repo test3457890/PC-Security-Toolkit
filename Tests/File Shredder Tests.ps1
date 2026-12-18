@@ -97,6 +97,19 @@ try {
     $hi = Get-ShredInfo $hl1
     Assert ($hi.HardLinks -eq 2 -and -not (Test-ShredAllowed $hl1 $hi $ctx.ProtectedRoots $ctx.UserProfile).Ok) 'a file with two names is counted and refused'
     Assert ([IO.File]::ReadAllText($hl2) -eq 'two names') 'the other name was not touched'
+    Write-Host '== the file must still be the one you confirmed ==' -ForegroundColor Cyan
+    $fa = Join-Path $tmp 'confirmed.txt'; [IO.File]::WriteAllText($fa, 'approved file'); $fb = Join-Path $tmp 'other.txt'; [IO.File]::WriteAllText($fb, 'a different file')
+    $factsA = Get-ShredHandleFacts $fa
+    Assert ($factsA -and $factsA.Id -match '^\d+:\d+:\d+$' -and $factsA.Links -eq 1) 'the confirmed file gets an identity (volume and file number)'
+    $rSwap = Invoke-ShredFile $fb 1 -ExpectedId $factsA.Id -ExpectedPath $factsA.RealPath
+    Assert ((-not $rSwap.Ok) -and $rSwap.Message -match 'not the same file' -and [IO.File]::ReadAllText($fb) -eq 'a different file') 'a different file under the name is refused and left intact'
+    $fc = Join-Path $tmp 'confirmed-link.txt'; cmd /c mklink /H "$fc" "$fa" | Out-Null
+    $rLink = Invoke-ShredFile $fa 1 -ExpectedId $factsA.Id -ExpectedPath $factsA.RealPath
+    Assert ((-not $rLink.Ok) -and [IO.File]::ReadAllText($fa) -eq 'approved file') 'a file that got a second name after you confirmed is refused and left intact'
+    Remove-Item -LiteralPath $fc -Force
+    $rOk = Invoke-ShredFile $fa 1 -ExpectedId $factsA.Id -ExpectedPath $factsA.RealPath
+    Assert ($rOk.Ok -and -not (Test-Path -LiteralPath $fa)) 'the same file, unchanged, is shredded as confirmed'
+    Remove-Item -LiteralPath $fb -Force -ErrorAction SilentlyContinue
     $one = Join-Path $tmp 'single.txt'; [IO.File]::WriteAllText($one, 'one name')
     Assert ((Get-ShredInfo $one).HardLinks -eq 1) 'an ordinary file has one name'
     Remove-Item -LiteralPath $hl1, $hl2, $one -Force -ErrorAction SilentlyContinue

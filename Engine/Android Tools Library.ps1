@@ -51,7 +51,7 @@ function Test-DownloadHash([string]$Actual, [string]$Expected) {
 function Test-GoogleSignature($Sig) {
     if (-not $Sig -or [string]$Sig.Status -ne 'Valid') { return @{ Ok = $false; Why = 'adb.exe does not carry a valid signature, so it is not kept.' } }
     $subject = [string]$Sig.SignerCertificate.Subject
-    if ($subject -notmatch '(^|,\s*)O=Google( LLC| Inc\.?)?(,|$)' -and $subject -notmatch 'CN=Google') { return @{ Ok = $false; Why = "adb.exe is signed, but not by Google ($subject), so it is not kept." } }
+    if ($subject -notmatch '(^|,\s*)(CN|O)=Google (LLC|Inc\.?)(,|$)') { return @{ Ok = $false; Why = "adb.exe is signed, but not by Google ($subject), so it is not kept." } }
     return @{ Ok = $true; Why = '' }
 }
 

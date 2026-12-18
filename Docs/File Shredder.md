@@ -36,6 +36,7 @@ files that something else has open (it tells you and leaves the file as it was).
 - **Cloud folders** (OneDrive, Dropbox, Google Drive, iCloud) keep copies and older versions
   online. Delete the file in the cloud service too.
 - **Recycle Bin, backups, File History and older copies** of the file are not touched.
+- **Same file as confirmed.** When you click Yes, the shredder remembers which file it is (drive and file number). Right before overwriting it checks, on the very file handle it is about to write to, that it is still that file, in the same place, with one name. If the file was swapped or given a second name in the meantime, nothing is shredded.
 - A file with several names on the drive (hard links) is **refused**, because shredding it would destroy the data behind all of its names.
 - Before anything else the shredder asks Windows where the file really is (after short 8.3 names, `..` in the path, and links or junctions in any parent folder are followed). The protected-folder check runs on that real place, so a path that merely *looks* harmless cannot reach Windows or program files.
 

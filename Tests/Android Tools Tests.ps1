@@ -46,6 +46,10 @@ $u = [pscustomobject]@{ Status = 'NotSigned'; SignerCertificate = $null }
 Assert (-not (Test-GoogleSignature $u).Ok) 'unsigned adb.exe refused'
 $n = [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=NotGoogle Imposters, O=NotGoogleLLC' } }
 Assert (-not (Test-GoogleSignature $n).Ok) 'a name that only contains "Google" refused'
+$gi = [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=Google Imposters Ltd, O=Google Imposters Ltd, C=US' } }
+Assert (-not (Test-GoogleSignature $gi).Ok) 'a signer whose name only STARTS with Google is refused'
+$gx = [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=GoogleUpdate, O=Someone Else' } }
+Assert (-not (Test-GoogleSignature $gx).Ok) 'CN=GoogleUpdate (not Google LLC) is refused'
 Assert ((Get-AdbZipPlan @('platform-tools/adb.exe', 'platform-tools/AdbWinApi.dll', 'platform-tools/AdbWinUsbApi.dll', 'platform-tools/fastboot.exe', '../evil.exe')).Entries.Count -eq 3) 'only the three adb files are taken from the zip'
 Assert (-not (Get-AdbZipPlan @('platform-tools/adb.exe')).Ok) 'a zip missing a needed file refused'
 Assert (-not (Get-AdbZipPlan @('platform-tools/../adb.exe', 'x/adb.exe', 'platform-tools/AdbWinApi.dll', 'platform-tools/AdbWinUsbApi.dll')).Ok) 'look-alike paths are not accepted'
@@ -58,9 +62,11 @@ Assert ((Get-QfSigningNote 'androidqf_windows_amd64_1.8.3_unsigned.exe') -match 
 Write-Host '== the downloader and the check ==' -ForegroundColor Cyan
 $tool = Get-Content -LiteralPath (Join-Path $root 'Tools\Get Android Tools.ps1') -Raw
 $iAsk = $tool.IndexOf("Read-Host 'Contact those two sites")
-Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf('Invoke-RestMethod') -and $iAsk -lt $tool.IndexOf('Invoke-WebRequest')) 'it asks YES before it contacts GitHub or Google at all'
+Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf('Invoke-RestMethod') -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'adb'")) 'it asks YES before it contacts GitHub or Google at all'
 Assert (([regex]::Matches($tool, 'Test-GoogleSignature')).Count -ge 1 -and $tool -match 'foreach \(\$name in \$script:AdbWanted\)') 'all three adb files are checked for a Google signature'
-Assert ($tool -match "Test-FinalDownloadHost 'adb'" -and $tool -match "Test-FinalDownloadHost 'qf'") 'where each download ended up is checked'
+$iSave = $tool.IndexOf('function Save-SafeDownload'); $body = $tool.Substring($iSave, [Math]::Min(1600, $tool.Length - $iSave))
+Assert ($body -match 'AllowAutoRedirect = \$false' -and $body.IndexOf('Test-FinalDownloadHost') -lt $body.IndexOf('HttpWebRequest]::Create')) 'every redirect hop is checked BEFORE it is requested (no automatic redirects)'
+Assert ($tool -match "Save-SafeDownload 'adb'" -and $tool -match "Save-SafeDownload 'qf'" -and $tool -notmatch 'Invoke-WebRequest') 'both downloads go through the hop-checked download'
 Assert ($tool -match "\-ne 'YES'") 'anything but YES downloads nothing'
 Assert ($tool -notmatch '(?i)Start-Process|Invoke-Expression|\biex\b|Set-ExecutionPolicy|wsl --install\s*\||New-NetFirewall|reg add') 'it never runs what it downloads or changes Windows'
 $chk = Get-Content -LiteralPath (Join-Path $root 'Engine\Android Spyware Check.ps1') -Raw

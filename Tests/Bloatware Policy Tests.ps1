@@ -84,6 +84,37 @@ foreach ($not in 'Support Assistant', 'HP Smart', 'SupportAssist', 'Dell Command
     Assert (-not ($oemFound | Where-Object { $_.program -like "*$not*" })) "maker tool never listed: $not"
 }
 Assert (@($oemFound | Where-Object { $_.kind -eq 'app' -and $_.removable }).Count -eq 5) 'each maker extra program has a safe uninstaller'
+Write-Host 'More makers and bundled sponsored apps'
+$moreApps = @(
+    @{ key = 'm1'; name = 'MSI App Player'; publisher = 'MSI'; uninstall = '"C:\Program Files\MSI\AP\unins000.exe"' },
+    @{ key = 'r1'; name = 'Razer Cortex'; publisher = 'Razer Inc.'; uninstall = '"C:\Program Files\Razer\Cortex\unins000.exe"' },
+    @{ key = 't1'; name = 'TOSHIBA Registration'; publisher = 'Toshiba'; uninstall = '"C:\Program Files\Toshiba\Reg\unins000.exe"' },
+    @{ key = 'v1'; name = 'Messages from VAIO'; publisher = 'VAIO'; uninstall = '"C:\Program Files\VAIO\Msg\unins000.exe"' },
+    # Maker tools of these makers: never listed
+    @{ key = 'p1'; name = 'Razer Synapse 3'; publisher = 'Razer Inc.'; uninstall = 'x' },
+    @{ key = 'p2'; name = 'GIGABYTE Control Center'; publisher = 'GIGABYTE'; uninstall = 'x' },
+    @{ key = 'p3'; name = 'VAIO Care'; publisher = 'VAIO'; uninstall = 'x' },
+    @{ key = 'p4'; name = 'Dynabook Service Station'; publisher = 'Dynabook'; uninstall = 'x' },
+    @{ key = 'p5'; name = 'LG Update & Recovery'; publisher = 'LG Electronics'; uninstall = 'x' },
+    @{ key = 'p6'; name = 'HUAWEI PC Manager'; publisher = 'Huawei'; uninstall = 'x' },
+    @{ key = 'p7'; name = 'Samsung Settings'; publisher = 'Samsung'; uninstall = 'x' },
+    @{ key = 'p8'; name = 'MSI Dragon Center'; publisher = 'MSI'; uninstall = 'x' }
+)
+$moreStore = @(
+    @{ name = '57540AMZNMobileLLC.AmazonAlexa'; nonRemovable = $false },
+    @{ name = 'HULULLC.HULUPLUS'; nonRemovable = $false },
+    @{ name = '9E2F88E3.Twitter'; nonRemovable = $false },
+    @{ name = 'AdobeSystemsIncorporated.AdobePhotoshopExpress'; nonRemovable = $false },
+    @{ name = 'KeeperSecurityInc.Keeper'; nonRemovable = $false },
+    @{ name = 'A278AB0D.MarchofEmpires'; nonRemovable = $false },
+    @{ name = 'Microsoft.WindowsCalculator'; nonRemovable = $false }
+)
+$moreFound = @(Find-Bloatware $moreApps $moreStore)
+$moreIds = @($moreFound | ForEach-Object { $_.id })
+foreach ($want in 'msiextras', 'razercortex', 'toshibaextras', 'vaioextras', 'alexa', 'hulu', 'twitter', 'adobeexpress', 'keeper', 'sponsoredgames') { Assert ($moreIds -contains $want) "finds: $want" }
+foreach ($not in 'Razer Synapse', 'GIGABYTE', 'VAIO Care', 'Service Station', 'LG Update', 'HUAWEI', 'Samsung Settings', 'Dragon Center', 'Calculator') {
+    Assert (-not ($moreFound | Where-Object { $_.program -like "*$not*" })) "maker tool never listed: $not"
+}
 Assert ($found[0].risk -eq 'spying') 'spying is listed first'
 Assert ((($found | Where-Object id -eq 'wildtangent').removable) -eq $false) 'no uninstaller: points to Settings instead'
 Assert ((($found | Where-Object id -eq 'qihoo').country) -eq 'China') 'shows the country'

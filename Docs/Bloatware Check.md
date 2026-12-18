@@ -19,7 +19,7 @@ Items that sell data or send it abroad are ticked for you. The rest you tick onl
 
 The list also offers each maker's *welcome, registration, survey and offer* programs, and a few preinstalled Microsoft apps that mostly advertise
 or collect feedback: Dell Customer Connect; HP Registration, Welcome and Privacy Settings; Lenovo Welcome, Reach and Feedback; ASUS GiftBox; Acer
-Collection, Jumpstart and Registration; the Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Their update and support
+Collection, Jumpstart and Registration; MSI App Player; Razer Cortex; Toshiba/Dynabook registration; VAIO messages; plus sponsored apps that ship on many makes (Alexa, Hulu, X, Adobe Photoshop Express, Keeper trial, sponsored games); the Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Their update and support
 tools stay protected (see below).
 
 > **Not tested on a real PC yet.** These entries are covered only by the fake-data tests that GitHub runs. Nobody has run them on a real Dell, HP,

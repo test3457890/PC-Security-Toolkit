@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/more-makers`)
+
+- **More PC makers in the Bloatware check.** Adds MSI App Player, Razer Cortex, Toshiba/Dynabook registration, VAIO messages, and sponsored apps that ship on many makes (Alexa, Hulu, X, Adobe Photoshop Express, Keeper trial, sponsored games). Update and support tools of MSI, Razer, GIGABYTE, VAIO, Toshiba/Dynabook, LG, Huawei and Samsung are protected. Only names that are well known are listed; makers not covered yet (Samsung, LG, Huawei, Xiaomi, Fujitsu, Medion and others) are still to do. **Not tested on a real PC yet.**
+
 ## 2026-12-17 (unreleased, branch `build/deep-debloat`)
 
 - **Bloatware check now knows the PC makers' extras.** New entries for Dell Customer Connect; HP Registration/Welcome/Privacy Settings; Lenovo Welcome/Reach/Feedback; ASUS GiftBox; Acer Collection/Jumpstart/Registration; and the preinstalled Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Maker update and support tools, and drivers, stay protected. **Not tested on a real PC yet** (fake-data tests only, run by GitHub). Driver cleanup and maker background tasks, services and start-up items are noted as later work in the Master Build Plan.

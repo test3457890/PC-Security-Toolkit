@@ -113,6 +113,8 @@ Every program's connections are shown with the **country and network owner**, lo
 
 **Defend buttons** (right-click the shield > Defend this PC): go offline (airplane mode), disconnect or forget this Wi-Fi, stop open networks joining by themselves, block an address on this PC, reset DNS, proxy and hosts, save an evidence report, and on school or work networks copy a short report for IT. After a High spying alert Watch Mode offers to go offline with a 30-second countdown you can cancel. Every change is a click; admin changes show the exact script first ([Defend buttons](Docs/Defend%20Buttons.md)).
 
+**Bloatware check for PC makers**: finds preinstalled welcome, registration and offer programs from Dell, HP, Lenovo, ASUS, Acer, MSI, Razer, Toshiba, VAIO and Microsoft, and keeps each maker's update and support tools, and drivers, safe. Not tested on a real PC yet ([Bloatware check](Docs/Bloatware%20Check.md)).
+
 **Android tools in one step**: the Android spyware check offers to fetch and verify adb (from Google) and AndroidQF (from Amnesty International) for you, after you type YES ([Android tools](Docs/Android%20Tools.md)).
 
 **File shredder**: overwrite a file with random data and delete it, from the shield icon or right-click > Send to. It always asks first (default No), refuses Windows, program and toolkit files, and tells you plainly what it cannot promise on SSDs and cloud folders ([File shredder](Docs/File%20Shredder.md)).

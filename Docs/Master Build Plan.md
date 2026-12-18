@@ -168,6 +168,7 @@ Not started. The owner wants to go beyond apps once the app list is proven on re
 - **Driver clean-up:** old copies of drivers in the Windows driver store (keep the newest two, never touch storage, firmware or security drivers, save a backup of each copy before it is removed, undoable), and a look at "driver alternatives" (lighter drivers than the maker's bundle). Needs real-PC testing first.
 - **Maker background items:** each maker's telemetry, feedback and promo scheduled tasks, start-up entries and services (set to Manual or off, never deleted, undoable).
 - **Status of the maker app list:** merged in the Bloatware check, **not yet tested on a real PC**; the owner's other AIs will test it.
+- **Makers still to add:** Samsung, LG, Huawei, Xiaomi, Fujitsu, Medion, Gateway, Packard Bell. Add only well-known names, each with a test that the maker's own update tool stays protected (see Docs/Bloatware Check.md).
 
 ## 4. Definition of done (every phase)
 - [ ] Tests with fake data pass locally and in CI.

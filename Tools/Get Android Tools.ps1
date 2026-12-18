@@ -46,6 +46,12 @@ function Save-SafeDownload([string]$Kind, [string]$Url, [string]$OutFile, [int]$
     }
     throw 'Too many redirects. Nothing was installed.'
 }
+# Puts a file in place without ever leaving the folder without a working copy: copy beside it first, then swap.
+function Install-FileSafely([string]$Source, [string]$Destination) {
+    $new = $Destination + '.new'
+    Copy-Item -LiteralPath $Source -Destination $new -Force
+    Move-Item -LiteralPath $new -Destination $Destination -Force
+}
 Write-Host 'Android tools for the spyware check' -ForegroundColor Cyan
 Write-Host ''
 Write-Host '  1. adb (Google Platform-Tools), about 8 MB, from dl.google.com'
@@ -94,11 +100,12 @@ try {
 
     # ---- Step 2: both passed, so install both.
     $adbDir = Join-Path $ToolsDir 'adb'; New-Item -ItemType Directory -Path $adbDir -Force | Out-Null
-    foreach ($f in Get-ChildItem -LiteralPath $stage -File) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $adbDir $f.Name) -Force }
+    foreach ($f in Get-ChildItem -LiteralPath $stage -File) { Install-FileSafely $f.FullName (Join-Path $adbDir $f.Name) }
     $manifest.Tools += [ordered]@{ Name = 'adb'; Source = $script:AdbZipUrl; Sha256 = (Get-FileHash -LiteralPath (Join-Path $adbDir 'adb.exe') -Algorithm SHA256).Hash; Check = 'Authenticode: Google (all three files)' }
     $qfDir = Join-Path $ToolsDir 'androidqf'; New-Item -ItemType Directory -Path $qfDir -Force | Out-Null
-    Get-ChildItem -LiteralPath $qfDir -Filter 'androidqf*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $qfDir $qf.Name) -Force
+    # New file first; the old version(s) are removed only after the new one is in place.
+    Install-FileSafely $exe (Join-Path $qfDir $qf.Name)
+    Get-ChildItem -LiteralPath $qfDir -Filter 'androidqf*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $qf.Name } | Remove-Item -Force
     $manifest.Tools += [ordered]@{ Name = "AndroidQF $($qf.Version)"; Source = $qf.Url; Sha256 = $h; Check = 'SHA-256 equals the digest GitHub publishes' }
     $manifest | ConvertTo-Json -Depth 4 | Out-File (Join-Path $qfDir 'manifest.json') -Encoding utf8
     Write-Host '  Installed: adb in Tools\adb, AndroidQF in Tools\androidqf' -ForegroundColor Green

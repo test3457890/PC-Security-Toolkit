@@ -6,6 +6,10 @@ This record summarizes verified repository development milestones, not necessari
 
 ## 2026-12-17 (unreleased, branch `build/more-makers`)
 
+- **ChatGPT test prompt.** New `Docs/ChatGPT Test Prompt.md`: a paste-in prompt that has another AI (for example a school ChatGPT account on a virtual machine) download the project, run only the fake-data tests, read the new features for anything unsafe, and report in a fixed layout. It must not run anything else or change the machine.
+
+## 2026-12-17 (unreleased, branch `build/more-makers`)
+
 - **More PC makers in the Bloatware check.** Adds MSI App Player, Razer Cortex, Toshiba/Dynabook registration, VAIO messages, and sponsored apps that ship on many makes (Alexa, Hulu, X, Adobe Photoshop Express, Keeper trial, sponsored games). Update and support tools of MSI, Razer, GIGABYTE, VAIO, Toshiba/Dynabook, LG, Huawei and Samsung are protected. Only names that are well known are listed; makers not covered yet (Samsung, LG, Huawei, Xiaomi, Fujitsu, Medion and others) are still to do. **Not tested on a real PC yet.**
 
 ## 2026-12-17 (unreleased, branch `build/deep-debloat`)

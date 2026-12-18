@@ -41,8 +41,6 @@ try {
     Assert ((Get-ShredPlan 'x' 9 100).Passes -eq 3 -and (Get-ShredPlan 'x' 0 100).Passes -eq 1) 'passes limited to 1..3'
     $line = Get-ShredLogLine ([datetime]'2026-12-17 10:00:00') 'C:\Users\x\Private Folder\tax.pdf' 2048 'SHREDDED'
     Assert ($line -match 'tax\.pdf' -and $line -notmatch 'Private Folder') 'log keeps the file name only, never the folder'
-    $names = 1..50 | ForEach-Object { Get-ShredRandomName }
-    Assert (@($names | Sort-Object -Unique).Count -gt 45 -and -not @($names | Where-Object { $_ -notmatch '^[a-z0-9]{12}\.tmp$' }).Count) 'random names look right'
     $st = Get-ShredSendToShortcut 'C:\SendTo' 'C:\T\Engine\File Shredder.ps1'
     Assert ($st.Path -like '*Shred this file*' -and $st.Arguments -match '-File "C:\\T\\Engine\\File Shredder\.ps1"$') 'Send to shortcut points at the tool (files are added by Windows)'
 
@@ -109,6 +107,20 @@ try {
     Remove-Item -LiteralPath $fc -Force
     $rOk = Invoke-ShredFile $fa 1 -ExpectedId $factsA.Id -ExpectedPath $factsA.RealPath
     Assert ($rOk.Ok -and -not (Test-Path -LiteralPath $fa)) 'the same file, unchanged, is shredded as confirmed'
+    $rNoId = Invoke-ShredFile $fb 1 -ExpectedId ''
+    Assert ((-not $rNoId.Ok) -and (Test-Path -LiteralPath $fb) -and [IO.File]::ReadAllText($fb) -eq 'a different file') 'no file identity at all: refused and left intact (never skipped)'
+    $ro = Join-Path $tmp 'readonly.txt'; [IO.File]::WriteAllText($ro, 'read only content'); Set-ItemProperty -LiteralPath $ro -Name IsReadOnly -Value $true
+    $factsRo = Get-ShredHandleFacts $ro
+    $rRo = Invoke-ShredFile $ro 1 -ExpectedId $factsRo.Id -ExpectedPath $factsRo.RealPath
+    Assert ($rRo.Ok -and -not (Test-Path -LiteralPath $ro)) 'a read-only file is verified, unlocked and shredded as confirmed'
+    $ro2 = Join-Path $tmp 'readonly2.txt'; $ro3 = Join-Path $tmp 'readonly3.txt'; [IO.File]::WriteAllText($ro2, 'approved'); [IO.File]::WriteAllText($ro3, 'other'); Set-ItemProperty -LiteralPath $ro3 -Name IsReadOnly -Value $true
+    $factsRo2 = Get-ShredHandleFacts $ro2
+    $rRo3 = Invoke-ShredFile $ro3 1 -ExpectedId $factsRo2.Id -ExpectedPath $factsRo2.RealPath
+    Assert ((-not $rRo3.Ok) -and (Get-Item -LiteralPath $ro3).IsReadOnly -and [IO.File]::ReadAllText($ro3) -eq 'other') 'a different read-only file is refused BEFORE its read-only mark is touched'
+    Set-ItemProperty -LiteralPath $ro3 -Name IsReadOnly -Value $false; Remove-Item -LiteralPath $ro2, $ro3 -Force -ErrorAction SilentlyContinue
+    $srcAll = Get-Content -LiteralPath (Join-Path $root 'Engine\File Shredder.ps1') -Raw
+    $iFn = $srcAll.IndexOf('function Invoke-ShredFile'); $iEnd = $srcAll.IndexOf('function Write-ShredLog'); $body = $srcAll.Substring($iFn, $iEnd - $iFn)
+    Assert ($body -notmatch '\[IO\.File\]::(Delete|Move)' -and $body -match 'MarkDelete') 'the final delete is made on the verified handle, never by file name'
     Remove-Item -LiteralPath $fb -Force -ErrorAction SilentlyContinue
     $one = Join-Path $tmp 'single.txt'; [IO.File]::WriteAllText($one, 'one name')
     Assert ((Get-ShredInfo $one).HardLinks -eq 1) 'an ordinary file has one name'

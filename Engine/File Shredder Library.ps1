@@ -1,7 +1,7 @@
 <#
   File Shredder Library.ps1 - pure rules and plans for the file shredder. No side effects.
 
-  The shredder overwrites ONE file you picked with random data, renames it, then deletes it.
+  The shredder overwrites ONE file you picked with random data, cuts it to nothing, then deletes it.
   Rules (Master Build Plan): nothing happens without a click, it is plain about what it cannot
   promise, and it never touches Windows, programs, the toolkit itself, or things it cannot see
   clearly (folders, shortcuts and links, drive roots).
@@ -66,7 +66,7 @@ function Get-ShredPlan([string]$Path, [int]$Passes, [long]$Length) {
     $n = [Math]::Max(1, [Math]::Min($script:ShredMaxPasses, $Passes))
     $steps = @()
     for ($i = 1; $i -le $n; $i++) { $steps += "Overwrite all $Length bytes with random data (pass $i of $n)" }
-    $steps += 'Cut the file down to nothing', 'Give it a random name', 'Delete it'
+    $steps += 'Cut the file down to nothing', 'Delete that same file'
     return @{ Passes = $n; Steps = $steps; Bytes = $Length }
 }
 
@@ -92,9 +92,6 @@ function Get-ShredLogLine([datetime]$When, [string]$Path, [long]$Length, [string
     return ('{0:yyyy-MM-dd HH:mm:ss}  {1}  {2}  {3}' -f $When, $Result, (Format-ShredSize $Length), $safe)
 }
 
-function Get-ShredRandomName {
-    return ([guid]::NewGuid().ToString('N').Substring(0, 12)) + '.tmp'
-}
 
 # The Send to shortcut (right-click > Send to > Shred this file). Per user, no admin.
 function Get-ShredSendToShortcut([string]$SendToDir, [string]$ScriptPath) {

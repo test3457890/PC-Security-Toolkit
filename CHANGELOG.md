@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/review-fixes-3`)
+
+- **Third round of outside-review fixes.** *Shredder:* if Windows gives no file identity the file is refused (it was skipped before); the read-only mark is cleared only after the file is verified, through the verified handle; the file is opened with Windows directly (never following a link in the last part of the name), and the final delete is made on that same handle instead of by name, so a replacement file can never be deleted. The random-rename step was dropped (it needed a name-based move). *Android tools:* the release lookup goes through the same redirect-checked download (api.github.com only); both downloads are checked in a temporary folder and only then installed, so a failed AndroidQF check no longer leaves adb copied. New tests for each.
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes-2`)
 
 - **Second round of outside-review fixes.** *Shredder:* it now remembers which file you confirmed (drive and file number) and, on the very handle it writes to, checks that it is still that file, in the same place, with one name; a swapped or newly linked file is refused and left alone, and the final delete is skipped if the name now points somewhere else. *Android tools:* redirects are no longer followed automatically; every hop is checked against the allow-list before it is requested; the adb signer must be exactly `Google LLC` (a name that only starts with Google is refused). New tests for each.

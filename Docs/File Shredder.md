@@ -18,7 +18,7 @@ Overwrites one file with random data, then deletes it, so it cannot be brought b
 1. Checks the file is allowed (see below).
 2. Shows a window with the file name, folder, size and warnings. **Yes** continues, anything else stops.
 3. Overwrites every byte with random data, forcing it to disk.
-4. Cuts the file to nothing, gives it a random name, and deletes it (it does not go to the Recycle Bin).
+4. Cuts the file to nothing and deletes **that same file** on the open handle (it does not go to the Recycle Bin).
 5. Writes one line to `Logs\Shredder\shredder.log`: the time, the result, the size and the file
    **name only** (never the folder). That log stays on this PC.
 
@@ -36,7 +36,7 @@ files that something else has open (it tells you and leaves the file as it was).
 - **Cloud folders** (OneDrive, Dropbox, Google Drive, iCloud) keep copies and older versions
   online. Delete the file in the cloud service too.
 - **Recycle Bin, backups, File History and older copies** of the file are not touched.
-- **Same file as confirmed.** When you click Yes, the shredder remembers which file it is (drive and file number). Right before overwriting it checks, on the very file handle it is about to write to, that it is still that file, in the same place, with one name. If the file was swapped or given a second name in the meantime, nothing is shredded.
+- **Same file as confirmed.** When you click Yes, the shredder remembers which file it is (drive and file number). Right before overwriting it checks, on the very file handle it is about to write to, that it is still that file, in the same place, with one name. If the file was swapped or given a second name in the meantime, nothing is shredded. A read-only mark is only cleared after that check, and the final delete is made on the same handle, never by file name. If Windows gives the file no unique identity, it is refused rather than skipped.
 - A file with several names on the drive (hard links) is **refused**, because shredding it would destroy the data behind all of its names.
 - Before anything else the shredder asks Windows where the file really is (after short 8.3 names, `..` in the path, and links or junctions in any parent folder are followed). The protected-folder check runs on that real place, so a path that merely *looks* harmless cannot reach Windows or program files.
 

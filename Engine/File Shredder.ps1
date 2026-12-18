@@ -38,6 +38,34 @@ public static class PcstFileFacts {
     public static string FinalPath(SafeFileHandle h) { StringBuilder sb = new StringBuilder(2048); uint n = GetFinalPathNameByHandleW(h, sb, 2048, 0); return (n == 0 || n >= 2048) ? null : sb.ToString(); }
     public static int Links(SafeFileHandle h) { BHFI i; return GetFileInformationByHandle(h, out i) ? (int)i.Links : 0; }
     public static string Identity(SafeFileHandle h) { BHFI i; return GetFileInformationByHandle(h, out i) ? (i.Vol + ":" + i.IdHigh + ":" + i.IdLow) : null; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr tmpl);
+    [StructLayout(LayoutKind.Sequential)] struct DISP { public byte Delete; }
+    [StructLayout(LayoutKind.Sequential)] struct BASIC { public long C, A, W, Ch; public uint Attr; public uint Pad; }
+    [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
+    static extern bool SetDisp(SafeFileHandle h, int cls, ref DISP info, int size);
+    [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
+    static extern bool SetBasic(SafeFileHandle h, int cls, ref BASIC info, int size);
+    // forWrite = false: a handle that can only read and change attributes. forWrite = true: write + delete, nobody else may open it.
+    // Neither follows a link in the last part of the name.
+    public static SafeFileHandle Open(string path, bool forWrite) {
+        uint access = forWrite ? (0x40000000u | 0x00010000u | 0x80u) : (0x80u | 0x100u | 0x00100000u);
+        uint share = forWrite ? 0u : 7u;
+        uint flags = forWrite ? (0x80000000u | 0x00200000u) : 0x00200000u;
+        SafeFileHandle h = CreateFileW(path, access, share, IntPtr.Zero, 3u, flags, IntPtr.Zero);
+        if (h.IsInvalid) {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 32 || err == 33) throw new System.IO.IOException("The file is in use.");
+            if (err == 5) throw new UnauthorizedAccessException();
+            throw new System.ComponentModel.Win32Exception(err);
+        }
+        return h;
+    }
+    public static bool MarkDelete(SafeFileHandle h) { DISP d = new DISP(); d.Delete = 1; return SetDisp(h, 4, ref d, 1); }
+    public static bool ClearReadOnly(SafeFileHandle h, uint current) {
+        BASIC b = new BASIC(); b.Attr = current & (0x20u | 0x2u | 0x4u | 0x2000u | 0x1000u | 0x100u); if (b.Attr == 0) b.Attr = 0x80u;
+        return SetBasic(h, 0, ref b, 40);
+    }
 }
 "@
 }
@@ -50,7 +78,7 @@ function Get-ShredHandleFacts([string]$File) {
             $links = [PcstFileFacts]::Links($fs.SafeFileHandle)
             $id = [PcstFileFacts]::Identity($fs.SafeFileHandle)
         } finally { $fs.Dispose() }
-        if (-not $p) { return $null }
+        if (-not $p -or -not $id) { return $null }
         if ($p.StartsWith('\\?\UNC\')) { $p = '\\' + $p.Substring(8) } elseif ($p.StartsWith('\\?\')) { $p = $p.Substring(4) }
         return @{ RealPath = $p; Links = [int]$links; Id = [string]$id }
     } catch { return $null }
@@ -98,31 +126,44 @@ function Get-ShredContext {
 # ------------------------------------------------------------------------------ the action
 # Overwrites then deletes ONE file. No question is asked here: the caller must have asked.
 # -OverwriteOnly keeps the (overwritten, emptied) file so tests can look at it.
-# -ExpectedId / -ExpectedPath: what the file was when you confirmed. If the file under that name is not the same file any more
-# (swapped, replaced, given more names) nothing is touched. The check is made on the very handle that is written to.
+# True when the open handle is still the file that was confirmed: same drive+file number, same real place, one name.
+function Test-ShredHandleMatches($Handle, [string]$ExpectedId, [string]$ExpectedPath) {
+    $nowId = [PcstFileFacts]::Identity($Handle); $nowLinks = [PcstFileFacts]::Links($Handle); $nowPath = [PcstFileFacts]::FinalPath($Handle)
+    if ($nowPath -and $nowPath.StartsWith('\\?\')) { $nowPath = $nowPath.Substring(4) }
+    return ($nowId -and $nowId -eq $ExpectedId -and $nowLinks -eq 1 -and ((-not $ExpectedPath) -or [string]::Equals($nowPath, $ExpectedPath, [StringComparison]::OrdinalIgnoreCase)))
+}
+
+# -ExpectedId / -ExpectedPath: what the file was when you confirmed. When they are given (the toolkit always gives them), the
+# file is verified on the very handle that is changed, and the final delete is made on that same handle, never by name.
+# If it is not the same file any more (swapped, replaced, given more names) nothing is touched.
 function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnly, [string]$ExpectedId = '', [string]$ExpectedPath = '') {
+    $notSame = @{ Ok = $false; Message = 'This is not the same file you confirmed (it was swapped, replaced or given more names in the meantime), so nothing was shredded.' }
     $plan = $null
     try {
+        $strict = $PSBoundParameters.ContainsKey('ExpectedId')
+        if ($strict -and -not $ExpectedId) { return @{ Ok = $false; Message = 'Windows did not give this file a unique identity, so it cannot be shredded safely. Nothing was changed.' } }
         $full = [IO.Path]::GetFullPath($File)
         $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
         if ($item.PSIsContainer) { return @{ Ok = $false; Message = 'That is a folder.' } }
         $len = [long]$item.Length
         $plan = Get-ShredPlan $full $Passes $len
-        if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) { $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) }
+        if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) {
+            # Clear the read-only mark through a handle that has been checked first.
+            $vh = [PcstFileFacts]::Open($full, $false)
+            try {
+                if ($strict -and -not (Test-ShredHandleMatches $vh $ExpectedId $ExpectedPath)) { return $notSame }
+                [void][PcstFileFacts]::ClearReadOnly($vh, [uint32][int]$item.Attributes)
+            } finally { $vh.Dispose() }
+        }
         # Antivirus often holds a file for a moment right after it is created or changed, so try a few times.
-        $fs = $null
-        for ($try = 1; $try -le 4 -and -not $fs; $try++) {
-            try { $fs = New-Object IO.FileStream($full, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::None, 1048576, [IO.FileOptions]::WriteThrough) }
+        $h = $null
+        for ($try = 1; $try -le 4 -and -not $h; $try++) {
+            try { $h = [PcstFileFacts]::Open($full, $true) }
             catch [System.IO.IOException] { if ($try -eq 4) { throw }; Start-Sleep -Milliseconds 400 }
         }
+        $fs = New-Object IO.FileStream($h, [IO.FileAccess]::Write, 1048576)
         try {
-            if ($ExpectedId) {
-                $nowId = [PcstFileFacts]::Identity($fs.SafeFileHandle); $nowLinks = [PcstFileFacts]::Links($fs.SafeFileHandle); $nowPath = [PcstFileFacts]::FinalPath($fs.SafeFileHandle)
-                if ($nowPath -and $nowPath.StartsWith('\\?\')) { $nowPath = $nowPath.Substring(4) }
-                if ($nowId -ne $ExpectedId -or $nowLinks -gt 1 -or ($ExpectedPath -and -not [string]::Equals($nowPath, $ExpectedPath, [StringComparison]::OrdinalIgnoreCase))) {
-                    return @{ Ok = $false; Message = 'This is not the same file you confirmed (it was swapped, replaced or given more names in the meantime), so nothing was shredded.' }
-                }
-            }
+            if ($strict -and -not (Test-ShredHandleMatches $h $ExpectedId $ExpectedPath)) { return $notSame }
             if ($len -gt 0) {
                 $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
                 $buf = New-Object byte[] 1048576
@@ -137,14 +178,13 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
                 }
                 $rng.Dispose()
             }
-            if (-not $OverwriteOnly) { $fs.SetLength(0); $fs.Flush($true) }
+            if (-not $OverwriteOnly) {
+                $fs.SetLength(0); $fs.Flush($true)
+                # Delete THIS file (the one just overwritten), on this handle. It disappears when the handle closes.
+                if (-not [PcstFileFacts]::MarkDelete($h)) { throw 'Windows would not mark the emptied file for deletion.' }
+            }
         } finally { $fs.Dispose() }
         if ($OverwriteOnly) { return @{ Ok = $true; Message = 'Overwritten (kept as is, for the test).'; Length = $len } }
-        if ($ExpectedId) { $again = Get-ShredHandleFacts $full; if (-not $again -or $again.Id -ne $ExpectedId) { return @{ Ok = $false; Message = 'The file was emptied, but the name now points at a different file, so that file was left alone.'; Length = $len } } }
-        $dir = Split-Path -Parent $full
-        $renamed = Join-Path $dir (Get-ShredRandomName)
-        try { [IO.File]::Move($full, $renamed) } catch { $renamed = $full }
-        [IO.File]::Delete($renamed)
         return @{ Ok = $true; Message = 'Shredded.'; Length = $len }
     } catch [System.IO.IOException] {
         return @{ Ok = $false; Message = "Could not shred it. Another program is probably using the file. Close it and try again. ($($_.Exception.Message))" }
@@ -154,7 +194,6 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
         return @{ Ok = $false; Message = "Could not shred it: $($_.Exception.Message)" }
     }
 }
-
 function Write-ShredLog([string]$File, [long]$Length, [string]$Result) {
     try {
         $dir = Join-Path $RootDir 'Logs\Shredder'

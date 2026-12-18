@@ -15,6 +15,16 @@ Bloatware is software you didn't choose: trial antivirus, preinstalled games and
 
 Items that sell data or send it abroad are ticked for you. The rest you tick only if you don't use them.
 
+## Maker extras (Dell, HP, Lenovo, ASUS, Acer, Microsoft)
+
+The list also offers each maker's *welcome, registration, survey and offer* programs, and a few preinstalled Microsoft apps that mostly advertise
+or collect feedback: Dell Customer Connect; HP Registration, Welcome and Privacy Settings; Lenovo Welcome, Reach and Feedback; ASUS GiftBox; Acer
+Collection, Jumpstart and Registration; the Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Their update and support
+tools stay protected (see below).
+
+> **Not tested on a real PC yet.** These entries are covered only by the fake-data tests that GitHub runs. Nobody has run them on a real Dell, HP,
+> Lenovo, ASUS or Acer machine. The package names are the usual ones, and a name that is not found simply does not show up. Tick items yourself and
+> read each reason before removing.
 ## What is never listed
 
 - Drivers (Intel, AMD, NVIDIA, Realtek, Qualcomm and others).

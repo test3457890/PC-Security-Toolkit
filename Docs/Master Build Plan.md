@@ -161,6 +161,14 @@ passwords on the router or any device.
 Same install on each PC; each person's own summary. A shared view is optional and must
 stay local (shared folder or USB), never a cloud service. Decide later.
 
+### Later: deeper debloat (parked by the owner, 2026-12-17)
+
+Not started. The owner wants to go beyond apps once the app list is proven on real PCs:
+
+- **Driver clean-up:** old copies of drivers in the Windows driver store (keep the newest two, never touch storage, firmware or security drivers, save a backup of each copy before it is removed, undoable), and a look at "driver alternatives" (lighter drivers than the maker's bundle). Needs real-PC testing first.
+- **Maker background items:** each maker's telemetry, feedback and promo scheduled tasks, start-up entries and services (set to Manual or off, never deleted, undoable).
+- **Status of the maker app list:** merged in the Bloatware check, **not yet tested on a real PC**; the owner's other AIs will test it.
+
 ## 4. Definition of done (every phase)
 - [ ] Tests with fake data pass locally and in CI.
 - [ ] Works on a fresh Windows 11 VM, and as a standard (non-admin) user after setup.

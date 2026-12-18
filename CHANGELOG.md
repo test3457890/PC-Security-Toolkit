@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/deep-debloat`)
+
+- **Bloatware check now knows the PC makers' extras.** New entries for Dell Customer Connect; HP Registration/Welcome/Privacy Settings; Lenovo Welcome/Reach/Feedback; ASUS GiftBox; Acer Collection/Jumpstart/Registration; and the preinstalled Microsoft 365 shortcut app, Clipchamp, personal Teams, Feedback Hub and Tips. Maker update and support tools, and drivers, stay protected. **Not tested on a real PC yet** (fake-data tests only, run by GitHub). Driver cleanup and maker background tasks, services and start-up items are noted as later work in the Master Build Plan.
+
 ## 2026-12-17 (unreleased, branch `build/android-sac-check`)
 
 - **Android check warns about Smart App Control.** The Android spyware check now reads Smart App Control's state (read-only, no admin) before anything else. If it is ON it stops at once with a plain message (AndroidQF's Windows file is unsigned, so Windows would block it; use another PC) instead of failing later; in evaluation mode or when unknown it warns and continues. `Get Android Tools.ps1` also ends with the live warning. Smart App Control is never changed. New pure functions `Get-SacStateName` / `Get-SacState` / `Get-SacAndroidWarning` with tests.

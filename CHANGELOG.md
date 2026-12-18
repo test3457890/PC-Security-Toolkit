@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/review-fixes-4`)
+
+- **Fourth round of outside-review fixes (small).** *Shredder:* if the read-only mark was cleared and Windows then refused the write, the message no longer says nothing was changed; it says the mark was removed. *Android tools:* every tool file is copied beside its destination and then swapped in, and an old AndroidQF is removed only after the new one is in place, so a failed copy never leaves you without a working version. New tests.
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes-3`)
 
 - **Third round of outside-review fixes.** *Shredder:* if Windows gives no file identity the file is refused (it was skipped before); the read-only mark is cleared only after the file is verified, through the verified handle; the file is opened with Windows directly (never following a link in the last part of the name), and the final delete is made on that same handle instead of by name, so a replacement file can never be deleted. The random-rename step was dropped (it needed a name-based move). *Android tools:* the release lookup goes through the same redirect-checked download (api.github.com only); both downloads are checked in a temporary folder and only then installed, so a failed AndroidQF check no longer leaves adb copied. New tests for each.

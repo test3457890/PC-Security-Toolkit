@@ -140,7 +140,7 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
     $notSame = @{ Ok = $false; Message = 'This is not the same file you confirmed (it was swapped, replaced or given more names in the meantime), so nothing was shredded.' }
     $plan = $null
     try {
-        $strict = $PSBoundParameters.ContainsKey('ExpectedId')
+        $strict = $PSBoundParameters.ContainsKey('ExpectedId'); $roCleared = $false
         if ($strict -and -not $ExpectedId) { return @{ Ok = $false; Message = 'Windows did not give this file a unique identity, so it cannot be shredded safely. Nothing was changed.' } }
         $full = [IO.Path]::GetFullPath($File)
         $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
@@ -152,7 +152,7 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
             $vh = [PcstFileFacts]::Open($full, $false)
             try {
                 if ($strict -and -not (Test-ShredHandleMatches $vh $ExpectedId $ExpectedPath)) { return $notSame }
-                [void][PcstFileFacts]::ClearReadOnly($vh, [uint32][int]$item.Attributes)
+                $roCleared = [PcstFileFacts]::ClearReadOnly($vh, [uint32][int]$item.Attributes)
             } finally { $vh.Dispose() }
         }
         # Antivirus often holds a file for a moment right after it is created or changed, so try a few times.
@@ -163,7 +163,7 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
         }
         $fs = New-Object IO.FileStream($h, [IO.FileAccess]::Write, 1048576)
         try {
-            if ($strict -and -not (Test-ShredHandleMatches $h $ExpectedId $ExpectedPath)) { return $notSame }
+            if ($strict -and -not (Test-ShredHandleMatches $h $ExpectedId $ExpectedPath)) { if ($roCleared) { return @{ Ok = $false; Message = $notSame.Message + ' The read-only mark of the file you confirmed was already removed.' } }; return $notSame }
             if ($len -gt 0) {
                 $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
                 $buf = New-Object byte[] 1048576
@@ -189,7 +189,7 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
     } catch [System.IO.IOException] {
         return @{ Ok = $false; Message = "Could not shred it. Another program is probably using the file. Close it and try again. ($($_.Exception.Message))" }
     } catch [System.UnauthorizedAccessException] {
-        return @{ Ok = $false; Message = 'Windows did not allow it (the file or folder is protected). Nothing was changed.' }
+        return @{ Ok = $false; Message = ($(if ($roCleared) { 'Windows did not allow it (the file or folder is protected). Its read-only mark was already removed, but the file itself was not changed.' } else { 'Windows did not allow it (the file or folder is protected). Nothing was changed.' })) }
     } catch {
         return @{ Ok = $false; Message = "Could not shred it: $($_.Exception.Message)" }
     }

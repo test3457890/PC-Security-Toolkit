@@ -64,9 +64,12 @@ Write-Host '== the downloader and the check ==' -ForegroundColor Cyan
 $tool = Get-Content -LiteralPath (Join-Path $root 'Tools\Get Android Tools.ps1') -Raw
 $iAsk = $tool.IndexOf("Read-Host 'Contact those two sites")
 Assert ($iAsk -gt 0 -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'api'") -and $iAsk -lt $tool.IndexOf("Save-SafeDownload 'adb'")) 'it asks YES before it contacts GitHub or Google at all'
-$iVerify = $tool.IndexOf('Test-DownloadHash'); $iCopy = $tool.IndexOf('Copy-Item -LiteralPath $f.FullName')
+$iVerify = $tool.IndexOf('Test-DownloadHash'); $iCopy = $tool.IndexOf('Install-FileSafely $f.FullName')
 Assert ($iVerify -gt 0 -and $iCopy -gt $iVerify) 'nothing is copied into Tools until BOTH downloads have been checked'
 Assert ($tool -notmatch 'Invoke-RestMethod') 'no unchecked web request is left in the downloader'
+$iNew = $tool.IndexOf('Install-FileSafely $exe'); $iOld = $tool.IndexOf('Where-Object { $_.Name -ne $qf.Name } | Remove-Item')
+Assert ($iNew -gt 0 -and $iOld -gt $iNew) 'the old AndroidQF is removed only AFTER the new one is in place'
+Assert ($tool -notmatch 'Copy-Item -LiteralPath \$f\.FullName') 'adb files are swapped in safely too (copy beside, then move)'
 Assert (([regex]::Matches($tool, 'Test-GoogleSignature')).Count -ge 1 -and $tool -match 'foreach \(\$name in \$script:AdbWanted\)') 'all three adb files are checked for a Google signature'
 $iSave = $tool.IndexOf('function Save-SafeDownload'); $body = $tool.Substring($iSave, [Math]::Min(1600, $tool.Length - $iSave))
 Assert ($body -match 'AllowAutoRedirect = \$false' -and $body.IndexOf('Test-FinalDownloadHost') -lt $body.IndexOf('HttpWebRequest]::Create')) 'every redirect hop is checked BEFORE it is requested (no automatic redirects)'

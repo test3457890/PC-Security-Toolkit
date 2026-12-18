@@ -37,6 +37,7 @@ public static class PcstFileFacts {
     static extern bool GetFileInformationByHandle(SafeFileHandle h, out BHFI info);
     public static string FinalPath(SafeFileHandle h) { StringBuilder sb = new StringBuilder(2048); uint n = GetFinalPathNameByHandleW(h, sb, 2048, 0); return (n == 0 || n >= 2048) ? null : sb.ToString(); }
     public static int Links(SafeFileHandle h) { BHFI i; return GetFileInformationByHandle(h, out i) ? (int)i.Links : 0; }
+    public static string Identity(SafeFileHandle h) { BHFI i; return GetFileInformationByHandle(h, out i) ? (i.Vol + ":" + i.IdHigh + ":" + i.IdLow) : null; }
 }
 "@
 }
@@ -47,10 +48,11 @@ function Get-ShredHandleFacts([string]$File) {
         try {
             $p = [PcstFileFacts]::FinalPath($fs.SafeFileHandle)
             $links = [PcstFileFacts]::Links($fs.SafeFileHandle)
+            $id = [PcstFileFacts]::Identity($fs.SafeFileHandle)
         } finally { $fs.Dispose() }
         if (-not $p) { return $null }
         if ($p.StartsWith('\\?\UNC\')) { $p = '\\' + $p.Substring(8) } elseif ($p.StartsWith('\\?\')) { $p = $p.Substring(4) }
-        return @{ RealPath = $p; Links = [int]$links }
+        return @{ RealPath = $p; Links = [int]$links; Id = [string]$id }
     } catch { return $null }
 }
 # ------------------------------------------------------------------------------ reader
@@ -96,7 +98,9 @@ function Get-ShredContext {
 # ------------------------------------------------------------------------------ the action
 # Overwrites then deletes ONE file. No question is asked here: the caller must have asked.
 # -OverwriteOnly keeps the (overwritten, emptied) file so tests can look at it.
-function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnly) {
+# -ExpectedId / -ExpectedPath: what the file was when you confirmed. If the file under that name is not the same file any more
+# (swapped, replaced, given more names) nothing is touched. The check is made on the very handle that is written to.
+function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnly, [string]$ExpectedId = '', [string]$ExpectedPath = '') {
     $plan = $null
     try {
         $full = [IO.Path]::GetFullPath($File)
@@ -112,6 +116,13 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
             catch [System.IO.IOException] { if ($try -eq 4) { throw }; Start-Sleep -Milliseconds 400 }
         }
         try {
+            if ($ExpectedId) {
+                $nowId = [PcstFileFacts]::Identity($fs.SafeFileHandle); $nowLinks = [PcstFileFacts]::Links($fs.SafeFileHandle); $nowPath = [PcstFileFacts]::FinalPath($fs.SafeFileHandle)
+                if ($nowPath -and $nowPath.StartsWith('\\?\')) { $nowPath = $nowPath.Substring(4) }
+                if ($nowId -ne $ExpectedId -or $nowLinks -gt 1 -or ($ExpectedPath -and -not [string]::Equals($nowPath, $ExpectedPath, [StringComparison]::OrdinalIgnoreCase))) {
+                    return @{ Ok = $false; Message = 'This is not the same file you confirmed (it was swapped, replaced or given more names in the meantime), so nothing was shredded.' }
+                }
+            }
             if ($len -gt 0) {
                 $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
                 $buf = New-Object byte[] 1048576
@@ -129,6 +140,7 @@ function Invoke-ShredFile([string]$File, [int]$Passes = 1, [switch]$OverwriteOnl
             if (-not $OverwriteOnly) { $fs.SetLength(0); $fs.Flush($true) }
         } finally { $fs.Dispose() }
         if ($OverwriteOnly) { return @{ Ok = $true; Message = 'Overwritten (kept as is, for the test).'; Length = $len } }
+        if ($ExpectedId) { $again = Get-ShredHandleFacts $full; if (-not $again -or $again.Id -ne $ExpectedId) { return @{ Ok = $false; Message = 'The file was emptied, but the name now points at a different file, so that file was left alone.'; Length = $len } } }
         $dir = Split-Path -Parent $full
         $renamed = Join-Path $dir (Get-ShredRandomName)
         try { [IO.File]::Move($full, $renamed) } catch { $renamed = $full }
@@ -206,7 +218,7 @@ foreach ($typed in @($Path | Where-Object { $_ })) {
     }
     $answer = [System.Windows.Forms.MessageBox]::Show((Get-ShredConfirmText $f $info $warn $n), 'PC Security Toolkit - Shred file?', 'YesNo', 'Warning', 'Button2')
     if ($answer -ne 'Yes') { $results += "Skipped (you said No)  $([IO.Path]::GetFileName($f))"; continue }
-    $r = Invoke-ShredFile $f $n
+    $r = Invoke-ShredFile $f $n -ExpectedId $facts.Id -ExpectedPath $facts.RealPath
     Write-ShredLog $f $info.Length $(if ($r.Ok) { 'SHREDDED' } else { 'FAILED' })
     $results += $(if ($r.Ok) { "Shredded  $([IO.Path]::GetFileName($f))" } else { "FAILED  $([IO.Path]::GetFileName($f)): $($r.Message)"; $exit = 1 })
 }

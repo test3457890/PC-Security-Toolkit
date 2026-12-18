@@ -11,7 +11,8 @@ first time ("Get them now? [y/n]"), so nobody has to hunt for downloads.
 | **AndroidQF** (Amnesty International's collector) | `github.com/mvt-project/androidqf` releases | SHA-256 must equal the digest GitHub publishes for that exact file | about 10 MB |
 
 - It shows both sources and approximate sizes and **asks you to type YES before it contacts either site**. Only after YES does it ask GitHub which AndroidQF release is current.
-- It also checks where each download ended up after redirects (dl.google.com for adb, GitHub's own file servers for AndroidQF) and deletes it if that is anywhere else.
+- It follows no redirect automatically: **each redirect is checked before it is requested** (dl.google.com for adb; github.com and GitHub's own file servers for AndroidQF). Anything else is refused.
+- The signer must be exactly `Google LLC`, not just a name that starts with Google.
 - It downloads nowhere else, keeps only the three adb files from the zip, never runs what it downloaded,
   needs no admin rights and changes nothing in Windows.
 - A file that does not check out is deleted and nothing is installed. A record of the sources and

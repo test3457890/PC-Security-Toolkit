@@ -22,6 +22,30 @@ if ($LibraryOnly) { return }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 $headers = @{ 'User-Agent' = 'PC-Security-Toolkit-Android-Tools'; Accept = 'application/vnd.github+json' }
 
+# Downloads one file and checks EVERY redirect before following it (a redirect is only followed to an allowed site).
+function Save-SafeDownload([string]$Kind, [string]$Url, [string]$OutFile, [int]$TimeoutSec) {
+    $cur = $Url
+    for ($hop = 0; $hop -le 5; $hop++) {
+        if (-not (Test-FinalDownloadHost $Kind $cur)) { throw "Refused: the $Kind download would go to a site that is not allowed ($(([Uri]$cur).Host)). Nothing was installed." }
+        $req = [Net.HttpWebRequest]::Create($cur)
+        $req.AllowAutoRedirect = $false; $req.UserAgent = $headers['User-Agent']; $req.Timeout = $TimeoutSec * 1000; $req.ReadWriteTimeout = $TimeoutSec * 1000
+        $resp = $req.GetResponse()
+        try {
+            $code = [int]$resp.StatusCode
+            if ($code -ge 300 -and $code -lt 400) {
+                $loc = $resp.Headers['Location']
+                if (-not $loc) { throw 'A redirect came without a destination.' }
+                $cur = (New-Object Uri((New-Object Uri($cur)), $loc)).AbsoluteUri
+                continue
+            }
+            if ($code -ne 200) { throw "The server answered $code." }
+            $in = $resp.GetResponseStream(); $out = [IO.File]::Create($OutFile)
+            try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+            return
+        } finally { $resp.Close() }
+    }
+    throw 'Too many redirects. Nothing was installed.'
+}
 Write-Host 'Android tools for the spyware check' -ForegroundColor Cyan
 Write-Host ''
 Write-Host '  1. adb (Google Platform-Tools), about 8 MB, from dl.google.com'
@@ -43,8 +67,7 @@ try {
     # ---- adb
     $zip = Join-Path $work 'platform-tools.zip'
     Write-Host "`nDownloading adb..." -ForegroundColor Cyan
-    $resp = Invoke-WebRequest -Uri $script:AdbZipUrl -OutFile $zip -PassThru -Headers @{ 'User-Agent' = $headers['User-Agent'] } -UseBasicParsing -TimeoutSec 300
-    if (-not (Test-FinalDownloadHost 'adb' "$($resp.BaseResponse.ResponseUri.AbsoluteUri)")) { throw 'The adb download ended up on a site that is not dl.google.com. It was deleted and nothing was installed.' }
+    Save-SafeDownload 'adb' $script:AdbZipUrl $zip 300
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $za = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
@@ -65,8 +88,7 @@ try {
     # ---- AndroidQF
     Write-Host 'Downloading AndroidQF...' -ForegroundColor Cyan
     $exe = Join-Path $work $qf.Name
-    $resp2 = Invoke-WebRequest -Uri $qf.Url -OutFile $exe -PassThru -Headers @{ 'User-Agent' = $headers['User-Agent'] } -UseBasicParsing -TimeoutSec 600
-    if (-not (Test-FinalDownloadHost 'qf' "$($resp2.BaseResponse.ResponseUri.AbsoluteUri)")) { throw 'The AndroidQF download ended up on a site that is not GitHub. It was deleted and nothing was installed.' }
+    Save-SafeDownload 'qf' $qf.Url $exe 600
     $h = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     if (-not (Test-DownloadHash $h $qf.Sha256)) { throw 'AndroidQF does not match the SHA-256 GitHub published for it. It was deleted and nothing was installed.' }
     $qfDir = Join-Path $ToolsDir 'androidqf'; New-Item -ItemType Directory -Path $qfDir -Force | Out-Null

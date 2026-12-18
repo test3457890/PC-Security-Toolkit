@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-17 (unreleased, branch `build/review-fixes-2`)
+
+- **Second round of outside-review fixes.** *Shredder:* it now remembers which file you confirmed (drive and file number) and, on the very handle it writes to, checks that it is still that file, in the same place, with one name; a swapped or newly linked file is refused and left alone, and the final delete is skipped if the name now points somewhere else. *Android tools:* redirects are no longer followed automatically; every hop is checked against the allow-list before it is requested; the adb signer must be exactly `Google LLC` (a name that only starts with Google is refused). New tests for each.
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes`)
 
 - **Fixes from an outside review (another AI read the new code).** *File shredder:* the protected-folder check now runs on the file's real path (`..` in the path, 8.3 short names and links or junctions in parent folders are followed first) and the real path is what gets shredded; files with more than one name (hard links) are refused instead of only warned about. *Android tools:* it now asks YES before contacting GitHub at all, checks the Google signature on all three adb files (not just `adb.exe`), and checks where each download ended up after redirects. *Bloatware check:* maker tools are protected by name anywhere in the program name (and any maker program that says update, support, driver or firmware), and the maker entries match the program name only, never just the publisher. New tests for each; docs updated.

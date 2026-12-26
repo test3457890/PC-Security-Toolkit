@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-26 (unreleased, branch `build/training-report-lab`)
+
+- **Read-only defensive Training Mode lab.** Added standalone fabricated-data alert-interpretation lab (`Engine/training_mode.py`, PowerShell 5.1 pure helper `Engine/Training Library.ps1`), teaching fact-vs-hypothesis separation, common false positives (mesh Wi-Fi roaming, random MACs, VPN DNS changes, Windows Update certificates, known Windows readers), IP/country attribution limits, `School/Work` and `Public` network-label boundaries, and click-confirmed defensive escalation. Supports deterministic self-checks and watermarked `.md`/`.json` report export with no-clobber and non-`Engine/` path guards. Keeps `Engine/Mac and Linux Server.py` guest-preview boundaries unchanged. Added `Tests/test_training_mode.py`, `Tests/Training Mode Tests.ps1` (wired into `.github/workflows/guest-checks.yml` `powershell-policy`), `Docs/Training Mode.md`, and `Docs/Training Mode Handoff.md`. **Not tested on a real Windows PC yet** (Linux Python/Node/preview checks run locally; PowerShell 5.1 tests run on GitHub Actions `windows-latest`).
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes-4`)
 
 - **Fourth round of outside-review fixes (small).** *Shredder:* if the read-only mark was cleared and Windows then refused the write, the message no longer says nothing was changed; it says the mark was removed. *Android tools:* every tool file is copied beside its destination and then swapped in, and an old AndroidQF is removed only after the new one is in place, so a failed copy never leaves you without a working version. New tests.

@@ -30,11 +30,11 @@
 
 - Branch: `build/training-report-lab`
 - Baseline `main` SHA: `474240725ef816d767701eac8ed79471c9051c39`
-- Feature commit SHA: recorded in the follow-up commit containing the Draft PR URL.
+- Feature commit SHA: `a554b7e86217a981401356692b57b7cfc6243fde`
 
 ## Pull request link
 
-- Pending creation immediately after push.
+- Draft PR #61: https://github.com/test3457890/PC-Security-Toolkit/pull/61
 
 ## Tests performed and actual results
 

@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2026-12-27 (unreleased draft, Phase 0)
+
+- Update checks preview bounded release notes, distinguish unavailable checks, and require an independently provisioned publisher pin for signed installations. Added fake-data tests; Windows and disposable-VM acceptance remain pending. No release published.
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes-4`)
 
 - **Fourth round of outside-review fixes (small).** *Shredder:* if the read-only mark was cleared and Windows then refused the write, the message no longer says nothing was changed; it says the mark was removed. *Android tools:* every tool file is copied beside its destination and then swapped in, and an old AndroidQF is removed only after the new one is in place, so a failed copy never leaves you without a working version. New tests.

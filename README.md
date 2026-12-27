@@ -1,5 +1,7 @@
 # PC Security Toolkit
 
+[Install and update safety guide](Docs/Install%20and%20Update.md)
+
 [Update history and changelog](CHANGELOG.md)
 
 A local, portable security assessment project for computer owners and learners.

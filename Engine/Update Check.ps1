@@ -12,7 +12,7 @@
        and only then starts it. Any mismatch: refuses and deletes the download.
   No automatic updates, no background service, no telemetry.
 #>
-param([switch]$LibraryOnly, [switch]$CheckOnly, [string]$InstallRecord = '')
+param([switch]$LibraryOnly, [switch]$CheckOnly, [string]$InstallRecord = '', [string]$TrustedSignerThumbprint = '')
 
 $script:UpdateRepo = 'test3457890/PC-Security-Toolkit'
 $script:InstallerAssetName = 'PC Security Toolkit Setup.exe'
@@ -58,6 +58,26 @@ function Test-InstallerHash([string]$ActualSha256, [hashtable]$Sums, [string]$Na
 }
 
 # What to do with a release. $Release: GitHub's JSON (tag_name, draft, prerelease, assets[].name, assets[].browser_download_url).
+
+function Get-ToolkitReleasePreview($Release) {
+    $notes = ([string]$Release.body) -replace '[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]', ' '
+    if ($notes.Length -gt 600) { $notes = $notes.Substring(0,597) + '...' }
+    if (-not $notes.Trim()) { return 'No release notes were provided.' }
+    return $notes.Trim()
+}
+
+# When a signed install requires signature enforcement, a valid but unrelated signer is not enough.
+function Test-ToolkitSigner([bool]$Required, [string]$Expected, [string]$Status, [string]$Actual) {
+    if (-not $Required -and -not $Expected) { return @{ Ok = $true; Why = '' } }
+    if ($Expected -notmatch '^[0-9A-Fa-f]{40}$') {
+        return @{ Ok = $false; Why = 'A trusted publisher certificate fingerprint must be provisioned before signed updates.' }
+    }
+    if ($Status -ne 'Valid' -or $Actual -ne $Expected) {
+        return @{ Ok = $false; Why = 'The download is not signed by the trusted publisher. Nothing was run.' }
+    }
+    return @{ Ok = $true; Why = '' }
+}
+
 function Get-UpdateDecision([string]$Installed, $Release) {
     if (-not $Release -or -not $Release.tag_name) { return @{ Action = 'none'; Message = 'No published release was found. Nothing to update.' } }
     if ($Release.draft -or $Release.prerelease) { return @{ Action = 'none'; Message = 'The newest release is a test version. Staying on yours.' } }
@@ -70,7 +90,7 @@ function Get-UpdateDecision([string]$Installed, $Release) {
     foreach ($u in $exe.browser_download_url, $sum.browser_download_url) {
         if ([string]$u -notmatch "^https://github\.com/$([regex]::Escape($script:UpdateRepo))/releases/download/") { return @{ Action = 'none'; Message = 'The release points to a download outside this project. Refused.' } }
     }
-    return @{ Action = 'ask'; Latest = $latest; InstallerUrl = $exe.browser_download_url; SumsUrl = $sum.browser_download_url; Message = "Version $latest is available (you have $Installed). Download and install it?" }
+    return @{ Action = 'ask'; Latest = $latest; InstallerUrl = $exe.browser_download_url; SumsUrl = $sum.browser_download_url; Message = "Version $latest is available (you have $Installed).`n`n$(Get-ToolkitReleasePreview $Release)`n`nDownload and install it?" }
 }
 
 function Get-InstalledToolkitVersion([string]$RecordPath) {
@@ -91,7 +111,14 @@ $installed = Get-InstalledToolkitVersion $InstallRecord
 $headers = @{ 'User-Agent' = 'PC-Security-Toolkit-Update-Check'; Accept = 'application/vnd.github+json' }
 
 try { $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$script:UpdateRepo/releases/latest" -Headers $headers -TimeoutSec 20 }
-catch { $release = $null }
+catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+        $release = $null
+    } else {
+        Write-Host 'Could not check GitHub. Keeping your installed copy; try again later.'
+        return
+    }
+}
 $d = Get-UpdateDecision $installed $release
 if ($d.Action -ne 'ask' -or $CheckOnly) { Write-Host $d.Message; return }
 if ([System.Windows.Forms.MessageBox]::Show($d.Message, 'PC Security Toolkit update', 'YesNo', 'Question') -ne 'Yes') { Write-Host 'No update. Nothing was downloaded.'; return }
@@ -105,8 +132,11 @@ try {
     $sums = ConvertFrom-Sha256Sums (Get-Content -LiteralPath (Join-Path $dir $script:SumsAssetName) -Raw)
     $check = Test-InstallerHash (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash $sums $script:InstallerAssetName
     if ($check.Ok) {
+        $recordText = Get-Content -LiteralPath $InstallRecord -Raw -ErrorAction SilentlyContinue
+        $required = $recordText -match '"signed"\s*:\s*true'
         $sig = Get-AuthenticodeSignature -LiteralPath $exePath
-        if ($sig.Status -ne 'Valid' -and (Get-Content -LiteralPath $InstallRecord -Raw -ErrorAction SilentlyContinue) -match '"signed"\s*:\s*true') { $check = @{ Ok = $false; Why = 'This version should be signed, but the download has no valid signature. Nothing was run.' } }
+        $actual = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { '' }
+        $check = Test-ToolkitSigner $required $TrustedSignerThumbprint ([string]$sig.Status) $actual
     }
     if (-not $check.Ok) { Remove-Item -LiteralPath $dir -Recurse -Force; [void][System.Windows.Forms.MessageBox]::Show($check.Why, 'Update refused', 'OK', 'Warning'); return }
     Start-Process -FilePath $exePath

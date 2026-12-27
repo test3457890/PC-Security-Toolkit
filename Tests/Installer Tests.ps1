@@ -35,6 +35,13 @@ Assert ((-not $bad.Ok) -and $bad.Why -match 'Nothing was run') 'wrong hash is re
 Assert (-not (Test-InstallerHash $h1 $sums 'missing.exe').Ok) 'unlisted file is refused'
 Assert (-not (Test-InstallerHash $h1 @{} 'PC Security Toolkit Setup.exe').Ok) 'empty list is refused'
 
+Assert ((Test-ToolkitSigner $false '' 'NotSigned' '').Ok) 'unsigned development policy is explicit'
+Assert (-not (Test-ToolkitSigner $true '' 'Valid' ('a' * 40)).Ok) 'required signing without provisioned trust refuses'
+Assert (-not (Test-ToolkitSigner $true ('a' * 40) 'Valid' ('b' * 40)).Ok) 'valid unrelated signer refuses'
+Assert ((Test-ToolkitSigner $true ('a' * 40) 'Valid' ('a' * 40)).Ok) 'matching valid signer passes'
+Assert (-not (Test-ToolkitSigner $true ('a' * 40) 'NotSigned' '').Ok) 'missing signature refuses'
+$preview = Get-ToolkitReleasePreview @{body=('x' * 700)}
+Assert ($preview.Length -eq 600) 'release preview bounded'
 Write-Host '== update decision ==' -ForegroundColor Cyan
 function New-FakeRelease([string]$Tag, [string]$Base = 'https://github.com/test3457890/PC-Security-Toolkit/releases/download/v9', [switch]$Pre, [switch]$NoSums) {
     $a = @([pscustomobject]@{ name = 'PC Security Toolkit Setup.exe'; browser_download_url = "$Base/PC.Security.Toolkit.Setup.exe" })

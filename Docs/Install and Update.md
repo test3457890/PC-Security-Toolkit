@@ -49,12 +49,12 @@ For now that means writing the install record and opening those data folders.
 Start menu > PC Security Toolkit > **Check for updates**. It:
 
 1. Looks at the newest release of this project on GitHub (one request, nothing about you is sent).
-2. If it is newer, **asks you**. Nothing happens without your yes.
+2. If it is newer, shows the installed and offered version plus release-note highlights, then asks you. Nothing happens without your yes.
 3. Downloads the installer into a new temp folder and checks its fingerprint (SHA-256) against the
    release's `SHA256SUMS.txt`, and its signature once signing is switched on.
 4. Starts it only if everything matches. If anything differs, it refuses and deletes the download.
 
-There are no automatic updates and no background service. Until the first release is published,
+There are no automatic updates and no background service. Offline or rate-limited checks keep the current copy rather than claiming it is current. A signed installation requires a valid signature from an independently provisioned publisher certificate fingerprint (`-TrustedSignerThumbprint`); a missing pin or different publisher refuses the update. Signing is not enabled and no production signing key or certificate is provided. Do not publish while the licensing and bundled-binary blockers remain. Until the first release is published,
 it says *No published release was found*.
 
 ## Uninstall

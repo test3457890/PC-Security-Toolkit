@@ -4,6 +4,7 @@ Repository: https://github.com/test3457890/PC-Security-Toolkit
 Work to review: PR #16 (merged into main, merge commit 9923cba)
 https://github.com/test3457890/PC-Security-Toolkit/pull/16
 It merged PR #10 (Network Rescue), #11 (Watch Mode) and #12 (Browser Privacy / Owner Security Review), then added fixes.
+This is a review after the merge. Main has changed since then, so judge the merge at commit 9923cba. If you find a problem, check whether it is still in main before you report it, and say which.
 Read first: Docs/Integration Test Report.md and Docs/Claude Windows Integration Handoff.md
 
 RULES
@@ -13,10 +14,10 @@ RULES
 - If you cannot verify something, say "not verified". Do not guess.
 
 1. MERGE INTEGRITY
-   - Confirm that nothing from PR #10, #11 or #12 was lost. Diff each PR's head against main:
-     git diff origin/feature/network-rescue origin/main
-     git diff origin/feature/watch-mode origin/main
-     git diff origin/feat/browser-privacy-security-tools origin/main
+   - Confirm that nothing from PR #10, #11 or #12 was lost. Diff each PR's head against the merge commit:
+     git diff origin/feature/network-rescue 9923cba
+     git diff origin/feature/watch-mode 9923cba
+     git diff origin/feat/browser-privacy-security-tools 9923cba
      Every difference should be a deliberate later change, not a dropped line.
    - Check the conflict resolutions in .github/workflows/guest-checks.yml, README.md and CHANGELOG.md. Both sides should be kept.
 

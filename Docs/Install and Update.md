@@ -49,12 +49,12 @@ For now that means writing the install record and opening those data folders.
 Start menu > PC Security Toolkit > **Check for updates**. It:
 
 1. Looks at the newest release of this project on GitHub (one request, nothing about you is sent).
-2. If it is newer, **asks you**. Nothing happens without your yes.
+2. If it is newer, shows the installed and offered version plus release-note highlights, then asks you. Nothing happens without your yes.
 3. Downloads the installer into a new temp folder and checks its fingerprint (SHA-256) against the
    release's `SHA256SUMS.txt`, and its signature once signing is switched on.
 4. Starts it only if everything matches. If anything differs, it refuses and deletes the download.
 
-There are no automatic updates and no background service. Until the first release is published,
+There are no automatic updates and no background service. Offline or rate-limited checks keep the current copy rather than claiming it is current. A signed copy installs an update only if it has a valid signature from a publisher listed in `Engine/Trusted Publisher.json`. An empty or damaged list, another publisher, or an unclear install record refuses the update. Signing is not enabled and no production signing key or certificate is provided. Do not publish while the licensing and bundled-binary blockers remain. Until the first release is published,
 it says *No published release was found*.
 
 ## Uninstall
@@ -83,4 +83,14 @@ The ZIP folder still works the same way: extract it and run `START HERE Windows.
   (`Tests/Installer Smoke Test.ps1`, which refuses to run anywhere else), and uploads both
   files as a workflow artifact. It never publishes a Release. The signing step runs only when the
   `SIGNING_ENABLED` repository variable is `true`.
+- `Engine/Trusted Publisher.json`: who may sign updates. The list is empty until the owner has a
+  code-signing certificate. Nobody else, and no tool, may fill it in. To set it up:
+  1. Get the certificate. Keep its private key outside this repository.
+  2. Show its SHA-256 fingerprint. In PowerShell, after `. '.\Engine\Update Check.ps1' -LibraryOnly`:
+     `Get-CertificateSha256 ([Security.Cryptography.X509Certificates.X509Certificate2]'publisher.cer').RawData`.
+     Compare it with the one that the certificate authority shows.
+  3. Put the 64 characters in `certificateSha256` through a reviewed pull request, before the first
+     signed build. Copies that are already installed keep the list they came with.
+  4. To replace a certificate, first publish a version that lists both, signed with the old one.
+     Remove the old one in a later version.
 - `Tests/Installer Tests.ps1`: pure tests (fake data, no network).

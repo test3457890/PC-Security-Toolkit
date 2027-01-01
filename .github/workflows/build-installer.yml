@@ -32,6 +32,9 @@ jobs:
         if: ${{ vars.SIGNING_ENABLED == 'true' }}
         shell: powershell
         run: |
+          . './Engine/Update Check.ps1' -LibraryOnly
+          $t = Get-TrustedPublishers 'Engine/Trusted Publisher.json'
+          if (-not $t.Ok -or -not @($t.Prints).Count) { Write-Host 'Signing is switched on, but Engine/Trusted Publisher.json names no certificate. Copies built now could never update.' }
           Write-Host 'Signing is switched on, but no signing certificate is set up for this repository yet.'
           exit 1
       - name: Write SHA256SUMS.txt

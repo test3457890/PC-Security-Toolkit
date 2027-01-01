@@ -8,7 +8,8 @@
     1. Reads the latest GitHub Release of this project (one web request, nothing about you is sent).
     2. If it is newer than the installed version, ASKS you. No answer = no update.
     3. On yes: downloads the installer and SHA256SUMS.txt into a new empty temp folder, checks the
-       installer's SHA-256 against that list (and its signature when signing is switched on),
+       installer's SHA-256 against that list. A signed copy also checks that the installer is signed
+       by a publisher listed in Engine\Trusted Publisher.json,
        and only then starts it. Any mismatch: refuses and deletes the download.
   No automatic updates, no background service, no telemetry.
 #>
@@ -58,6 +59,60 @@ function Test-InstallerHash([string]$ActualSha256, [hashtable]$Sums, [string]$Na
 }
 
 # What to do with a release. $Release: GitHub's JSON (tag_name, draft, prerelease, assets[].name, assets[].browser_download_url).
+
+function Get-ToolkitReleasePreview($Release) {
+    $notes = ([string]$Release.body) -replace '[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]', ' '
+    if ($notes.Length -gt 600) { $notes = $notes.Substring(0,597) + '...' }
+    if (-not $notes.Trim()) { return 'No release notes were provided.' }
+    return $notes.Trim()
+}
+
+# Reads Engine\Trusted Publisher.json. Anything unexpected makes the whole list unusable (Ok = false):
+# a typing mistake must stop updates, not switch the signature check off.
+function Get-TrustedPublishers([string]$Path) {
+    $bad = @{ Ok = $false; Prints = @() }
+    try {
+        $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+        if (@($j).Count -ne 1 -or $j.certificateSha256 -isnot [array]) { return $bad }
+        $prints = @($j.certificateSha256 | ForEach-Object {
+            if ($_ -isnot [string] -or $_ -notmatch '\A[0-9A-Fa-f]{64}\z' -or $_ -match '\A(.)\1+\z') { throw 'not a fingerprint' }
+            $_.ToUpperInvariant()
+        })
+        # One certificate, and a second one only while it is being replaced.
+        if ($prints.Count -gt 2) { return $bad }
+        return @{ Ok = $true; Prints = $prints }
+    } catch { return $bad }
+}
+
+function Get-CertificateSha256([byte[]]$RawData) {
+    if (-not $RawData) { return '' }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($RawData)) -replace '-', '') } finally { $sha.Dispose() }
+}
+
+# Whether this installed copy must check signatures. Only a record that clearly says "not signed" allows
+# an update without one. A missing, damaged or unclear record does not.
+function Test-SignatureRequired([string]$RecordPath) {
+    try { $s = (Get-Content -LiteralPath $RecordPath -Raw -ErrorAction Stop | ConvertFrom-Json).signed } catch { return $true }
+    return -not ($s -is [bool] -and -not $s)
+}
+
+# A valid signature from an unrelated publisher is not enough.
+function Test-ToolkitSigner([bool]$Required, [hashtable]$Trusted, [string]$Status, [string]$ActualSha256) {
+    if (-not $Trusted -or -not $Trusted.Ok) {
+        return @{ Ok = $false; Why = 'The list of trusted publishers is missing or damaged. Nothing was run. Install the toolkit again from a copy you trust.' }
+    }
+    $prints = @($Trusted.Prints)
+    if (-not $prints.Count) {
+        if (-not $Required) { return @{ Ok = $true; Why = '' } }
+        return @{ Ok = $false; Why = 'This copy only accepts signed updates, but no trusted publisher is set up yet. Nothing was run.' }
+    }
+    if ($Status -ne 'Valid' -or $prints -notcontains $ActualSha256) {
+        return @{ Ok = $false; Why = 'The download is not signed by the trusted publisher. Nothing was run.' }
+    }
+    return @{ Ok = $true; Why = '' }
+}
+
 function Get-UpdateDecision([string]$Installed, $Release) {
     if (-not $Release -or -not $Release.tag_name) { return @{ Action = 'none'; Message = 'No published release was found. Nothing to update.' } }
     if ($Release.draft -or $Release.prerelease) { return @{ Action = 'none'; Message = 'The newest release is a test version. Staying on yours.' } }
@@ -70,7 +125,7 @@ function Get-UpdateDecision([string]$Installed, $Release) {
     foreach ($u in $exe.browser_download_url, $sum.browser_download_url) {
         if ([string]$u -notmatch "^https://github\.com/$([regex]::Escape($script:UpdateRepo))/releases/download/") { return @{ Action = 'none'; Message = 'The release points to a download outside this project. Refused.' } }
     }
-    return @{ Action = 'ask'; Latest = $latest; InstallerUrl = $exe.browser_download_url; SumsUrl = $sum.browser_download_url; Message = "Version $latest is available (you have $Installed). Download and install it?" }
+    return @{ Action = 'ask'; Latest = $latest; InstallerUrl = $exe.browser_download_url; SumsUrl = $sum.browser_download_url; Message = "Version $latest is available (you have $Installed).`n`n$(Get-ToolkitReleasePreview $Release)`n`nDownload and install it?" }
 }
 
 function Get-InstalledToolkitVersion([string]$RecordPath) {
@@ -91,7 +146,14 @@ $installed = Get-InstalledToolkitVersion $InstallRecord
 $headers = @{ 'User-Agent' = 'PC-Security-Toolkit-Update-Check'; Accept = 'application/vnd.github+json' }
 
 try { $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$script:UpdateRepo/releases/latest" -Headers $headers -TimeoutSec 20 }
-catch { $release = $null }
+catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+        $release = $null
+    } else {
+        Write-Host 'Could not check GitHub. Keeping your installed copy; try again later.'
+        return
+    }
+}
 $d = Get-UpdateDecision $installed $release
 if ($d.Action -ne 'ask' -or $CheckOnly) { Write-Host $d.Message; return }
 if ([System.Windows.Forms.MessageBox]::Show($d.Message, 'PC Security Toolkit update', 'YesNo', 'Question') -ne 'Yes') { Write-Host 'No update. Nothing was downloaded.'; return }
@@ -106,7 +168,9 @@ try {
     $check = Test-InstallerHash (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash $sums $script:InstallerAssetName
     if ($check.Ok) {
         $sig = Get-AuthenticodeSignature -LiteralPath $exePath
-        if ($sig.Status -ne 'Valid' -and (Get-Content -LiteralPath $InstallRecord -Raw -ErrorAction SilentlyContinue) -match '"signed"\s*:\s*true') { $check = @{ Ok = $false; Why = 'This version should be signed, but the download has no valid signature. Nothing was run.' } }
+        $actual = if ($sig.SignerCertificate) { Get-CertificateSha256 $sig.SignerCertificate.RawData } else { '' }
+        $trusted = Get-TrustedPublishers (Join-Path $PSScriptRoot 'Trusted Publisher.json')
+        $check = Test-ToolkitSigner (Test-SignatureRequired $InstallRecord) $trusted ([string]$sig.Status) $actual
     }
     if (-not $check.Ok) { Remove-Item -LiteralPath $dir -Recurse -Force; [void][System.Windows.Forms.MessageBox]::Show($check.Why, 'Update refused', 'OK', 'Warning'); return }
     Start-Process -FilePath $exePath

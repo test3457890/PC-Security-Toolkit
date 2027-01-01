@@ -35,6 +35,49 @@ Assert ((-not $bad.Ok) -and $bad.Why -match 'Nothing was run') 'wrong hash is re
 Assert (-not (Test-InstallerHash $h1 $sums 'missing.exe').Ok) 'unlisted file is refused'
 Assert (-not (Test-InstallerHash $h1 @{} 'PC Security Toolkit Setup.exe').Ok) 'empty list is refused'
 
+Write-Host '== trusted publisher ==' -ForegroundColor Cyan
+# Made-up fingerprints. No real certificate or key is used.
+$p1 = '0123456789ABCDEF' * 4; $p2 = 'FEDCBA9876543210' * 4; $other = '00112233445566778899AABBCCDDEEFF' * 2
+$none = @{ Ok = $true; Prints = @() }; $one = @{ Ok = $true; Prints = @($p1) }; $two = @{ Ok = $true; Prints = @($p1, $p2) }
+Assert ((Test-ToolkitSigner $false $none 'NotSigned' '').Ok) 'unsigned copy, signing not set up -> fingerprint list only, as before'
+Assert (-not (Test-ToolkitSigner $true $none 'Valid' $p1).Ok) 'signed copy without a trusted publisher -> refused'
+Assert ((Test-ToolkitSigner $true $one 'Valid' $p1).Ok) 'trusted publisher passes'
+Assert ((Test-ToolkitSigner $true $one 'Valid' $p1.ToLowerInvariant()).Ok) 'trusted publisher passes (any case)'
+Assert ((Test-ToolkitSigner $true $two 'Valid' $p2).Ok) 'the replacement certificate passes too'
+Assert (-not (Test-ToolkitSigner $true $one 'Valid' $other).Ok) 'valid signature of another publisher -> refused'
+foreach ($st in 'NotSigned', 'HashMismatch', 'NotTrusted', 'UnknownError', '') { Assert (-not (Test-ToolkitSigner $true $one $st $p1).Ok) "signature status '$st' -> refused" }
+Assert (-not (Test-ToolkitSigner $false $one 'NotSigned' '').Ok) 'once a publisher is set up, an unsigned update is refused for every copy'
+Assert (-not (Test-ToolkitSigner $false @{ Ok = $false; Prints = @() } 'NotSigned' '').Ok) 'damaged publisher list -> refused, even for an unsigned copy'
+Assert (-not (Test-ToolkitSigner $false $null 'Valid' $p1).Ok) 'no publisher list -> refused'
+Assert ((Get-CertificateSha256 ([Text.Encoding]::ASCII.GetBytes('abc'))) -eq 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD') 'certificate fingerprint is SHA-256'
+Assert ((Get-CertificateSha256 $null) -eq '') 'no certificate -> no fingerprint'
+$shipped = Join-Path $root 'Engine\Trusted Publisher.json'
+$tp = Join-Path ([IO.Path]::GetTempPath()) ('pcst-pub-test-' + [guid]::NewGuid().ToString('N') + '.json')
+try {
+    Assert (-not (Get-TrustedPublishers $tp).Ok) 'missing publisher list is unusable'
+    foreach ($good in "[]", "[`"$p1`"]", "[`"$p1`",`"$p2`"]") {
+        "{`"certificateSha256`":$good}" | Out-File $tp -Encoding utf8
+        $n = ([regex]::Matches($good, '[0-9A-F]{64}')).Count
+        $t = Get-TrustedPublishers $tp
+        Assert ($t.Ok -and @($t.Prints).Count -eq $n) "reads a list of $n"
+    }
+    $bads = [ordered]@{
+        'empty file' = ''; 'not JSON' = 'hello'; 'no list' = '{}'; 'null' = '{"certificateSha256":null}'; 'text instead of a list' = "{`"certificateSha256`":`"$p1`"}"
+        'too short' = '{"certificateSha256":["ABC"]}'; 'SHA-1' = "{`"certificateSha256`":[`"$('0123456789' * 4)`"]}"; 'placeholder' = "{`"certificateSha256`":[`"$('0' * 64)`"]}"
+        'line break after it' = "{`"certificateSha256`":[`"$p1\n`"]}"; 'one good, one bad' = "{`"certificateSha256`":[`"$p1`",`"x`"]}"; 'number' = '{"certificateSha256":[1]}'
+        'three' = "{`"certificateSha256`":[`"$p1`",`"$p2`",`"$other`"]}"; 'two objects' = "[{`"certificateSha256`":[`"$p1`"]},{`"certificateSha256`":[]}]"
+    }
+    foreach ($k in $bads.Keys) { $bads[$k] | Out-File $tp -Encoding utf8; Assert (-not (Get-TrustedPublishers $tp).Ok) "unusable list: $k" }
+    Remove-Item -LiteralPath $tp
+    Assert (Test-SignatureRequired $tp) 'no install record -> signature required'
+    foreach ($r in @(@('{"signed":false}', $false), @('{"signed":true}', $true), @('{"version":"1.0.0"}', $true), @('{"signed":"false"}', $true), @('{"signed":0}', $true), @('{"signed":null}', $true), @('{"signed":fal', $true), @('', $true))) {
+        $r[0] | Out-File $tp -Encoding utf8
+        Assert ((Test-SignatureRequired $tp) -eq $r[1]) "install record $($r[0]) -> signature required: $($r[1])"
+    }
+} finally { Remove-Item -LiteralPath $tp -Force -ErrorAction SilentlyContinue }
+Assert ((Get-TrustedPublishers $shipped).Ok) 'the shipped publisher list is readable'
+$preview = Get-ToolkitReleasePreview @{body=('x' * 700)}
+Assert ($preview.Length -eq 600) 'release preview bounded'
 Write-Host '== update decision ==' -ForegroundColor Cyan
 function New-FakeRelease([string]$Tag, [string]$Base = 'https://github.com/test3457890/PC-Security-Toolkit/releases/download/v9', [switch]$Pre, [switch]$NoSums) {
     $a = @([pscustomobject]@{ name = 'PC Security Toolkit Setup.exe'; browser_download_url = "$Base/PC.Security.Toolkit.Setup.exe" })
@@ -88,6 +131,7 @@ foreach ($s in 'Start Here', 'Watch Mode', 'Network Rescue', 'Recovery Mode') { 
 foreach ($m in [regex]::Matches($iss, 'Filename: "\{app\}\\([^"]+)"')) { Assert (Test-Path -LiteralPath (Join-Path $root $m.Groups[1].Value)) "shortcut target exists: $($m.Groups[1].Value)" }
 Assert ($iss -match 'Install Steps\.ps1' -and $iss -match 'Uninstall Steps\.ps1' -and $iss -match 'RemoveUserData') 'runs install steps, uninstall steps, and offers "Remove my settings and logs"'
 Assert ($iss -match 'MB_DEFBUTTON2') 'keeping your data is the default answer'
+Assert ($iss -notmatch 'Trusted') 'the installer script does not change the trusted publisher'
 
 Write-Host '== one-file installer keeps your data on update ==' -ForegroundColor Cyan
 $cmdSrc = Get-Content -LiteralPath (Join-Path $root 'Install-PC-Security-Toolkit.cmd') -Raw
@@ -100,6 +144,7 @@ Assert ($wf -match '(?m)^permissions:\s*\r?\n\s+contents: read') 'build workflow
 Assert (@([regex]::Matches($wf, 'uses:\s*\S+@([0-9a-f]+)\b') | Where-Object { $_.Groups[1].Value.Length -ne 40 }).Count -eq 0 -and $wf -match 'uses:') 'actions pinned by commit SHA'
 Assert ($wf -notmatch '(?i)gh release|create-release|action-gh-release|softprops') 'never publishes a GitHub Release'
 Assert ($wf -match "vars\.SIGNING_ENABLED == 'true'") 'signing step only when SIGNING_ENABLED is true'
+Assert ($wf -match 'Get-TrustedPublishers' -and $wf -match '(?s)Get-TrustedPublishers.*exit 1') 'signing stops when no trusted publisher is set up'
 $uc = Get-Content -LiteralPath (Join-Path $root 'Engine\Update Check.ps1') -Raw
 Assert (@([regex]::Matches($uc, 'https://[^\s"''/]+') | ForEach-Object { $_.Value -replace '\\\.', '.' } | Sort-Object -Unique) -join ',' -eq 'https://api.github.com,https://github.com') 'Update Check talks to GitHub only'
 Assert ($uc -match "MessageBox\]::Show\(\`$d\.Message" -and $uc.IndexOf('MessageBox]::Show($d.Message') -lt $uc.IndexOf('Invoke-WebRequest')) 'asks before any download'

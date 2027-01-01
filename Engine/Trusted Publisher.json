@@ -1,0 +1,4 @@
+{
+  "about": "SHA-256 fingerprints of the certificates that may sign updates. Empty: signing is not set up, so a signed copy refuses every update. Only the owner adds one. See Docs/Install and Update.md.",
+  "certificateSha256": []
+}

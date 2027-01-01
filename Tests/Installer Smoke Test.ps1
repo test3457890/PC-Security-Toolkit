@@ -27,7 +27,7 @@ function Test-UsersCanWrite([string]$Path) {
 Write-Host '== install ==' -ForegroundColor Cyan
 $p = Start-Process -FilePath (Resolve-Path $Setup).Path -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG="install.log"' -Wait -PassThru
 Assert ($p.ExitCode -eq 0) "installer exit code 0 (got $($p.ExitCode))"
-foreach ($f in 'START HERE Windows.bat', 'WATCH MODE Windows.bat', 'NETWORK RESCUE Windows.bat', 'RECOVERY MODE Windows.bat', 'Engine\Toolkit Server.ps1', 'Engine\Watch Mode.ps1', 'Engine\Update Check.ps1', 'Installer\Install Steps.ps1', 'Installer\Uninstall Steps.ps1') {
+foreach ($f in 'START HERE Windows.bat', 'WATCH MODE Windows.bat', 'NETWORK RESCUE Windows.bat', 'RECOVERY MODE Windows.bat', 'Engine\Toolkit Server.ps1', 'Engine\Watch Mode.ps1', 'Engine\Update Check.ps1', 'Engine\Trusted Publisher.json', 'Installer\Install Steps.ps1', 'Installer\Uninstall Steps.ps1') {
     Assert (Test-Path -LiteralPath (Join-Path $app $f)) "installed: $f"
 }
 foreach ($f in '.git', '.github', 'Tests', 'Dist', 'Installer\Output') { Assert (-not (Test-Path -LiteralPath (Join-Path $app $f))) "not shipped: $f" }

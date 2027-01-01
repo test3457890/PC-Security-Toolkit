@@ -8,11 +8,12 @@
     1. Reads the latest GitHub Release of this project (one web request, nothing about you is sent).
     2. If it is newer than the installed version, ASKS you. No answer = no update.
     3. On yes: downloads the installer and SHA256SUMS.txt into a new empty temp folder, checks the
-       installer's SHA-256 against that list (and its signature when signing is switched on),
+       installer's SHA-256 against that list. A signed copy also checks that the installer is signed
+       by a publisher listed in Engine\Trusted Publisher.json,
        and only then starts it. Any mismatch: refuses and deletes the download.
   No automatic updates, no background service, no telemetry.
 #>
-param([switch]$LibraryOnly, [switch]$CheckOnly, [string]$InstallRecord = '', [string]$TrustedSignerThumbprint = '')
+param([switch]$LibraryOnly, [switch]$CheckOnly, [string]$InstallRecord = '')
 
 $script:UpdateRepo = 'test3457890/PC-Security-Toolkit'
 $script:InstallerAssetName = 'PC Security Toolkit Setup.exe'
@@ -66,13 +67,47 @@ function Get-ToolkitReleasePreview($Release) {
     return $notes.Trim()
 }
 
-# When a signed install requires signature enforcement, a valid but unrelated signer is not enough.
-function Test-ToolkitSigner([bool]$Required, [string]$Expected, [string]$Status, [string]$Actual) {
-    if (-not $Required -and -not $Expected) { return @{ Ok = $true; Why = '' } }
-    if ($Expected -notmatch '^[0-9A-Fa-f]{40}$') {
-        return @{ Ok = $false; Why = 'A trusted publisher certificate fingerprint must be provisioned before signed updates.' }
+# Reads Engine\Trusted Publisher.json. Anything unexpected makes the whole list unusable (Ok = false):
+# a typing mistake must stop updates, not switch the signature check off.
+function Get-TrustedPublishers([string]$Path) {
+    $bad = @{ Ok = $false; Prints = @() }
+    try {
+        $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+        if (@($j).Count -ne 1 -or $j.certificateSha256 -isnot [array]) { return $bad }
+        $prints = @($j.certificateSha256 | ForEach-Object {
+            if ($_ -isnot [string] -or $_ -notmatch '\A[0-9A-Fa-f]{64}\z' -or $_ -match '\A(.)\1+\z') { throw 'not a fingerprint' }
+            $_.ToUpperInvariant()
+        })
+        # One certificate, and a second one only while it is being replaced.
+        if ($prints.Count -gt 2) { return $bad }
+        return @{ Ok = $true; Prints = $prints }
+    } catch { return $bad }
+}
+
+function Get-CertificateSha256([byte[]]$RawData) {
+    if (-not $RawData) { return '' }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($RawData)) -replace '-', '') } finally { $sha.Dispose() }
+}
+
+# Whether this installed copy must check signatures. Only a record that clearly says "not signed" allows
+# an update without one. A missing, damaged or unclear record does not.
+function Test-SignatureRequired([string]$RecordPath) {
+    try { $s = (Get-Content -LiteralPath $RecordPath -Raw -ErrorAction Stop | ConvertFrom-Json).signed } catch { return $true }
+    return -not ($s -is [bool] -and -not $s)
+}
+
+# A valid signature from an unrelated publisher is not enough.
+function Test-ToolkitSigner([bool]$Required, [hashtable]$Trusted, [string]$Status, [string]$ActualSha256) {
+    if (-not $Trusted -or -not $Trusted.Ok) {
+        return @{ Ok = $false; Why = 'The list of trusted publishers is missing or damaged. Nothing was run. Install the toolkit again from a copy you trust.' }
     }
-    if ($Status -ne 'Valid' -or $Actual -ne $Expected) {
+    $prints = @($Trusted.Prints)
+    if (-not $prints.Count) {
+        if (-not $Required) { return @{ Ok = $true; Why = '' } }
+        return @{ Ok = $false; Why = 'This copy only accepts signed updates, but no trusted publisher is set up yet. Nothing was run.' }
+    }
+    if ($Status -ne 'Valid' -or $prints -notcontains $ActualSha256) {
         return @{ Ok = $false; Why = 'The download is not signed by the trusted publisher. Nothing was run.' }
     }
     return @{ Ok = $true; Why = '' }
@@ -132,11 +167,10 @@ try {
     $sums = ConvertFrom-Sha256Sums (Get-Content -LiteralPath (Join-Path $dir $script:SumsAssetName) -Raw)
     $check = Test-InstallerHash (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash $sums $script:InstallerAssetName
     if ($check.Ok) {
-        $recordText = Get-Content -LiteralPath $InstallRecord -Raw -ErrorAction SilentlyContinue
-        $required = $recordText -match '"signed"\s*:\s*true'
         $sig = Get-AuthenticodeSignature -LiteralPath $exePath
-        $actual = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { '' }
-        $check = Test-ToolkitSigner $required $TrustedSignerThumbprint ([string]$sig.Status) $actual
+        $actual = if ($sig.SignerCertificate) { Get-CertificateSha256 $sig.SignerCertificate.RawData } else { '' }
+        $trusted = Get-TrustedPublishers (Join-Path $PSScriptRoot 'Trusted Publisher.json')
+        $check = Test-ToolkitSigner (Test-SignatureRequired $InstallRecord) $trusted ([string]$sig.Status) $actual
     }
     if (-not $check.Ok) { Remove-Item -LiteralPath $dir -Recurse -Force; [void][System.Windows.Forms.MessageBox]::Show($check.Why, 'Update refused', 'OK', 'Warning'); return }
     Start-Process -FilePath $exePath

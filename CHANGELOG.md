@@ -4,6 +4,10 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2027-01-01 (unreleased draft, Phase 0)
+
+- Added `Engine/Trusted Publisher.json`, which says who may sign updates. It is empty, because no certificate exists yet. A signed copy refuses updates until the owner adds one. A damaged list or an unclear install record also refuses them. Certificates are compared by SHA-256 fingerprint. No release published.
+
 ## 2026-12-27 (unreleased draft, Phase 0)
 
 - Update checks preview bounded release notes, distinguish unavailable checks, and require an independently provisioned publisher pin for signed installations. Added fake-data tests; Windows and disposable-VM acceptance remain pending. No release published.

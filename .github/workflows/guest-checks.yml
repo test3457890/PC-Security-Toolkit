@@ -83,6 +83,9 @@ jobs:
       - name: Installer and update-check tests (fake data, installs nothing)
         shell: powershell
         run: '& "./Tests/Installer Tests.ps1"'
+      - name: Training Mode fake-data lab tests (fabricated scenarios, no OS changes)
+        shell: powershell
+        run: '& "./Tests/Training Mode Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

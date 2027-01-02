@@ -72,6 +72,28 @@ const NAMELESS = `(() => {
   }
   return bad;
 })()`;
+// Text that is hard to read: WCAG 2.1 AA, 4.5 to 1, or 3 to 1 for large text. Text on a gradient or picture is skipped.
+const CONTRAST = `(() => {
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = c => { g.clearRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3]));
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const bad = new Map();
+  for (const e of document.querySelectorAll('body *')) {
+    if (![...e.childNodes].some(n => n.nodeType === 3 && /[a-z0-9]/i.test(n.data)) || !e.getClientRects().length || e.disabled || e.closest('[aria-disabled=true],[disabled],option,script,style')) continue;
+    const s = getComputedStyle(e), layers = []; let opacity = 1, skip = s.visibility !== 'visible' || s.color === 'rgba(0, 0, 0, 0)';
+    for (let n = e; n && !skip; n = n.parentElement) {
+      const c = getComputedStyle(n); opacity *= c.opacity; if (c.backgroundImage !== 'none') skip = true;
+      const b = rgba(c.backgroundColor); if (b[3]) layers.push(b); if (b[3] === 1) break;
+    }
+    if (skip || opacity < 0.05) continue;
+    const back = layers.reverse().reduce((under, l) => over(l, under), [255, 255, 255]), ink = rgba(s.color); ink[3] *= opacity;
+    const a = lum(over(ink, back)), b = lum(back), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(s.fontSize), large = size >= 24 || (size >= 18.66 && s.fontWeight >= 700);
+    if (ratio < (large ? 3 : 4.5) - 0.01) { const k = s.color + ' on ' + back.map(Math.round); if (!bad.has(k)) bad.set(k, ratio.toFixed(2) + ' to 1, ' + k + ': ' + e.tagName + '.' + e.className + ' ' + e.textContent.trim().slice(0, 40)); }
+  }
+  return [...bad.values()];
+})()`;
 const LAYOUT = `(() => { const d = document.documentElement; return d.scrollWidth - d.clientWidth; })()`;
 
 async function mouse(x, y, clicks) {
@@ -114,9 +136,20 @@ async function step() {
 // Every tab once, in order, with every folded section open: this part does not depend on the seed.
 async function sweep() {
   const tabs = await evaluate(`[...document.querySelectorAll('.tab-btn[data-tab]')].map(b => b.dataset.tab)`);
+  // The themes are read from the page's own styles, so a new theme is checked too.
+  const themes = await evaluate(`[...new Set([...document.querySelectorAll('style')].flatMap(s => [...s.textContent.matchAll(/data-theme="([a-z]+)"/g)].map(m => m[1])))]`);
   for (const tab of tabs.length ? tabs : ['page']) {
     if (tabs.length) await evaluate(`document.querySelector('.tab-btn[data-tab="${tab}"]').click()`);
     await sleep(700); await evaluate(`document.querySelectorAll('details').forEach(d => { d.open = true; })`); await sleep(100); await check();
+    // Colours fade from one theme to the next, so the fade is off while they are measured.
+    await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style id="qa-still">*{transition:none!important;animation:none!important}</style>')`);
+    const own = await evaluate('document.documentElement.dataset.theme || ""');
+    for (const theme of themes.length ? themes : [own]) {
+      if (theme !== own) { await evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`); }
+      for (const e of await evaluate(CONTRAST)) problem('text is hard to read', `${tab}, theme ${theme || 'default'}: ${e}`);
+    }
+    if (themes.length) { await evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(own)}`); }
+    await evaluate(`document.getElementById('qa-still').remove()`);
     for (const [width, height] of SIZES) {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(60);
       const extra = await evaluate(LAYOUT); if (extra > 1) problem('page is wider than the window', `${tab} at ${width} pixels: ${extra} pixels too wide: ${await evaluate(`[...document.querySelectorAll('#${tab} *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.table-wrap') && !e.children.length).slice(0, 3).map(e => e.outerHTML.slice(0, 90)).join(' | ')`)}`);

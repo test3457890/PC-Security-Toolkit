@@ -230,7 +230,11 @@ function Get-HoneypotSetupScript($Paths) {
     $L += ''
     $L += '# 3. Decoy saved password in the registry, audited for reading'
     $L += "`$regPath = 'HKCU:\$script:DecoyRegistrySubkey'"
-    $L += 'New-Item -Path $regPath -Force | Out-Null'
+    $L += '$regOwn = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue'
+    $L += 'if ((Test-Path -Path $regPath) -and $regOwn.ProxyPassword -ne ''decoy-not-a-real-password'') {'
+    $L += '    Write-Host ''You already have a PuTTY session with the decoy name, so it was left alone and no registry decoy was placed.'' -ForegroundColor Yellow'
+    $L += '} else {'
+    $L += 'if (-not (Test-Path -Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }'
     $L += 'Set-ItemProperty -Path $regPath -Name HostName -Value ''prod-db-01.internal'' -Force'
     $L += 'Set-ItemProperty -Path $regPath -Name UserName -Value ''dbadmin'' -Force'
     $L += 'Set-ItemProperty -Path $regPath -Name ProxyPassword -Value ''decoy-not-a-real-password'' -Force'
@@ -238,6 +242,7 @@ function Get-HoneypotSetupScript($Paths) {
     $L += '$racl.AddAuditRule((New-Object Security.AccessControl.RegistryAuditRule(''Everyone'', ''QueryValues'', ''None'', ''None'', ''Success'')))'
     $L += 'Set-Acl -Path $regPath -AclObject $racl'
     $L += '$state.registry = $regPath'
+    $L += '}'
     $L += ''
     $L += '# 4. Decoy account: disabled, long random password nobody knows'
     $L += "if (-not (Get-LocalUser -Name '$script:DecoyAccount' -ErrorAction SilentlyContinue)) {"

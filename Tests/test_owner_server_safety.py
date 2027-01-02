@@ -256,6 +256,8 @@ class HonestResults(OwnerServerCase):
         self.assertFalse(self.server.post("/api/voice-install")[1]["ok"])
         self.server.flags()
         self.assertTrue(self.server.post("/api/voice-install")[1]["ok"])
+        # The only folder of Tools that an installed copy can write to without administrator rights.
+        self.assertTrue((self.server.folder / "Tools/Offline Voice/Install offline voice.ps1").is_file())
 
     def test_odd_values_from_the_page_are_refused_not_crashed_on(self):
         # Found by the monkey tester (owner, seeds 2 and 5).

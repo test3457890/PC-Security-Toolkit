@@ -1550,8 +1550,10 @@ try {
                 '/api/voice-install' {
                     # Opens a visible, normal (not admin) PowerShell window that downloads and checks the files.
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
-                    $vsTools = Join-Path $rootDir 'Tools'; New-Item -ItemType Directory -Path $vsTools -Force | Out-Null
-                    $vsScript = Join-Path $vsTools 'Install offline voice.ps1'
+                    $vsTools = Join-Path $rootDir 'Tools'
+                    # In an installed copy only this folder of Tools can be written without admin rights.
+                    $vsHome = Join-Path $vsTools 'Offline Voice'; New-Item -ItemType Directory -Path $vsHome -Force | Out-Null
+                    $vsScript = Join-Path $vsHome 'Install offline voice.ps1'
                     [IO.File]::WriteAllText($vsScript, (Get-OfflineVoiceInstallScript $vsTools), (New-Object Text.UTF8Encoding($true)))
                     if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Write-Log 'INFO' 'Offline voice install window opened (owner clicked)'

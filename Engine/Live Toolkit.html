@@ -15,8 +15,8 @@
   :root, [data-theme="midnight"] {
     --bg:#0b1120; --card:#162033; --panel:rgba(2,6,23,.45); --border:#2a3950;
     --text:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --accent-ink:#0f172a; --accent-soft:rgba(56,189,248,.16);
-    --green:#22c55e; --green-ink:#052e16; --amber:#f59e0b; --amber-ink:#451a03; --red:#ef4444; --red-ink:#fff; --orange:#f97316;
-    --ok-text:#4ade80; --bad-text:#f87171; --ok-soft:rgba(34,197,94,.2); --bad-soft:rgba(239,68,68,.2);
+    --green:#22c55e; --green-ink:#052e16; --amber:#f59e0b; --amber-ink:#451a03; --red:#ef4444; --red-ink:#210404; --orange:#f97316;
+    --ok-text:#4ade80; --bad-text:#f87171; --warn-text:var(--amber); --ok-soft:rgba(34,197,94,.2); --bad-soft:rgba(239,68,68,.2);
     --code-bg:#020617; --code-text:#e2e8f0; --sec:#334155; --sec-ink:#f8fafc; --chip:#1e293b; --backdrop:rgba(2,6,23,.78);
     --font:'Segoe UI', system-ui, sans-serif; --mono:Consolas, 'Cascadia Mono', monospace; --head-font:var(--font);
     --radius:12px; --radius-sm:8px; --glow:none; --bw:1px; color-scheme: dark;
@@ -32,16 +32,16 @@
   }
   [data-theme="light"] {
     --bg:#f4f6fb; --card:#ffffff; --panel:#eef2f7; --border:#cbd5e1;
-    --text:#0f172a; --muted:#475569; --accent:#0369a1; --accent-ink:#fff; --accent-soft:rgba(3,105,161,.12);
+    --text:#0f172a; --muted:#475569; --accent:#075985; --accent-ink:#fff; --accent-soft:rgba(3,105,161,.12);
     --green:#15803d; --green-ink:#fff; --amber:#b45309; --amber-ink:#fff; --red:#b91c1c; --red-ink:#fff; --orange:#c2410c;
-    --ok-text:#15803d; --bad-text:#b91c1c; --ok-soft:rgba(21,128,61,.12); --bad-soft:rgba(185,28,28,.1);
+    --ok-text:#166534; --bad-text:#b91c1c; --ok-soft:rgba(21,128,61,.12); --bad-soft:rgba(185,28,28,.1);
     --code-bg:#0f172a; --code-text:#e2e8f0; --sec:#e2e8f0; --sec-ink:#0f172a; --chip:#e2e8f0; --backdrop:rgba(15,23,42,.45);
     color-scheme: light;
   }
   [data-theme="cyberpunk"] {
     --bg:#120826; --card:#1f113d; --panel:#28174c; --border:#6d42b8;
-    --text:#f8f2ff; --muted:#d4c2ef; --accent:#e11d74; --accent-ink:#ffffff; --accent-soft:rgba(225,29,116,.22);
-    --green:#06b6d4; --green-ink:#041821; --amber:#facc15; --amber-ink:#1c1400; --red:#f43f5e; --red-ink:#fff; --orange:#fb923c;
+    --text:#f8f2ff; --muted:#d4c2ef; --accent:#ff6aa9; --accent-ink:#1f0616; --accent-soft:rgba(225,29,116,.22);
+    --green:#06b6d4; --green-ink:#041821; --amber:#facc15; --amber-ink:#1c1400; --red:#f43f5e; --red-ink:#1a0208; --orange:#fb923c;
     --ok-text:#38e8ff; --bad-text:#ff85a8; --ok-soft:rgba(6,182,212,.18); --bad-soft:rgba(244,63,94,.2);
     --code-bg:#0b0419; --code-text:#e0f7ff; --sec:#321b63; --sec-ink:#ffffff; --chip:#2a1752; --backdrop:rgba(10,4,24,.85);
     --head-font:'Segoe UI', system-ui, sans-serif; --radius:6px; --radius-sm:4px; --glow:none;
@@ -74,9 +74,9 @@
   }
   [data-theme="graphite"] {
     --bg:#232427; --card:#2c2d30; --panel:#323336; --border:#3d3f43;
-    --text:#dcdee1; --muted:#a7aab0; --accent:#7fb2e5; --accent-ink:#10161d; --accent-soft:rgba(79,141,204,.22);
+    --text:#dcdee1; --muted:#b2b5bb; --accent:#8abbec; --accent-ink:#10161d; --accent-soft:rgba(79,141,204,.22);
     --green:#5aa36f; --green-ink:#0b1a10; --amber:#d9a441; --amber-ink:#241803; --red:#c4513f; --red-ink:#fff; --orange:#d9813a;
-    --ok-text:#7cc68a; --bad-text:#f08a7a; --ok-soft:rgba(90,163,111,.18); --bad-soft:rgba(208,97,79,.2);
+    --ok-text:#7cc68a; --bad-text:#f59687; --ok-soft:rgba(90,163,111,.18); --bad-soft:rgba(208,97,79,.2);
     --code-bg:#1a1b1d; --code-text:#d4d6d9; --sec:#38393c; --sec-ink:#dcdee1; --chip:#303134; --backdrop:rgba(16,17,19,.8);
     --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
     --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
@@ -91,7 +91,7 @@
     --bg:#0e4a88; --card:#ffffff; --panel:#f5f8fc; --border:#c3d3e5;
     --text:#1e1e1e; --muted:#5b6b80; --accent:#1c63b7; --accent-ink:#fff; --accent-soft:#dcebfc;
     --green:#06b025; --green-ink:#fff; --amber:#e9a514; --amber-ink:#2d1d00; --red:#d0311f; --red-ink:#fff; --orange:#d2691e;
-    --ok-text:#11772a; --bad-text:#b3261e; --ok-soft:#e1f5e4; --bad-soft:#fbe4e1;
+    --ok-text:#11772a; --bad-text:#b3261e; --warn-text:#8a5a00; --ok-soft:#e1f5e4; --bad-soft:#fbe4e1;
     --code-bg:#ffffff; --code-text:#1e1e1e; --sec:#e8e8e8; --sec-ink:#000; --chip:#f1f5fa; --backdrop:rgba(6,24,48,.55);
     --font:'Segoe UI', Tahoma, system-ui, sans-serif; --head-font:var(--font);
     --radius:7px; --radius-sm:3px; --glow:none; --bw:1px;
@@ -103,7 +103,7 @@
     --bg:#f3f4f6; --card:#fff; --panel:#f5f6f8; --border:#d7dce3;
     --text:#20242b; --muted:#515c6a; --accent:#1f5b94; --accent-ink:#fff; --accent-soft:#e1edf9;
     --green:#247547; --green-ink:#fff; --amber:#f0c36d; --amber-ink:#422800; --red:#a8372a; --red-ink:#fff; --orange:#8a490d;
-    --ok-text:#205e3b; --bad-text:#9d3226; --ok-soft:#e1f2e7; --bad-soft:#fce8e4;
+    --ok-text:#205e3b; --bad-text:#9d3226; --warn-text:#7a4b06; --ok-soft:#e1f2e7; --bad-soft:#fce8e4;
     --code-bg:#edf0f3; --code-text:#263342; --sec:#eef0f3; --sec-ink:#20242b; --chip:#eef0f3; --backdrop:rgba(29,36,46,.55);
     --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
     --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
@@ -356,6 +356,8 @@
   [data-theme="aero"] .tab-btn { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #fff; font-weight: 400; text-shadow: 0 1px 2px rgba(0,0,0,.7); padding: 7px 12px; }
   [data-theme="aero"] .tab-btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.1) 50%, rgba(255,255,255,.02) 51%, rgba(255,255,255,.14)); border-color: rgba(255,255,255,.45); }
   [data-theme="aero"] .tab-btn.active { color: #fff; background: linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.18) 50%, rgba(255,255,255,.06) 51%, rgba(140,205,255,.45) 100%); border-color: rgba(255,255,255,.75); box-shadow: inset 0 0 10px rgba(170,225,255,.65), 0 0 6px rgba(120,200,255,.5); }
+[data-theme="aero"] .card .tab-btn { color: var(--text); text-shadow: none; border-color: var(--border); }
+[data-theme="aero"] .card .tab-btn.active { color: #0d3f78; background: var(--accent-soft); border-color: var(--accent); }
   /* Cards look like Aero windows: glass title bar, white inside */
   [data-theme="aero"] .card { background: #fff; border: 1px solid rgba(10,30,60,.75); border-radius: 7px; padding: 12px 14px 14px; margin-bottom: 12px; box-shadow: 0 0 0 4px rgba(150,195,240,.5), 0 0 0 5px rgba(10,30,60,.4), 0 10px 26px rgba(0,0,0,.4); }
   [data-theme="aero"] .card h2 { margin: -12px -14px 12px; padding: 7px 14px; border-radius: 6px 6px 0 0; border-bottom: 1px solid #a9c2de; background: linear-gradient(180deg, #e9f3fd 0%, #d6e8fa 48%, #c4dcf5 50%, #cfe3f8 100%); color: var(--a-title); font-size: .98rem; font-weight: 400; text-shadow: 0 0 8px #fff, 0 0 2px #fff; }
@@ -1006,7 +1008,7 @@ function updateNetPill() {
   if (!el) return;
   if (!navigator.onLine) {
     el.textContent = '✈️ Offline (local checks only)';
-    el.style.color = 'var(--amber)';
+    el.style.color = 'var(--warn-text)';
     return;
   }
   const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -1585,7 +1587,7 @@ async function runLiveScan() {
   lastScan = d; platform = d.platform || platform;
 
   const color = d.score >= 85 ? 'var(--green)' : (d.score >= 60 ? 'var(--amber)' : 'var(--red)');
-  $('scoreNum').style.color = color; $('scoreCircle').style.borderColor = color;
+  $('scoreNum').style.color = d.score >= 85 ? 'var(--ok-text)' : (d.score >= 60 ? 'var(--warn-text)' : 'var(--bad-text)'); $('scoreCircle').style.borderColor = color;
   animateScore(Number(d.score) || 0, color);
   $('sysIdentity').textContent = `${d.hostname} - User: ${d.user} (${d.os})`;
   trackScore(d);
@@ -2835,8 +2837,8 @@ async function loadHoneypots() {
       ${a.ai ? `<div class="small" style="margin-top:4px;">🤖 ${esc(a.ai)}</div>` : ''}</div>`).join('') : '<p class="small muted">No alerts yet.</p>';
   const s = j.settings;
   box.innerHTML = `<p class="small muted" style="margin-top:0;">Decoys that nothing legitimate should touch. Windows records a touch and starts the toolkit's alert <b>only then</b>: no background program, no CPU use while you work. Your local AI (if Ollama is running, never a Chinese- or Russian-made model) explains what happened.</p>
-    ${j.partial ? '<p class="small" style="color:var(--amber)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
-    ${j.installed && j.outdated ? `<p class="small" style="color:var(--amber)"><b>Security update:</b> re-arm the honeypots so their alert runs from a folder only administrators can change. <button class="btn btn-sec btn-sm" onclick="setupHoneypots('setup')">🔒 Re-arm honeypots</button></p>` : ''}
+    ${j.partial ? '<p class="small" style="color:var(--warn-text)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
+    ${j.installed && j.outdated ? `<p class="small" style="color:var(--warn-text)"><b>Security update:</b> re-arm the honeypots so their alert runs from a folder only administrators can change. <button class="btn btn-sec btn-sm" onclick="setupHoneypots('setup')">🔒 Re-arm honeypots</button></p>` : ''}
     <div class="grid-3">${tiles}</div>
     <div class="row" style="margin-top:10px;">
       ${j.installed ? `<button class="btn btn-sec btn-sm" onclick="testHoneypot()">🧪 Test: trip a decoy</button><button class="btn btn-red btn-sm" onclick="setupHoneypots('remove')">Remove honeypots</button>`
@@ -4151,7 +4153,7 @@ function renderFamily() {
           ${st.hasPin ? '<button class="btn btn-sec btn-sm" onclick="lockFamily()">🔒 Lock</button><button class="btn btn-sec btn-sm" onclick="setPin()">Change PIN</button>' : '<button class="btn btn-amber btn-sm" onclick="setPin()">🔑 Set a parent PIN</button>'}
         </span></h2>
       ${statusTiles}
-      ${!st.hasPin ? '<p class="small" style="color:var(--amber);margin-bottom:0;">Tip: set a parent PIN so the kids can\'t open this screen.</p>' : ''}
+      ${!st.hasPin ? '<p class="small" style="color:var(--warn-text);margin-bottom:0;">Tip: set a parent PIN so the kids can\'t open this screen.</p>' : ''}
       <div class="row family-subnav" style="margin-top:12px;">
         ${sub('kids', '👧 Kids & hours')}${sub('block', '🚫 Websites')}${sub('schedules', '⏰ Schedules')}${sub('safe', '🛡️ Safe browsing & DNS')}${sub('test', '🧪 Test my blocks')}${sub('ipad', '📱 iPad / iPhone')}
       </div>

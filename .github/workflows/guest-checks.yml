@@ -83,6 +83,12 @@ jobs:
       - name: Installer and update-check tests (fake data, installs nothing)
         shell: powershell
         run: '& "./Tests/Installer Tests.ps1"'
+      - name: Owner request safety tests (fake data, changes nothing)
+        shell: powershell
+        run: '& "./Tests/Request Safety Tests.ps1"'
+      - name: Recovery tests (every Windows change is replaced by a recorder)
+        shell: powershell
+        run: '& "./Tests/Recovery Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

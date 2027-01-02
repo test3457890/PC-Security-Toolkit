@@ -62,8 +62,8 @@ None of these is fixed here. Each needs an owner decision, belongs to another pu
 |---|---|---|---|
 | O01 | P1 | The one-file installer fetches the newest `main` branch with no pinned version or signature | It conflicts with the portfolio updater rules. The answer depends on the signing and release decisions |
 | O02 | P2 | The Update Check message when offline can be misread | PR #62 already changes it |
-| O03 | P2 | The uninstaller always reports success, also when a file could not be moved. The data stays where it was | Needs a test on a disposable PC, because it works on the real Start menu and Startup folders |
-| O04 | P2 | A setup step that fails is not shown by the setup wizard | Same as O03; PR #62 changes the installer build |
+| O03 | P2 | The uninstaller always reports success, also when a file could not be moved. The data stays where it was | Found by reading the code. Normal removal passes on hosted Windows; removal with a file that cannot be moved still needs a test there |
+| O04 | P2 | A setup step that fails is not shown by the setup wizard | Found by reading the code; a failing step was not tried with the real wizard. PR #62 changes the installer build |
 | O05 | P2 | The Family PIN is a screen lock, not a strong barrier: its wait time resets with the server, and an administrator can remove the settings file | Design limit. A child should use a standard account |
 | O06 | P3 | The Owner server handles one request at a time, so a slow check delays the next click | A redesign, outside a QA branch |
 | O07 | P3 | The Rescue Link helper side does not check that its own closing steps worked | Needs two PCs and a cable |

@@ -27,6 +27,9 @@ Old suites passing while these defects existed is the main lesson: they tested r
 - Guest safety checks, run 53335597936, same commit: all jobs pass.
 - The first hosted run (53334486586) failed on all Windows Server jobs. The cause was a real defect, D24, that this PC could not show.
 
+- Commit `2fdd84e`, runs 53338329316, 53338329447, 53338353891 and 53338353988: all 33 jobs pass, including Build installer, which installs and removes the setup wizard. CodeQL reported one alert on a line in a test, a false alarm. The line was changed and the alert is gone.
+- Commit `0d7cb95`: the browser monkey failed once on the Intel Mac. The tester itself had ended the session: Tab and Enter landed on the End session button. The toolkit did what it should. The tester now skips that button for keys too, as it already did for clicks.
+
 Results for the last commit are on the pull request.
 
 ## The monkey testers

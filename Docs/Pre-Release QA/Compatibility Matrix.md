@@ -10,7 +10,7 @@ Owner Mode, Recovery, Watch Mode, Network Rescue, Verified Run and the installer
 |---|---|---|---|
 | Windows 11 Home, build 26300, Intel or AMD, a real PC | VERIFIED | VERIFIED | All suites, API and browser monkey tests, real read-only scan, Watch Mode. No administrator rights |
 | Windows 11 Enterprise, build 26200, ARM, hosted | VERIFIED | VERIFIED | All suites, folder permissions with administrator rights, API and browser monkey tests |
-| Windows Server 2025, hosted | VERIFIED | VERIFIED | The same, plus the disposable integration suite |
+| Windows Server 2025, hosted | VERIFIED | VERIFIED | The same, plus the disposable integration suite and a silent installation and removal with the setup wizard |
 | Windows Server 2022, hosted | VERIFIED | VERIFIED | The same as Windows 11 on ARM |
 | Windows 10 | UNVERIFIED | UNVERIFIED | No hosted machine exists. Windows Server 2022 is the nearest relative, which is not proof |
 

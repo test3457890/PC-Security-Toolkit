@@ -56,10 +56,12 @@ const evaluate = async (expression) => {
   return r.result.value;
 };
 
-// Runs in the page. Stop is left out because it ends the server; monkey_ui.py tests it at the end.
+// Stop is left out, for clicks and for keys, because it ends the server; monkey_ui.py tests it at the end.
+const IS_STOP = `(e => e.id === 'stop' || /shutdown|stopServer/i.test(e.getAttribute('onclick') || ''))`;
+// Runs in the page.
 const FIND = `(() => {
   const all = [...document.querySelectorAll('button,a[href],input,select,textarea,summary,[onclick],[tabindex="0"]')];
-  const seen = all.filter(e => !e.disabled && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && e.getClientRects().length && !/shutdown/i.test(e.getAttribute('onclick') || '') && e.id !== 'stop');
+  const seen = all.filter(e => !e.disabled && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && e.getClientRects().length && !${IS_STOP}(e));
   window.__found = seen;
   return seen.map(e => ({ tag: e.tagName, type: e.type || '', text: (e.innerText || e.value || e.getAttribute('aria-label') || e.id || '').trim().slice(0, 50), id: e.id }));
 })()`;
@@ -123,7 +125,9 @@ async function step() {
     await mouse(at.x, at.y, clicks);
     if (/^(INPUT|TEXTAREA)$/.test(e.tag) && !/checkbox|radio|file|button/.test(e.type)) { const text = pick(ODD); actions.at(-1).typed = text.slice(0, 60); await send('Input.insertText', { text }); if (rnd() < 0.3) await key('Enter'); }
   } else if (p < 0.85) {
-    const k = pick(['Escape', 'Tab', 'Tab', 'Enter', ' ', 'ArrowRight', 'ArrowLeft', 'Home', 'End']); actions.push({ do: 'key', key: k }); await key(k, k === 'Tab' && rnd() < 0.3 ? 8 : 0);
+    const k = pick(['Escape', 'Tab', 'Tab', 'Enter', ' ', 'ArrowRight', 'ArrowLeft', 'Home', 'End']); actions.push({ do: 'key', key: k }); const modifiers = k === 'Tab' && rnd() < 0.3 ? 8 : 0;
+    if ((k === 'Enter' || k === ' ') && await evaluate(`${IS_STOP}(document.activeElement || document.body)`)) actions.at(-1).skipped = 'Stop has the focus';
+    else await key(k, modifiers);
   } else if (p < 0.90) {
     const [width, height] = pick(SIZES); actions.push({ do: 'resize', width, height });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

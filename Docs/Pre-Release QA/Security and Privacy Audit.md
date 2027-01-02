@@ -20,13 +20,14 @@ Done for issue #64 by reading the code and by running tests against the real ser
 | Downloads | Files are checked for the expected publisher and are not started or kept when that fails | `test_unsigned_download_is_never_started_or_kept`; real files checked on disposable Windows |
 | Update button | Fixed: it no longer writes program files | `test_update_never_downloads_or_overwrites_program_files` |
 | One-file installer | Open: no pinned version and no signature (O01) | See [Install and update validation](Install%20and%20Update%20Validation.md) |
+| Rights after installation with the wizard | Hold: normal accounts cannot change the program folder, `Engine`, `Installer` or `Tools`; they can write to the data folders | `Installer Smoke Test.ps1` on hosted Windows |
 | Family PIN | Design limit (O05) | |
 
 ## Not checked
 
 - Network traffic was not captured, so "no telemetry" rests on the code and on recorded calls.
 - No real AI provider received a request.
-- The signing certificate, the setup wizard and its rights after installation.
+- The signing certificate. The wizard built by the workflow is unsigned.
 - USB Peripheral Defense (issue #65).
 
 ## Before the next release

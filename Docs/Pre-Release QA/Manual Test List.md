@@ -8,7 +8,7 @@ No automated test covers these. Use a spare PC or a virtual machine with a snaps
 2. The same on a PC with Smart App Control on. Write down what Windows says.
 3. Owner Mode with the Windows administrator prompt: apply one module, check the change, undo it in Recovery Mode.
 4. Every Recovery action, including Safe Mode, Back to normal and System Restore.
-5. Setup wizard: install, update, uninstall. Check that reports and settings are kept, and that a normal user cannot change the program files.
+5. Setup wizard on Windows 10 and 11: click through its pages and write down the Windows warnings, update over an older version, and uninstall once with "Remove my settings and logs". Silent installation and removal are already tested on a hosted machine.
 6. One-file installer with the real download.
 7. macOS on Intel and Apple Silicon: download the ZIP in Safari and open `START HERE Mac.command`. Write down the Gatekeeper message.
 8. A Linux desktop: open `START HERE Linux.sh` from the file manager.

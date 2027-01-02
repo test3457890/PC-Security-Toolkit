@@ -64,6 +64,6 @@ If you find a weakness that can be abused, follow `SECURITY.md` and do not descr
 
 1. Owner: decide how releases are signed and pinned (O01).
 2. Owner or tester: the manual tests, beginning with Windows 10 and the Windows administrator prompt.
-3. After PR #62: the setup wizard and uninstaller on a disposable PC (O03, O04).
+3. After PR #62: what the setup wizard and uninstaller do when a step fails (O03, O04), and an update over an older version. Silent installation and removal already pass on a hosted machine.
 4. After issue #65 has a branch: run the monkey testers on the combined code.
 5. Later: let the Owner server handle more than one request at a time (O06).

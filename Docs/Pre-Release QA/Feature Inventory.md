@@ -79,6 +79,6 @@ Every row is NOT APPLICABLE on macOS and Linux. Those systems answer "not availa
 | Rescue Link | PARTIALLY VERIFIED | Folder lock and undo record; the cable link between two PCs is UNVERIFIED |
 | File Shredder | PARTIALLY VERIFIED | Made-up files |
 | One-file installer: install, update, failed update, damaged package | VERIFIED | Local stand-in for the download |
-| Setup wizard | UNVERIFIED | Needs Inno Setup and a disposable PC; unsigned |
-| Uninstaller | UNVERIFIED | See O03 in the defect register |
+| Setup wizard | PARTIALLY VERIFIED | Silent installation on hosted Windows Server 2025: files, folder permissions, Start menu, entry in Installed apps. Not checked: its pages, updating with it, Windows 10 and 11, and the Windows warnings for an unsigned program |
+| Uninstaller | PARTIALLY VERIFIED | Silent removal on the same machine: program and Start menu folders gone, a report kept. Not checked: the choice to remove settings and logs, and a file that cannot be moved (O03) |
 | USB Peripheral Defense | NOT APPLICABLE | Issue #65, owned by Antigravity. Not touched and not reviewed here |

@@ -1,6 +1,6 @@
 # Install and update validation
 
-`Tests/test_setup_and_run_safety.py` runs the real one-file installer in a temporary user folder, with a local file in place of the download. `Tests/Installer Tests.ps1` checks the setup wizard's files. No production installation was touched.
+`Tests/test_setup_and_run_safety.py` runs the real one-file installer in a temporary user folder, with a local file in place of the download. `Tests/Installer Tests.ps1` checks the setup wizard's files. The workflow `build-installer.yml` builds the wizard, and `Tests/Installer Smoke Test.ps1` then really installs and uninstalls it on a hosted Windows Server 2025 machine that is thrown away afterwards (run 53338353988, commit `2fdd84e`). No production installation was touched.
 
 | Case | Status | Result |
 |---|---|---|
@@ -12,8 +12,11 @@
 | Curated preview package | VERIFIED | Built and checked by the Guest safety checks |
 | Portable folder on Windows, macOS and Linux | VERIFIED | The launcher starts a working server |
 | Real download from GitHub | UNVERIFIED | The tests replace it |
-| Setup wizard (`PC Security Toolkit Setup.exe`) | UNVERIFIED | Needs Inno Setup and a disposable PC |
-| Uninstall | UNVERIFIED | Works on real Start menu and Startup folders, so it was not run |
+| Setup wizard (`PC Security Toolkit Setup.exe`), silent installation | VERIFIED | Files, Start menu and Installed apps entry are there. Normal accounts can write to the data folders and cannot change the program |
+| Setup wizard, its pages and an update over an older version | UNVERIFIED | Needs a person and two versions |
+| Windows warnings for the unsigned wizard | UNVERIFIED | Needs a person at Windows 10 and 11 |
+| Uninstall, silent, keeping data | VERIFIED | Program and Start menu folders are gone; a test report was kept |
+| Uninstall with "Remove my settings and logs", or with a file that cannot be moved | UNVERIFIED | Only the plan for it is checked, with made-up data (O03) |
 | Windows 10 | UNVERIFIED | No machine available |
 | Install or update on macOS and Linux | NOT APPLICABLE | There is no installer; people download and open the folder |
 

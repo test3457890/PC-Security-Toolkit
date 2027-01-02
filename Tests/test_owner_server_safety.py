@@ -389,7 +389,7 @@ class IphoneCheck(OwnerServerCase):
     def test_the_page_must_ask_for_it(self):
         for body, asked in (({}, False), ({"online": False}, False), ({"online": "yes"}, False), ({"online": True}, True)):
             answer = self.server.post("/api/ios-backup-info", body)[1]
-            if "python.org" in answer["message"]:
+            if answer["message"].startswith("Python 3 "):
                 self.skipTest("no Python from python.org on this PC")
             self.assertEqual("--online" in self.server.calls("Invoke-ToolWithInput")[-1]["args"], asked, body)
 

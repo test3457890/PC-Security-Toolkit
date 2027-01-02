@@ -322,6 +322,15 @@ function Start-Recovery([string]$mode, [string]$snapshot = '') {
     }
 }
 
+# Opens a normal (not administrator) window. $false when Windows did not start it.
+function Open-Window([string]$File, [string]$Arguments) {
+    try {
+        if ($Arguments) { Start-Process $File -ArgumentList $Arguments -ErrorAction Stop } else { Start-Process $File -ErrorAction Stop }
+        return $true
+    } catch { Write-Log 'WARN' "Windows did not open ${File}: $($_.Exception.Message)"; return $false }
+}
+$windowNotOpened = 'Windows did not open the window, so nothing was started. Try again.'
+
 # Startup entries of this Windows user. Names are compared and removed exactly as written, so a
 # name such as * or Tool [x64] is never treated as a search pattern.
 $userRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
@@ -770,6 +779,17 @@ function Get-FolderSizeGB([string]$path) {
 # ------------------------------------------------------------------------------
 # Windows scan
 # ------------------------------------------------------------------------------
+# Windows needs about 8 seconds to list its updates, so the answer is kept for 10 minutes.
+$script:lastPatchRead = $null
+function Get-LastPatchDate {
+    if (-not $script:lastPatchRead -or ((Get-Date) - $script:lastPatchRead.read).TotalMinutes -ge 10) {
+        $patch = Get-CimInstance Win32_QuickFixEngineering | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
+        if (-not $patch) { return $null }   # not read: ask again next time
+        $script:lastPatchRead = @{ read = (Get-Date); installed = [datetime]$patch.InstalledOn }
+    }
+    return $script:lastPatchRead.installed
+}
+
 function Invoke-FastScan {
     $os = Get-CimInstance Win32_OperatingSystem
     $cs = Get-CimInstance Win32_ComputerSystem
@@ -785,7 +805,8 @@ function Invoke-FastScan {
     $llmnr = (Get-ItemProperty "HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient").EnableMulticast
     # NetBIOS: look at every connected adapter so the details can say which one is on and why.
     $nbAdapters = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" -ErrorAction SilentlyContinue)
-    $listen139 = @(Get-NetTCPConnection -LocalPort 139 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
+    $tcp = @(Get-NetTCPConnection -ErrorAction SilentlyContinue)   # one slow read, used three times below
+    $listen139 = @($tcp | Where-Object { $_.LocalPort -eq 139 -and "$($_.State)" -eq 'Listen' } | ForEach-Object { [string]$_.LocalAddress })
     $nbReport = Get-NetbiosReport $nbAdapters $listen139
     $wifiNB = switch ($nbReport.status) { 'protected' { 2 } 'exposed' { 0 } default { $null } }
     $ra = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance").fAllowToGetHelp
@@ -811,9 +832,9 @@ function Invoke-FastScan {
     $bitlockerKnown = ($diskReport.status -in @('protected', 'exposed'))
     $secureBoot = Get-ObservedFlag (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
     $sigAge = $mp.AntivirusSignatureAge
-    $lastPatch = Get-CimInstance Win32_QuickFixEngineering | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
+    $lastPatch = Get-LastPatchDate
     $patchDays = $null
-    if ($lastPatch) { $patchDays = [int]((Get-Date) - [datetime]$lastPatch.InstalledOn).TotalDays }
+    if ($lastPatch) { $patchDays = [int]((Get-Date) - $lastPatch).TotalDays }
     $pendingReboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
     $guestOn = [bool](Get-LocalUser -Name 'Guest' -ErrorAction SilentlyContinue).Enabled
     $admins = @(Get-AdminMembers)
@@ -832,11 +853,11 @@ function Invoke-FastScan {
     $procMap = @{}
     Get-Process | ForEach-Object { $procMap[$_.Id] = $_.Name }
 
-    $listening = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
+    $listening = @($tcp | Where-Object { "$($_.State)" -eq 'Listen' -and $_.LocalAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
         @{ LocalAddress = $_.LocalAddress; LocalPort = $_.LocalPort; Process = $(if ($procMap[$_.OwningProcess]) { $procMap[$_.OwningProcess] } else { "System" }) }
     } | Sort-Object { $_.LocalPort } -Unique)
 
-    $outbound = @(Get-NetTCPConnection -State Established | Where-Object { $_.RemoteAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
+    $outbound = @($tcp | Where-Object { "$($_.State)" -eq 'Established' -and $_.RemoteAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
         @{ RemoteAddress = $_.RemoteAddress; RemotePort = $_.RemotePort; Process = $(if ($procMap[$_.OwningProcess]) { $procMap[$_.OwningProcess] } else { "System" }) }
     } | Sort-Object { $_.Process } -Unique | Select-Object -First 25)
 
@@ -1532,7 +1553,7 @@ try {
                     $vsTools = Join-Path $rootDir 'Tools'; New-Item -ItemType Directory -Path $vsTools -Force | Out-Null
                     $vsScript = Join-Path $vsTools 'Install offline voice.ps1'
                     [IO.File]::WriteAllText($vsScript, (Get-OfflineVoiceInstallScript $vsTools), (New-Object Text.UTF8Encoding($true)))
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Write-Log 'INFO' 'Offline voice install window opened (owner clicked)'
                     Send-Json $res @{ ok = $true; message = 'A window opened that downloads and checks the voice files. When it says installed, click Check again.' }
                     break
@@ -1599,8 +1620,9 @@ try {
                     $def = Get-VpnDefinition ([string]$body.id)
                     if (-not $def) { Send-Json $res @{ ok = $false; message = 'Unknown VPN.' } 400; break }
                     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-                        Start-Process $def.site -ErrorAction SilentlyContinue
-                        Send-Json $res @{ ok = $true; message = "winget is not on this PC, so the official $($def.name) download page was opened instead." }; break
+                        if (Open-Window $def.site) { Send-Json $res @{ ok = $true; message = "winget is not on this PC, so the official $($def.name) download page was opened instead." } }
+                        else { Send-Json $res @{ ok = $false; message = "winget is not on this PC. Get $($def.name) from $($def.site)" } }
+                        break
                     }
                     Send-Json $res (Start-Elevated (Get-VpnInstallScript $def) "Install $($def.id).ps1" "installing $($def.name)")
                     break
@@ -1648,7 +1670,7 @@ try {
                         $zip = Join-Path $outDir $zipName
                         Compress-Archive -Path (Join-Path $work '*') -DestinationPath $zip -Force -ErrorAction Stop
                         Write-Log 'INFO' "Diagnostic file created: $zipName ($($files.Count + 1) files)"
-                        if ($body.reveal) { Start-Process explorer.exe -ArgumentList ('/select,"' + $zip + '"') }
+                        if ($body.reveal) { $null = Open-Window 'explorer.exe' ('/select,"' + $zip + '"') }
                         Send-Json $res @{ ok = $true; name = $zipName; folder = 'Reports\Diagnostics'; files = @(@('READ ME - report.txt') + @($files)); sizeKB = [math]::Ceiling((Get-Item -LiteralPath $zip).Length / 1KB); message = "Saved $zipName in Reports\Diagnostics." }
                     } catch {
                         Write-Log 'ERROR' "Diagnostic file failed: $($_.Exception.Message)"
@@ -2286,7 +2308,7 @@ try {
                             if (-not $t) { Send-Json $res @{ ok = $false; message = 'idevicebackup2.exe is not in Tools\libimobiledevice.' }; break }
                             $dest = Join-Path $rootDir 'Backups\iPad and iPhone'
                             New-Item -ItemType Directory -Path $dest -Force | Out-Null
-                            Start-Process cmd.exe -ArgumentList "/k `"`"$t`" $u backup --full `"$dest`"`""
+                            if (-not (Open-Window 'cmd.exe' "/k `"`"$t`" $u backup --full `"$dest`"`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                             Send-Json $res @{ ok = $true; message = "Backup started in a new window. Keep the device plugged in and unlocked. Saving to Backups\iPad and iPhone on the USB." }
                         }
                         'uninstall' {
@@ -2304,7 +2326,7 @@ try {
                     # Amnesty International's Mobile Verification Toolkit (MVT) inside WSL.
                     $checker = Join-Path $engineDir 'Apple Spyware Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Apple Spyware Check.ps1 is missing from the Engine folder.' }; break }
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Send-Json $res @{ ok = $true; message = 'The spyware check opened in a new window. Follow the steps there.' }
                 }
 
@@ -2313,7 +2335,7 @@ try {
                     # through the RUN window as administrator so it can read the Security log.
                     $checker = Join-Path $engineDir 'Hack Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Hack Check.ps1 is missing from the Engine folder.' }; break }
-                    $days = 30; if ([int]$body.days -in 7, 30, 90) { $days = [int]$body.days }
+                    $days = 30; if ([string]$body.days -in '7', '30', '90') { $days = [int][string]$body.days }
                     if ($body.deep) {
                         $outFile = Join-Path $reportsDir 'Was I hacked - latest deep check.json'
                         $code = [IO.File]::ReadAllText($checker)
@@ -2346,7 +2368,7 @@ try {
                     # own phone over USB debugging, then MVT checks it inside WSL.
                     $checker = Join-Path $engineDir 'Android Spyware Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Android Spyware Check.ps1 is missing from the Engine folder.' }; break }
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Send-Json $res @{ ok = $true; message = 'The Android spyware check opened in a new window. Follow the steps there.' }
                 }
 
@@ -2397,6 +2419,7 @@ try {
                 '/api/family-save' {
                     $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
                     if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
+                    if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
                     Save-FamilySettings $body.settings
                     Send-Json $res @{ ok = $true; message = 'Family settings saved to the USB.' }
                 }
@@ -2404,6 +2427,7 @@ try {
                 '/api/family-apply' {
                     $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
                     if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
+                    if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
                     Save-FamilySettings $body.settings
                     Send-Json $res (Start-Elevated ([string]$body.script) 'PC Security Toolkit Family Plan.ps1' 'Family Plan')
                 }
@@ -2413,7 +2437,10 @@ try {
                     if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
                     $v = Test-FamilySchedules @($body.schedules)
                     if (-not $v.ok) { Send-Json $res @{ ok = $false; message = $v.message }; break }
-                    if ($body.settings) { Save-FamilySettings $body.settings }
+                    if ($null -ne $body.settings) {
+                        if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
+                        Save-FamilySettings $body.settings
+                    }
                     $lib = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Family Schedule.ps1'))
                     Send-Json $res (Start-Elevated (Get-ScheduleInstallScript $v.schedules $lib) 'Family schedules.ps1' 'Family Plan schedules')
                     break

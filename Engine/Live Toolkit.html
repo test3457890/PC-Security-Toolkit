@@ -143,8 +143,9 @@
   .card h3 { margin: 14px 0 8px; font-size: 0.95rem; }
   .h-left { display: flex; align-items: center; gap: 8px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-2 > *, .grid-3 > * { min-width: 0; }  /* long words and tables scroll or wrap inside their card */
   .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
-  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } .card { overflow-wrap: anywhere; } }
   .muted { color: var(--muted); } .small { font-size: 0.8rem; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .table-wrap { overflow-x: auto; }
@@ -680,8 +681,8 @@
           <label class="opt-item"><input type="checkbox" id="disableRemote" checked onchange="generate()"><span><span class="opt-label">Disable Remote Assistance, RDP, WinRM & LMS <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_remote')">i</button></span></span></label>
           <label class="opt-item"><input type="checkbox" id="disableGuest" checked onchange="generate()"><span><span class="opt-label">Disable the Guest Account</span></span></label>
           <label class="opt-item"><input type="checkbox" id="doSvcHttp" checked onchange="generate()"><span><span class="opt-label">Stop Windows Update P2P Sharing <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_dosvc')">i</button></span></span></label>
-          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" aria-label="Minutes before the screen locks on battery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" aria-label="Minutes before the screen locks when plugged in" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" aria-label="Ports to block on public Wi-Fi" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="dbManual" checked onchange="generate()"><span><span class="opt-label">Set MySQL, SQL Server & Maps services to Manual</span></span></label>
           <label class="opt-item"><input type="checkbox" id="browserPolicy" checked onchange="generate()"><span><span class="opt-label">Disable Edge/Chrome Password Manager & Background Mode</span></span></label>
           <label class="opt-item"><input type="checkbox" id="filmoraLockdown" onchange="generate()"><span><span class="opt-label">Wondershare Filmora Offline Isolation (If Installed)</span></span></label>
@@ -882,7 +883,7 @@
     </div>
     <div class="card">
       <h2><span class="h-left">📜 Activity Log <button class="info-btn" onclick="showInfo('logs')">i</button></span>
-        <span class="row"><select id="logPick" onchange="readLog(this.value)" style="max-width:320px;"></select><button class="btn btn-sec btn-sm" onclick="loadLogs()">🔄 Refresh</button><button class="btn btn-sec btn-sm" onclick="copyLog()">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="openThing('logs')">📂 Open Logs</button></span></h2>
+        <span class="row"><select id="logPick" aria-label="Log file" onchange="readLog(this.value)" style="max-width:320px;"></select><button class="btn btn-sec btn-sm" onclick="loadLogs()">🔄 Refresh</button><button class="btn btn-sec btn-sm" onclick="copyLog()">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="openThing('logs')">📂 Open Logs</button></span></h2>
       <p class="small muted" style="margin-top:0;">Everything the toolkit does is written here: scans, every button you click, scripts it ran (with their full output), Recovery Mode, and any errors. If something goes wrong, this is the first place to look, and you can copy it when asking for help.</p>
       <pre id="logBox">No log loaded yet.</pre>
     </div>
@@ -1117,22 +1118,29 @@ window.addEventListener('unhandledrejection', (ev) => {
 })();
 logEvent('Dashboard opened', { ua: navigator.userAgent, screen: `${screen.width}x${screen.height}` }, 'INFO');
 
-// How long the page waits when the server itself may need longer than 25 seconds. Giving up
-// earlier would report a failure while the work is still running.
+// How long the page waits. The server answers one request at a time, so this includes waiting for
+// a scan that is still running. Giving up earlier would report a failure while the work goes on.
 const API_WAIT_MS = {
-  '/api/ai-chat': 310000, '/api/ollama': 130000, '/api/ai-models': 40000, '/api/diagnostic-bundle': 60000,
-  '/api/scan': 90000, '/api/hack-check': 190000, '/api/ios-backup-info': 130000, '/api/android-backup-info': 130000,
-  '/api/voice-listen': 60000, '/api/voice-speak': 45000, '/api/download-tool': 120000,
-  '/api/cache-sizes': 180000, '/api/clean-caches': 310000, '/api/disable-startup': 90000,
-  '/api/recovery-snapshot': 90000, '/api/recovery-preview': 90000,
+  '/api/ai-chat': 310000, '/api/ollama': 130000, 
+  '/api/hack-check': 190000, '/api/ios-backup-info': 130000, '/api/android-backup-info': 130000,
+  '/api/download-tool': 120000,
+  '/api/cache-sizes': 180000, '/api/clean-caches': 310000, 
 };
-async function api(path, body) {
+// Clicking twice, or opening a tab again, joins the request that is already running. The server
+// answers one request at a time, so copies would only make everything else wait.
+const apiRunning = new Map();
+function api(path, body) {
+  const key = path + '\n' + (body === undefined ? '' : JSON.stringify(body));
+  if (!apiRunning.has(key)) apiRunning.set(key, apiSend(path, body).finally(() => apiRunning.delete(key)));
+  return apiRunning.get(key);
+}
+async function apiSend(path, body) {
   const t0 = performance.now();
   beginBusy(path);
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   // The server waits up to 5 minutes for a local AI; the page must wait at least as long,
   // or it gives up while the answer is still coming.
-  const timeoutMs = API_WAIT_MS[path] || 25000;
+  const timeoutMs = API_WAIT_MS[path] || 90000;
   const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Toolkit-Token': TOKEN } };
   if (ctrl) opts.signal = ctrl.signal;
@@ -1151,7 +1159,7 @@ async function api(path, body) {
     const isAbort = err && err.name === 'AbortError';
     logEvent(isAbort ? `Request timed out calling ${path}` : `Network error calling ${path}`, String(err), 'ERROR');
     if (isAbort) return { ok: false, message: `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for ${path}.` };
-    throw err;
+    return { ok: false, unreachable: true, message: 'The toolkit server did not answer. Is its window still open? If not, start the toolkit again.' };
   } finally {
     if (tid) clearTimeout(tid);
     endBusy(path, (performance.now() - t0) / 1000);
@@ -1554,7 +1562,8 @@ function renderProtection() {
 async function loadLogs() {
   if (!isLocalServer) { $('logBox').textContent = 'Logs need the toolkit server.'; return; }
   const j = await api('/api/logs');
-  const files = j.files || [];
+  if (!j.files) { $('logBox').textContent = j.message || 'The logs could not be loaded.'; return; }
+  const files = j.files;
   const pick = $('logPick'); const cur = pick.value;
   pick.innerHTML = files.map(f => `<option value="${esc(f.name)}">${esc(f.name.replace(/\.log$/, ''))} (${esc(f.sizeKB)} KB)</option>`).join('') || '<option value="">No logs yet</option>';
   if (cur && files.some(f => f.name === cur)) pick.value = cur;
@@ -1563,7 +1572,7 @@ async function loadLogs() {
 async function readLog(file) {
   if (!file) return;
   const j = await api('/api/log-read', { file });
-  const box = $('logBox'); box.textContent = j.text || '(empty)'; box.scrollTop = box.scrollHeight;
+  const box = $('logBox'); box.textContent = j.text || j.message || '(empty)'; box.scrollTop = box.scrollHeight;
 }
 function copyLog() { navigator.clipboard.writeText($('logBox').textContent).then(() => showToast('Copied the log.')); }
 
@@ -1786,7 +1795,7 @@ function renderCaches(caches, sizes) {
 async function loadCacheSizes() {
   try {
     const j = await api('/api/cache-sizes');
-    if (lastScan) { lastScan.cacheSizes = j.sizes || {}; renderCaches(lastScan.caches || [], lastScan.cacheSizes); }
+    if (lastScan && j.sizes) { lastScan.cacheSizes = j.sizes; renderCaches(lastScan.caches || [], lastScan.cacheSizes); }
   } catch (e) {}
 }
 
@@ -2187,6 +2196,7 @@ async function switchDiagLogView(mode) {
     pre.textContent = 'Loading the server log...';
     try {
       const j = await api('/api/logs');
+      if (!j.files) throw new Error('no answer');
       const today = (j.files || []).find(f => /^toolkit /.test(f.name));
       const t = today ? await api('/api/log-read', { file: today.name }) : null;
       lines = t && t.text ? t.text.split('\n') : [];
@@ -2350,7 +2360,7 @@ function openSettingsHub() {
         <b>🐛 Report a Bug / 💡 Suggestions &amp; Feedback</b>
         <div class="small muted" style="margin:4px 0 6px;">Makes a diagnostic file (your description + logs, with names, passwords and keys removed), shows it in File Explorer, and opens an email draft to <code>${SUPPORT_EMAIL}</code>. You drag the file into the email and press Send; nothing is sent by the toolkit.</div>
         <div class="row" style="gap:6px;margin-bottom:6px;">
-          <select id="fbKind" style="padding:5px 8px;"><option value="Bug Report">Bug Report</option><option value="Suggestion">Suggestion / Idea</option><option value="Theme Feedback">Theme / UI Feedback</option></select>
+          <select id="fbKind" aria-label="Kind of feedback" style="padding:5px 8px;"><option value="Bug Report">Bug Report</option><option value="Suggestion">Suggestion / Idea</option><option value="Theme Feedback">Theme / UI Feedback</option></select>
           <input type="text" id="fbTitle" placeholder="Short summary..." style="flex:1;min-width:160px;">
         </div>
         <textarea id="fbNotes" rows="3" placeholder="Describe what happened or your suggestion..." style="width:100%;margin-bottom:6px;font-family:inherit;"></textarea>
@@ -2833,7 +2843,7 @@ async function loadHoneypots() {
                     : `<button class="btn btn-green btn-sm" onclick="setupHoneypots('setup')">🪤 Set up honeypots</button>`}
     </div>
     <label class="opt-item" style="margin-top:10px;"><input type="checkbox" id="honeyAuto" ${s.autoQuarantine ? 'checked' : ''} onchange="saveHoneySettings()">
-      <span><span class="opt-label">Auto-block if I don't answer within <input type="number" id="honeyCountdown" min="15" max="600" value="${esc(s.countdown)}" style="width:64px" onchange="saveHoneySettings()"> seconds</span>
+      <span><span class="opt-label">Auto-block if I don't answer within <input type="number" id="honeyCountdown" aria-label="Seconds before the quarantine starts" min="15" max="600" value="${esc(s.countdown)}" style="width:64px" onchange="saveHoneySettings()"> seconds</span>
       <span class="opt-sub">Off: an alert only asks. On: an unanswered alert blocks the program or device with a firewall rule. Nothing is deleted; Undo removes the block. This is the one place the toolkit acts without a click, so it is off until you turn it on.</span></span></label>
     ${quar}${alerts}`;
 }
@@ -4074,7 +4084,7 @@ async function unlockFamily() {
   const j = await api('/api/family-unlock', { pin: $('pinEntry').value });
   if (j.ok) { showToast('Unlocked.'); loadFamily(); } else { showToast(j.message || 'Wrong PIN.', true); $('pinEntry').value = ''; }
 }
-async function lockFamily() { await api('/api/family-lock', {}); showToast('Family Plan locked.'); loadFamily(); }
+async function lockFamily() { const j = await api('/api/family-lock', {}); showToast(j.ok ? 'Family Plan locked.' : `NOT locked. ${j.message || ''}`, !j.ok); if (j.ok) loadFamily(); }
 async function setPin() {
   const pin = prompt('Choose a parent PIN (4 to 8 numbers). Keep it secret from the kids:');
   if (pin === null) return;
@@ -4452,7 +4462,8 @@ async function loadSnapshots() {
   if (!isLocalServer) { $('snapList').innerHTML = 'Recovery Mode needs the toolkit server. If the dashboard will not start, double-click <code>RECOVERY MODE Windows.bat</code>.'; return; }
   if (platform !== 'Windows') { $('snapList').innerHTML = 'Snapshots and repair tools are for Windows. On a Mac use Time Machine and macOS Recovery (hold the power button on Apple silicon). On Linux use Timeshift snapshots and the recovery option in your boot menu.'; return; }
   const j = await api('/api/recovery-list');
-  const list = j.snapshots || [];
+  if (!j.snapshots) { $('snapList').textContent = j.message || 'The snapshots could not be loaded.'; return; }
+  const list = j.snapshots;
   $('snapList').innerHTML = list.length ? list.map(s => `<div class="snap">
       <span><b>${esc(s.label)}</b><br><span class="small muted">${esc(new Date(s.created).toLocaleString())} - ${esc(s.sizeKB)} KB ${s.elevated ? '' : '- taken without admin (Defender details may be missing)'}</span></span>
       <span class="row"><button class="btn btn-sec btn-sm" data-f="${esc(s.file)}" onclick="previewSnapshot(this.dataset.f)">👁️ Preview</button><button class="btn btn-amber btn-sm" data-f="${esc(s.file)}" data-l="${esc(s.label)}" onclick="restoreSnapshot(this.dataset.f, this.dataset.l)">↩️ Restore</button></span>
@@ -4467,7 +4478,7 @@ async function takeSnapshot() {
 async function previewSnapshot(file) {
   const box = $('previewBox'); box.style.display = 'block'; box.textContent = 'Comparing this PC with the snapshot...';
   const j = await api('/api/recovery-preview', { file });
-  box.textContent = j.output || 'No output.';
+  box.textContent = j.output || j.message || 'No output.';
 }
 async function restoreSnapshot(file, label) {
   if (!confirm(`Put this PC's settings back to "${label}"?\n\nTip: click Preview first to see the changes. The current state is saved first, so this can be undone too.`)) return;

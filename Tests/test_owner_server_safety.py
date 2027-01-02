@@ -251,6 +251,22 @@ class HonestResults(OwnerServerCase):
             with self.subTest(what=what):
                 self.assertFalse(self.server.post("/api/open", {"what": what})[1]["ok"])
 
+    def test_voice_install_reports_a_window_that_did_not_open(self):
+        self.server.flags(launchFails=True)
+        self.assertFalse(self.server.post("/api/voice-install")[1]["ok"])
+        self.server.flags()
+        self.assertTrue(self.server.post("/api/voice-install")[1]["ok"])
+
+    def test_odd_values_from_the_page_are_refused_not_crashed_on(self):
+        # Found by the monkey tester (owner, seeds 2 and 5).
+        self.assertEqual(self.server.post("/api/hack-check", {"days": 2 ** 40})[0], 200)
+        for path in ("/api/family-save", "/api/family-apply", "/api/family-schedules"):
+            for settings in ("x", 5, [1]):
+                with self.subTest(path=path, settings=settings):
+                    status, answer = self.server.post(path, {"settings": settings, "schedules": []})
+                    self.assertFalse(answer["ok"])
+                    self.assertIn(status, (200, 400))
+
     def test_restore_preview_reports_failure(self):
         self.assertTrue(self.server.post("/api/recovery-snapshot", {"label": "qa"})[1]["ok"])
         name = self.server.get("/api/recovery-list")[1]["snapshots"][0]["file"]

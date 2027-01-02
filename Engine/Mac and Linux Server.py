@@ -17,6 +17,7 @@ import datetime
 import argparse
 import glob
 import http.server
+import ipaddress
 import json
 import os
 import platform as pyplatform
@@ -81,6 +82,24 @@ def prune_logs():
     return
 
 
+def list_folder(folder):
+    """Names in a folder, or nothing when it is missing or the system does not allow reading it
+    (for example macOS before Downloads access is granted). One closed folder must not stop a scan."""
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        return []
+
+
+def is_loopback(address):
+    """True when only programs on this computer can reach the address."""
+    try:
+        ip = ipaddress.ip_address(address.strip("[]").split("%")[0])
+    except ValueError:
+        return address == "localhost"
+    return ip.is_loopback or bool(getattr(ip, "ipv4_mapped", None) and ip.ipv4_mapped.is_loopback)
+
+
 def run_cmd(cmd, timeout=6):
     try:
         out = subprocess.check_output(cmd, shell=True, stderr=subprocess.DEVNULL, text=True, timeout=timeout)
@@ -139,11 +158,14 @@ def disk_and_ram():
 def large_downloads():
     out = []
     d = os.path.expanduser("~/Downloads")
-    if os.path.isdir(d):
-        for f in os.listdir(d):
-            fp = os.path.join(d, f)
-            if os.path.isfile(fp) and os.path.getsize(fp) >= 100 * 1024 ** 2:
-                out.append({"Name": f, "Type": "File", "SizeGB": round(os.path.getsize(fp) / 1024 ** 3, 2)})
+    for f in list_folder(d):
+        fp = os.path.join(d, f)
+        try:
+            size = os.path.getsize(fp) if os.path.isfile(fp) else 0
+        except OSError:
+            continue  # moved or closed to us while we looked
+        if size >= 100 * 1024 ** 2:
+            out.append({"Name": f, "Type": "File", "SizeGB": round(size / 1024 ** 3, 2)})
     return sorted(out, key=lambda x: x["SizeGB"], reverse=True)[:12]
 
 
@@ -151,10 +173,9 @@ def risky_extensions(paths):
     found = []
     for bname, bpath in paths:
         full = os.path.expanduser(bpath)
-        if os.path.isdir(full):
-            for ext_id in os.listdir(full):
-                if ext_id in KNOWN_RISKY:
-                    found.append({"Browser": bname, "Id": ext_id, "Name": KNOWN_RISKY[ext_id]})
+        for ext_id in list_folder(full):
+            if ext_id in KNOWN_RISKY:
+                found.append({"Browser": bname, "Id": ext_id, "Name": KNOWN_RISKY[ext_id]})
     return found
 
 
@@ -235,7 +256,7 @@ def lsof_ports():
         parts = line.split()
         if len(parts) >= 9 and ":" in parts[8]:
             ip, port_s = parts[8].rsplit(":", 1)
-            if ip not in ("127.0.0.1", "[::1]") and port_s.isdigit() and int(port_s) not in seen:
+            if not is_loopback(ip) and port_s.isdigit() and int(port_s) not in seen:
                 seen.add(int(port_s))
                 listening.append({"LocalAddress": ip, "LocalPort": int(port_s), "Process": parts[0]})
     outbound, seen_out = [], set()
@@ -243,9 +264,9 @@ def lsof_ports():
         parts = line.split()
         if len(parts) >= 9 and "->" in parts[8]:
             remote = parts[8].split("->", 1)[1]
-            if not remote.startswith("127.0.0.1") and parts[0] not in seen_out:
+            rip, rport = remote.rsplit(":", 1) if ":" in remote else (remote, "")
+            if not is_loopback(rip) and parts[0] not in seen_out:
                 seen_out.add(parts[0])
-                rip, rport = remote.rsplit(":", 1) if ":" in remote else (remote, "")
                 outbound.append({"RemoteAddress": rip, "RemotePort": rport, "Process": parts[0]})
     return listening, outbound
 
@@ -261,7 +282,7 @@ def ss_ports():
         if len(parts) >= 4 and ":" in parts[3]:
             ip, port_s = parts[3].rsplit(":", 1)
             ip = ip.strip("[]")
-            if not ip.startswith("127.") and ip != "::1" and port_s.isdigit() and int(port_s) not in seen:
+            if not is_loopback(ip) and port_s.isdigit() and int(port_s) not in seen:
                 seen.add(int(port_s))
                 listening.append({"LocalAddress": ip, "LocalPort": int(port_s), "Process": proc_of(line)})
     outbound, seen_out = [], set()
@@ -270,7 +291,7 @@ def ss_ports():
         if len(parts) >= 4 and ":" in parts[3]:
             rip, rport = parts[3].rsplit(":", 1)
             proc = proc_of(line)
-            if not rip.strip("[]").startswith("127.") and proc not in seen_out:
+            if not is_loopback(rip) and proc not in seen_out:
                 seen_out.add(proc)
                 outbound.append({"RemoteAddress": rip.strip("[]"), "RemotePort": rport, "Process": proc})
     return listening, outbound[:25]
@@ -303,15 +324,15 @@ def low_disk_finding(findings):
 # ---------------------------------------------------------------------------
 def invoke_mac_scan():
     fw = query_state("/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate", ["enabled"], ["disabled"])
-    stealth = query_state("/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode", ["enabled"], ["disabled"])
+    stealth = query_state("/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode", ["stealth mode enabled", "stealth mode is on"],
+                          ["stealth mode disabled", "stealth mode is off"])
     fv = query_state("fdesetup status", ["FileVault is On"], ["FileVault is Off"])
     gk = query_state("spctl --status", ["assessments enabled"], ["assessments disabled"])
     sip = query_state("csrutil status", ["status: enabled"], ["status: disabled"])
     listening, outbound = lsof_ports()
     startup = []
     for folder in [os.path.expanduser("~/Library/LaunchAgents"), "/Library/LaunchAgents", "/Library/LaunchDaemons"]:
-        if os.path.isdir(folder):
-            startup += [{"Name": f[:-6], "Command": os.path.join(folder, f)} for f in sorted(os.listdir(folder)) if f.endswith(".plist")]
+        startup += [{"Name": f[:-6], "Command": os.path.join(folder, f)} for f in list_folder(folder) if f.endswith(".plist")]
     caches = [{"Name": n, "Key": p, "SizeGB": None, "Cleanable": False}
               for n, p in [("User caches (~/Library/Caches)", "~/Library/Caches"), ("npm cache (~/.npm)", "~/.npm"), ("Trash", "~/.Trash")]
               if os.path.exists(os.path.expanduser(p))]
@@ -378,8 +399,7 @@ def invoke_linux_scan():
     listening, outbound = ss_ports() if shutil.which("ss") else lsof_ports()
     startup = []
     for folder in [os.path.expanduser("~/.config/autostart"), "/etc/xdg/autostart"]:
-        if os.path.isdir(folder):
-            startup += [{"Name": f[:-8], "Command": os.path.join(folder, f)} for f in sorted(os.listdir(folder)) if f.endswith(".desktop")]
+        startup += [{"Name": f[:-8], "Command": os.path.join(folder, f)} for f in list_folder(folder) if f.endswith(".desktop")]
     for line in run_cmd("systemctl --user list-unit-files --state=enabled --no-legend 2>/dev/null").splitlines():
         if line.split():
             startup.append({"Name": line.split()[0], "Command": "systemd user service"})
@@ -463,7 +483,17 @@ def read_settings():
 SAFE_LOG = re.compile(r"^[^/\\:*?\"<>|]+\.log$")
 
 
+class ToolkitServer(socketserver.ThreadingTCPServer):
+    # A browser keeps idle connections open. Waiting for them would keep this program running
+    # after Stop, so their threads end with it.
+    allow_reuse_address = True
+    daemon_threads = True
+    block_on_close = False
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 60  # an idle or stuck connection is dropped
+
     def log_message(self, format, *args):
         pass
 
@@ -647,13 +677,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def open_server(preferred_port=8765):
     """Port 8765, or a random free port if it's busy. Always 127.0.0.1 only."""
-    socketserver.TCPServer.allow_reuse_address = True
     for port in [preferred_port, 0, 0, 0]:
         try:
-            return socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler)
+            return ToolkitServer(("127.0.0.1", port), Handler)
         except OSError:
             continue
     raise SystemExit("Could not open a local port. Restart the computer and try again.")
+
+
+def open_browser(url):
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
@@ -673,11 +709,11 @@ if __name__ == "__main__":
     write_log("INFO", f"Toolkit started on {url} ({PLATFORM}, Python {pyplatform.python_version()})")
     print(f"PC Security Toolkit ({PLATFORM}) running at {url}")
     print("Keep this window open while you use the dashboard. Press Ctrl+C to stop.")
-    try:
-        if not args.no_browser:
-            webbrowser.open(url)
-    except Exception:
-        pass
+    if pyplatform.system() not in ("Darwin", "Linux"):
+        print("This server is for macOS and Linux, and its checks do not work here. On Windows use START HERE Windows.bat.")
+    if not args.no_browser:
+        # A text browser or a slow desktop can hold this call, so it must not hold up the server.
+        threading.Thread(target=open_browser, args=(url,), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

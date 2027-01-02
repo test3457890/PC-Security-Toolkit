@@ -262,6 +262,11 @@ function Test-RussianModelId([string]$Id) {
 }
 
 # The owner's rule: the toolkit never uses Chinese- or Russian-made models.
+# Ollama lists its cloud models next to the local ones. They are named ":cloud" or "-cloud", or carry
+# a remote host or remote model (also after being copied to another name).
+function Test-OllamaCloudModel($Model) {
+    return ([string]$Model.name -match '[:-]cloud$' -or [bool]$Model.remote_host -or [bool]$Model.remote_model)
+}
 function Test-BlockedModelId([string]$Id) { return ((Test-ChineseModelId $Id) -or (Test-RussianModelId $Id)) }
 
 function Get-ModelOrigin([string]$Id) {

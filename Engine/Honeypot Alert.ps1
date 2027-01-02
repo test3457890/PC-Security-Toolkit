@@ -104,7 +104,7 @@ $ai = $null
 try {
     $tags = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2
     $prefs = Read-JsonFile (Join-Path $configDir 'settings.json')
-    $model = Select-ReviewModel @($tags.models | ForEach-Object { [string]$_.name }) $(if ($prefs) { [string]$prefs.aiModel } else { '' })
+    $model = Select-ReviewModel @($tags.models | Where-Object { $_ -and -not (Test-OllamaCloudModel $_) } | ForEach-Object { [string]$_.name }) $(if ($prefs) { [string]$prefs.aiModel } else { '' })
     if ($model) {
         $prompt = "You are a home PC security assistant. A decoy (honeypot) was just touched. In 3 short sentences for a non-expert: how worrying is this, the most likely innocent explanation, and what to do now. Facts: $($verdict.summary) Program path: $($hpEvent.processName). Device address: $($hpEvent.ipAddress)."
         $body = @{ model = $model; prompt = $prompt; stream = $false; options = @{ num_predict = 160 } } | ConvertTo-Json -Compress

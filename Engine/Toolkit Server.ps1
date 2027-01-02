@@ -1224,7 +1224,7 @@ function Get-FamilyStatus {
 
     $dnsProviders = @()
     foreach ($a in @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)) {
-        $servers = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
+        $servers = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses | Where-Object { $_ })
         $prov = ($servers | ForEach-Object { $familyDnsMap[$_] } | Where-Object { $_ } | Select-Object -First 1)
         $dnsProviders += @{ adapter = $a.Name; up = ($a.Status -eq 'Up'); servers = $servers; provider = $(if ($prov) { $prov } else { '' }) }
     }

@@ -302,7 +302,8 @@ def result(os_name, score, findings, controls, startup, listening, outbound, cac
     return {
         "platform": PLATFORM, "hostname": HOST, "user": os.environ.get("USER", "user"), "os": os_name,
         "lastBoot": run_cmd("uptime -p") or run_cmd("uptime | sed 's/.*up //' | cut -d',' -f1") or "Active",
-        "score": max(0, score), "freeGB": free_gb, "totalGB": total_gb, "freePct": free_pct,
+        # A full score would be a false comfort when not one protection could be read.
+        "score": max(0, score) if any(v is not None for v in controls.values()) else None, "freeGB": free_gb, "totalGB": total_gb, "freePct": free_pct,
         "freeRAM": free_ram, "totalRAM": total_ram, "startupItems": startup,
         "listeningPorts": listening, "outboundConns": outbound, "largeDownloads": large_downloads(),
         "caches": caches, "riskyExts": exts, "browserInventory": browser_inventory(), "ifeoHijacks": [], "stickyKeysClean": integrity_ok,
@@ -573,7 +574,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(data)
             elif self.path == "/api/scan":
                 scan = invoke_mac_scan() if IS_MAC else invoke_linux_scan()
-                write_log("INFO", f"Scan finished: score {scan['score']}/100, {len(scan['findings'])} issue(s): " + "; ".join(f"[{f['severity']}] {f['title']}" for f in scan["findings"]))
+                write_log("INFO", f"Scan finished: score {'not available' if scan['score'] is None else str(scan['score']) + '/100'}, {len(scan['findings'])} issue(s): " + "; ".join(f"[{f['severity']}] {f['title']}" for f in scan["findings"]))
                 self.send_json(scan)
             elif self.path == "/api/settings":
                 self.send_json({"theme": "graphite", "platform": PLATFORM, "mode": "guest", "persistence": False, "modification": False})

@@ -153,11 +153,14 @@ function Get-HoneypotHome([string]$ProgramData) {
 # program set up in advance (an extra allow rule, or owning the folder) survives.
 function Get-LockedFolderLines {
     return @(
+        'function Stop-IfLink($Items) { if (@($Items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw ''The folder for the toolkit''''s protected files is, or contains, a link to another place. Nothing was set up. Delete that link, then try again.'' } }',
+        'Stop-IfLink (Get-Item -LiteralPath $dir -Force)',
         '$lockAcl = New-Object Security.AccessControl.DirectorySecurity',
         '$lockAcl.SetAccessRuleProtection($true, $false)',
         'foreach ($r in @(@(''S-1-5-32-544'', ''FullControl''), @(''S-1-5-18'', ''FullControl''), @(''S-1-5-32-545'', ''ReadAndExecute''))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], ''ContainerInherit, ObjectInherit'', ''None'', ''Allow''))) }',
         '$lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-544''))',
         'Set-Acl -LiteralPath $dir -AclObject $lockAcl',
+        'Stop-IfLink (@(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force))',
         'icacls.exe $dir /setowner ''*S-1-5-32-544'' /T /C /Q | Out-Null',
         'if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir ''*'') /reset /T /C /Q | Out-Null }'
     )

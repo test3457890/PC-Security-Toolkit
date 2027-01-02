@@ -73,6 +73,13 @@ class ScanParts(unittest.TestCase):
             for scan in (toolkit.invoke_mac_scan, toolkit.invoke_linux_scan):
                 self.assertEqual(scan()["startupItems"], [])
 
+    def test_no_score_when_no_protection_could_be_read(self):
+        # Found in the Linux containers of the QA workflow: everything unknown, score 100.
+        unknown = toolkit.result("qa", 100, [], {"firewall": None, "encryption": None}, [], [], [], [], [], None)
+        known = toolkit.result("qa", 90, [], {"firewall": False, "encryption": None}, [], [], [], [], [], None)
+        self.assertIsNone(unknown["score"])
+        self.assertEqual(known["score"], 90)
+
     def test_a_download_that_disappears_is_skipped(self):
         with patch.object(toolkit, "list_folder", return_value=["gone.iso"]), \
                 patch.object(toolkit.os.path, "isfile", return_value=True), \

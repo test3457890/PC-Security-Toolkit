@@ -56,6 +56,13 @@ function powershell.exe {
     return 'Mocked child PowerShell.'
 }
 
+# A network adapter without an IPv4 DNS server, as on the hosted Windows test computers.
+function Get-NetAdapter {
+    [CmdletBinding()] param([string]$Name, [switch]$Physical)
+    if (Get-QaFlag 'adapterWithoutDns') { return [pscustomobject]@{ Name = 'QA'; ifIndex = 987654; Status = 'Up' } }
+    NetAdapter\Get-NetAdapter @PSBoundParameters
+}
+
 # Direct tool starts (phone tools, speech, backup readers, the quick hack check).
 function Invoke-Tool([string]$exe, [string]$arguments, [int]$timeoutMs = 8000) {
     Write-QaCall 'Invoke-Tool' @{ file = $exe; args = $arguments }

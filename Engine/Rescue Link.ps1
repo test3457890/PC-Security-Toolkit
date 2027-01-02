@@ -59,7 +59,37 @@ function Say($t, $c = 'Gray') { if (-not $Quiet -and -not $Json) { Write-Host $t
 function Test-IsAdmin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 function Stop-WithError($msg) { if ($Json) { @{ Error = $msg } | ConvertTo-Json } else { Write-Host "  $msg" -ForegroundColor Red }; exit 1 }
 function Save-Json($obj, $path) { New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null; $obj | ConvertTo-Json -Depth 8 | Out-File -LiteralPath $path -Encoding utf8 }
-function Read-State($path) { if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } else { $null } }
+# True only for something made by Administrators, SYSTEM or you. Another account could prepare a folder or file here.
+function Test-OwnFile([string]$Path) {
+    $owner = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    return ($owner -in 'S-1-5-32-544', 'S-1-5-18', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+}
+function Read-State($path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    if (-not (Test-OwnFile $path)) { Stop-WithError "$path was made by another account, so it is not used. Look at it, delete it as administrator, then try again." }
+    return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+}
+# The engine copy runs as SYSTEM, so only Administrators and SYSTEM may change it.
+# Same lines as Get-ScheduleLockLines in "Family Schedule.ps1" (a test keeps them equal).
+function Protect-StateFolder([string]$dir) {
+    $ErrorActionPreference = 'Stop'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    foreach ($item in @(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force)) {
+        if (-not (Test-OwnFile $item.FullName)) { throw "$($item.FullName) was made by another account. Look at it, delete it as administrator, then try again." }
+    }
+    # lock start
+    function Stop-IfLink($Items) { if (@($Items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'The folder for the toolkit''s protected files is, or contains, a link to another place. Nothing was set up. Delete that link, then try again.' } }
+    Stop-IfLink (Get-Item -LiteralPath $dir -Force)
+    $lockAcl = New-Object Security.AccessControl.DirectorySecurity
+    $lockAcl.SetAccessRuleProtection($true, $false)
+    foreach ($r in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow'))) }
+    $lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+    Set-Acl -LiteralPath $dir -AclObject $lockAcl
+    Stop-IfLink (@(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force))
+    icacls.exe $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+    if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null }
+    # lock end
+}
 function Move-ToArchive($path) {
     if (-not (Test-Path -LiteralPath $path)) { return }
     $dest = $path -replace '\.json$', (" closed {0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -160,6 +190,7 @@ function Open-TargetLink {
         if ($a -cne 'LINK') { Say '  Cancelled. Nothing was changed.' 'Yellow'; return }
     }
 
+    try { Protect-StateFolder (Split-Path $StateRoot) } catch { Stop-WithError "$($_.Exception.Message) Nothing was changed." }
     # 1. Record BEFORE changing anything.
     $state = [ordered]@{
         Opened = (Get-Date).ToString('s'); Computer = $env:COMPUTERNAME; ExpiresAt = (Get-Date).AddHours($Hours).ToString('s')
@@ -261,11 +292,14 @@ function Close-TargetLink {
         @{ Test = 'Auto-close task removed'; Pass = (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) },
         @{ Test = "WinRM start type is $($s.WinRM.StartType)"; Pass = ([string](Get-Service WinRM).StartType -eq [string]$s.WinRM.StartType) }
     )
-    Move-ToArchive $TargetState
-    Say ''; Say '== Rescue Link closed ==' 'Cyan'
+    # The record is kept until everything is back, so Undo can be run again.
+    $closed = -not $fail.Count -and -not @($checks | Where-Object { -not $_.Pass }).Count
+    if ($closed) { Move-ToArchive $TargetState }
+    Say ''; Say $(if ($closed) { '== Rescue Link closed ==' } else { '== Rescue Link is NOT fully closed ==' }) $(if ($closed) { 'Cyan' } else { 'Red' })
     $done | ForEach-Object { Say "  done:   $_" 'Green' }
     $fail | ForEach-Object { Say "  FAILED: $_" 'Red' }
     foreach ($c in $checks) { Say ("  {0}  {1}" -f $(if ($c.Pass) { 'PASS' } else { 'FAIL' }), $c.Test) $(if ($c.Pass) { 'Green' } else { 'Red' }) }
+    if (-not $closed) { Say '  Restart this PC, then run -Role Undo again. Until it says closed, unplug the cable.' 'Yellow' }
     return $checks
 }
 

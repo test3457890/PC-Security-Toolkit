@@ -98,6 +98,14 @@ class SavedData(OwnerServerCase):
                 self.assertEqual(file.read_text(encoding="utf-8"), damaged)
         self.assertEqual(self.elevated(), [])
 
+    def test_family_status_works_when_an_adapter_has_no_dns_server(self):
+        # Found by the monkey tester and the hosted Windows jobs of the QA workflow.
+        self.addCleanup(self.server.flags)
+        self.server.flags(adapterWithoutDns=True)
+        status, answer = self.server.get("/api/family-status")
+        self.assertEqual(status, 200)
+        self.assertEqual([(d["adapter"], d["servers"], d["provider"]) for d in answer["dns"]], [("QA", [], "")])
+
     def test_family_pin_still_works_and_survives_a_restart(self):
         file = self.config("family settings.json")
         self.addCleanup(file.unlink, missing_ok=True)

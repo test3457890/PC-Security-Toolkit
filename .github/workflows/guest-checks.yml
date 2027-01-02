@@ -89,6 +89,9 @@ jobs:
       - name: Recovery tests (every Windows change is replaced by a recorder)
         shell: powershell
         run: '& "./Tests/Recovery Tests.ps1"'
+      - name: Protected folder tests for scripts that run as SYSTEM (temp folders only)
+        shell: powershell
+        run: '& "./Tests/System Folder Tests.ps1"'
   chromium-extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15

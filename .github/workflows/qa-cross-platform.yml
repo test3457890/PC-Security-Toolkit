@@ -44,6 +44,12 @@ jobs:
             if ($LASTEXITCODE -or $out -match '\bFAIL\b') { $bad++; "FAIL $n"; $out } else { "PASS $n" }
           }
           if ($bad) { exit 1 }
+      - name: Real folder permissions (this runner is discarded afterwards)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          PCST_DISPOSABLE_WINDOWS: '1'
+        run: '& $env:PCST_QA_SHELL -NoProfile -ExecutionPolicy Bypass -File "Tests/System Folder Tests.ps1"; exit $LASTEXITCODE'
       - name: Owner server, installer and Verified Run regression tests
         if: ${{ !cancelled() }}
         run: |

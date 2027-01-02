@@ -59,13 +59,13 @@ def main():
                 return 1
             port = int(url.rsplit(":", 1)[1].strip("/"))
 
-            def ask(method, path, token=None):
+            def ask(method, path, token=None, body=b"{}"):
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=90)
                 headers = {"Content-Type": "application/json", "Origin": url[:-1]}
                 if token:
                     headers["X-Toolkit-Token"] = token
                 try:
-                    connection.request(method, path, body=b"{}" if method == "POST" else None, headers=headers)
+                    connection.request(method, path, body=body if method == "POST" else None, headers=headers)
                     answer = connection.getresponse()
                     return answer.status, answer.read().decode("utf-8")
                 finally:
@@ -74,8 +74,8 @@ def main():
             token = re.search(r'name="toolkit-token" content="([a-f0-9]+)"', ask("GET", "/")[1]).group(1)
             check(ask("GET", "/api/scan")[0] == 403, "a scan without the page's token is refused")
             status, text = ask("GET", "/api/scan", token)
-            if status == 403:
-                ask("POST", "/api/consent", token)
+            if status == 409:
+                ask("POST", "/api/consent", token, b'{"authorized": true}')
                 status, text = ask("GET", "/api/scan", token)
             check(status == 200, "the scan answers")
             scan = json.loads(text)

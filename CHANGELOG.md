@@ -4,6 +4,16 @@ Scan-only safety preview (based on v3.1 source); not a published v3.2 release.
 
 This record summarizes verified repository development milestones, not necessarily published software releases. Dates follow GitHub commit records. Future entries should distinguish released versions from unreleased work and describe features, fixes, security and known limitations as applicable.
 
+## 2027-01-02 (unreleased, branch `build/qa-64-cross-platform`)
+
+- **Pre-release QA (issue #64).** The whole toolkit was tested while running, on Windows, macOS and Linux. 43 defects were fixed, each described in `Docs/Pre-Release QA/Defect Register.md`. Nothing was released.
+- **Safer changes.** If the safety snapshot cannot be saved, nothing is changed. Recovery restores only what the toolkit tracks, and says so when Windows refuses a step. Verified Run refuses text that the window cannot show truthfully. Scripts that run as SYSTEM are kept in a folder that is locked first.
+- **Honest messages.** Saves, downloads, blocks, open buttons and clean-up now report failures. macOS and Linux show no score when no protection could be read.
+- **Privacy.** The iPhone backup check goes online only if you tick the box for it. Local AI refuses models that run in the cloud. A saved AI key belongs to one address. Wi-Fi names are removed from text for AI and bug reports.
+- **Updates.** A failed update with the one-file installer puts the old version back. The update button no longer replaces program files.
+- **Dashboard.** Readable text in every theme, names for every control, no sideways scrolling in narrow windows, a clear message when the server is not running, and faster repeat scans.
+- **Monkey testers.** `Tests/monkey_api.py` and `Tests/monkey_ui.py` use the real server and page at random, with a seed that repeats a run. A new workflow, `qa-cross-platform.yml`, runs them on Windows 11, Windows Server, macOS (Intel and Apple Silicon) and Linux.
+
 ## 2026-12-17 (unreleased, branch `build/review-fixes-4`)
 
 - **Fourth round of outside-review fixes (small).** *Shredder:* if the read-only mark was cleared and Windows then refused the write, the message no longer says nothing was changed; it says the mark was removed. *Android tools:* every tool file is copied beside its destination and then swapped in, and an old AndroidQF is removed only after the new one is in place, so a failed copy never leaves you without a working version. New tests.

@@ -39,10 +39,11 @@ if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath -match '\\Pow
     $env:PSModulePath = (@([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'), $userModules) | Where-Object { $_ }) -join ';'
 }
 $dashboardName = if ($Mode -eq 'Owner') { 'Live Toolkit.html' } else { 'Guest Dashboard.html' }
-foreach ($required in @('Guest Policy.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Bloatware Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
+foreach ($required in @('Guest Policy.ps1', 'Request Safety.ps1', 'Browser Inventory.ps1', 'Control Details.ps1', 'Diagnostic Bundle.ps1', 'VPN Launchers.ps1', 'VPN Trust.ps1', 'Offline Voice.ps1', 'Launch Policy.ps1', 'Honeypot Policy.ps1', 'Phone Home Policy.ps1', 'Bloatware Policy.ps1', 'Family Schedule.ps1', $dashboardName)) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) { throw "Incomplete toolkit: missing $required. Extract the complete package again." }
 }
 . (Join-Path $PSScriptRoot 'Guest Policy.ps1')
+. (Join-Path $PSScriptRoot 'Request Safety.ps1')
 . (Join-Path $PSScriptRoot 'Browser Inventory.ps1')
 . (Join-Path $PSScriptRoot 'Control Details.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostic Bundle.ps1')
@@ -62,6 +63,8 @@ $script:guestMode = ($Mode -ne 'Owner')
 if (-not $script:guestMode) {
     $vendorVerification = Join-Path $PSScriptRoot 'Vendor Verification.ps1'
     if (Test-Path -LiteralPath $vendorVerification -PathType Leaf) { . $vendorVerification }
+    # Which network this is (Home, School, Work, Public) and which addresses may be blocked.
+    foreach ($library in 'Network Label Library.ps1', 'Defend Library.ps1') { . (Join-Path $PSScriptRoot $library) }
 }
 # Guest requests are tiny JSON objects. Owner Mode sends scripts, saved modules and reports.
 $script:maxBody = if ($script:guestMode) { 4096 } else { 8MB }
@@ -283,10 +286,9 @@ function Start-Elevated([string]$scriptText, [string]$fileName, [string]$label, 
     if ($scriptText.Length -gt 200KB) { return @{ ok = $false; message = 'Script too large.' } }
     $tmp = Join-Path $env:TEMP ("PCST-" + [guid]::NewGuid().ToString('N') + ".ps1")
     $pre = ''
-    if ($snapshot -and $label -and (Test-Path -LiteralPath $recovery)) {
-        $pre = "`$toolkitRecovery = $(Quote-PS $recovery)`r`n" +
-               "Write-Host 'Saving a recovery snapshot first (you can undo this in Recovery Mode)...' -ForegroundColor Cyan`r`n" +
-               "& `$toolkitRecovery -Mode Snapshot -Label $(Quote-PS ('Before ' + $label)) -Quiet | Out-Null`r`n`r`n"
+    if ($snapshot -and $label) {
+        if (-not (Test-Path -LiteralPath $recovery)) { return @{ ok = $false; message = 'Engine\Recovery.ps1 is missing, so no undo snapshot can be saved. Nothing was changed. Extract the complete toolkit again.' } }
+        $pre = Get-SnapshotFirstScript (Quote-PS $recovery) (Quote-PS ('Before ' + $label))
     }
     # Record everything the script prints into the Logs folder, for troubleshooting.
     $runLog = Join-Path $logDir ("run {0} {1}.log" -f (Get-Date -Format 'yyyy-MM-dd HH-mm-ss'), (($label -replace '[^A-Za-z0-9 \-]', '').Trim()))
@@ -317,6 +319,34 @@ function Start-Recovery([string]$mode, [string]$snapshot = '') {
         return @{ ok = $true; message = "Recovery started - click 'Yes' on the Windows prompt and watch the blue window." }
     } catch {
         return @{ ok = $false; message = "Cancelled - Windows permission was not given." }
+    }
+}
+
+# Opens a normal (not administrator) window. $false when Windows did not start it.
+function Open-Window([string]$File, [string]$Arguments) {
+    try {
+        if ($Arguments) { Start-Process $File -ArgumentList $Arguments -ErrorAction Stop } else { Start-Process $File -ErrorAction Stop }
+        return $true
+    } catch { Write-Log 'WARN' "Windows did not open ${File}: $($_.Exception.Message)"; return $false }
+}
+$windowNotOpened = 'Windows did not open the window, so nothing was started. Try again.'
+
+# Startup entries of this Windows user. Names are compared and removed exactly as written, so a
+# name such as * or Tool [x64] is never treated as a search pattern.
+$userRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
+function Get-UserRunNames {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($userRunKey)
+    if (-not $key) { return @() }
+    try { return @($key.GetValueNames()) } finally { $key.Close() }
+}
+function Remove-UserRunValue([string]$name) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($userRunKey, $true)
+    try { $key.DeleteValue($name, $true) } finally { if ($key) { $key.Close() } }
+}
+function Get-MachineRunNames {
+    foreach ($path in 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path)
+        if ($key) { try { $key.GetValueNames() } finally { $key.Close() } }
     }
 }
 
@@ -495,8 +525,7 @@ function Get-PhoneHomeFindings([bool]$Fresh) {
 }
 
 function Write-JsonFile([string]$path, $obj) {
-    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-    $obj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path -Encoding UTF8
+    Write-TextFileSafely $path ($obj | ConvertTo-Json -Depth 8)
 }
 
 # Parent PIN hashing. Version 2 (current): PBKDF2-HMAC-SHA256, 600,000 rounds (OWASP 2023+ guidance).
@@ -586,11 +615,29 @@ function Get-AiTarget($s) {
     return @{ id = $s.provider; name = $p.name; kind = $p.kind; local = $local; base = $base; model = $model; key = (Unprotect-Secret $s.keys[$s.provider]) }
 }
 
-# One HTTPS/HTTP call. Reads the reply as UTF-8 bytes (Windows PowerShell 5.1 otherwise
+# Ollama can list cloud models next to the ones on this PC. Those send the question to ollama.com,
+# so nothing the toolkit calls "local" may use them. Returns the installed models that run here.
+function Get-LocalOllamaModels([int]$timeoutSec = 3) {
+    $tags = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec $timeoutSec -ErrorAction Stop
+    return @($tags.models | Where-Object { $_ -and -not (Test-OllamaCloudModel $_) })
+}
+# '' when a local target really runs on this PC, else the reason it is refused.
+function Get-LocalModelRefusal($t) {
+    if (-not $t.local) { return '' }
+    $cloud = "$($t.model) runs in Ollama's cloud, not on this PC, so it is not used as a local AI. Pick another model in AI settings."
+    if (Test-OllamaCloudModel @{ name = $t.model }) { return $cloud }
+    if ($t.base -notmatch ':11434(/|$)') { return '' }
+    try { $names = @(Get-LocalOllamaModels | ForEach-Object { [string]$_.name }) } catch { return 'Ollama did not answer. Start Ollama, then try again.' }
+    if ($names -notcontains $t.model -and $names -notcontains "$($t.model):latest") { return "$($t.model) is not installed in Ollama on this PC (cloud models are not used). Pick another model in AI settings." }
+    return ''
+}
+
+# One HTTPS/HTTP call. Never follows a redirect, so a key and a question only reach the address
+# that was chosen. Reads the reply as UTF-8 bytes (Windows PowerShell 5.1 otherwise
 # garbles accents and emoji) and returns the provider's own error text on failure.
 function Invoke-AiHttp([string]$method, [string]$url, [hashtable]$headers, $bodyObj, [int]$timeoutSec = 120) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $params = @{ Uri = $url; Method = $method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = $timeoutSec; ErrorAction = 'Stop' }
+    $params = @{ Uri = $url; Method = $method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = $timeoutSec; MaximumRedirection = 0; ErrorAction = 'Stop' }
     if ($null -ne $bodyObj) {
         $params.Body = [Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 12 -Compress))
         $params.ContentType = 'application/json; charset=utf-8'
@@ -623,7 +670,7 @@ function Get-AiScanContext([bool]$redact) {
     $ctx = [ordered]@{
         os = $d.os; score = $d.score; freeDiskGB = $d.freeGB; freeDiskPct = $d.freePct; freeRamGB = $d.freeRAM; totalRamGB = $d.totalRAM
         daysSinceLastUpdate = $d.patchDays; virusDefinitionAgeDays = $d.sigAgeDays; restartPending = $d.pendingReboot
-        wifi = $(if ($d.wifi -and $d.wifi.connected) { @{ security = $d.wifi.auth; name = $d.wifi.ssid } } else { 'not connected' })
+        wifi = $(if ($d.wifi -and $d.wifi.connected) { @{ security = $d.wifi.auth; name = $(if ($redact) { 'WIFI-NAME' } else { $d.wifi.ssid }) } } else { 'not connected' })
         securityControls = $d.controls
         findings = @($d.findings | ForEach-Object { "[$($_.severity)] $($_.title) | suggested fix: $($_.fix)" })
         listeningPorts = @($d.listeningPorts | Select-Object -First 40 | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) $($_.Process)" })
@@ -639,13 +686,14 @@ function Get-AiScanContext([bool]$redact) {
     return $text
 }
 
+# What to hide and what to write instead, in every form the value can take inside JSON.
+function Get-PersonalPairs {
+    $values = @(@($env:USERPROFILE, '%USERPROFILE%'), @($env:COMPUTERNAME, 'THIS-PC'), @($env:USERNAME, 'USER'))
+    if ($script:lastScan -and $script:lastScan.wifi -and $script:lastScan.wifi.ssid) { $values = @(, @([string]$script:lastScan.wifi.ssid, 'WIFI-NAME')) + $values }
+    foreach ($v in $values) { foreach ($form in (Get-RedactionForms $v[0])) { , @($form, $v[1]) } }
+}
 function Hide-PersonalInfo([string]$text) {
-    $pairs = @(
-        @($env:USERPROFILE, '%USERPROFILE%'), @(($env:USERPROFILE -replace '\\', '\\'), '%USERPROFILE%'),
-        @($env:COMPUTERNAME, 'THIS-PC'), @($env:USERNAME, 'USER')
-    )
-    if ($script:lastScan -and $script:lastScan.wifi -and $script:lastScan.wifi.ssid) { $pairs += ,@([string]$script:lastScan.wifi.ssid, 'WIFI-NAME') }
-    foreach ($p in $pairs) { if ($p[0] -and $p[0].Length -ge 3) { $text = [regex]::Replace($text, [regex]::Escape($p[0]), $p[1], 'IgnoreCase') } }
+    foreach ($p in @(Get-PersonalPairs)) { if ($p[0].Length -ge 3) { $text = [regex]::Replace($text, [regex]::Escape($p[0]), $p[1], 'IgnoreCase') } }
     return $text
 }
 
@@ -670,6 +718,8 @@ function Invoke-AiChat($s, [string]$question, $history) {
     if (-not $t.model) { return @{ ok = $false; message = 'Pick a model in AI settings first (click "Load models").' } }
     if (Test-BlockedModelId $t.model) { return @{ ok = $false; message = "$($t.model) is a $(Get-ModelOrigin $t.model)-made model, which this toolkit does not use. Pick another model in AI settings." } }
     if (-not (Test-AiBaseUrl $t.base $t.local)) { return @{ ok = $false; message = 'The AI address is not allowed. Local AIs must be on 127.0.0.1; cloud AIs must use https.' } }
+    $notLocal = Get-LocalModelRefusal $t
+    if ($notLocal) { return @{ ok = $false; message = $notLocal } }
     if (-not $t.local -and -not $t.key) { return @{ ok = $false; message = "No API key saved for $($t.name). Add one in AI settings." } }
     if (-not $t.local -and -not $s.consent[$t.id]) { return @{ ok = $false; message = "Cloud AI is not turned on for $($t.name). Open AI settings and tick the privacy box first." } }
 
@@ -729,6 +779,17 @@ function Get-FolderSizeGB([string]$path) {
 # ------------------------------------------------------------------------------
 # Windows scan
 # ------------------------------------------------------------------------------
+# Windows needs about 8 seconds to list its updates, so the answer is kept for 10 minutes.
+$script:lastPatchRead = $null
+function Get-LastPatchDate {
+    if (-not $script:lastPatchRead -or ((Get-Date) - $script:lastPatchRead.read).TotalMinutes -ge 10) {
+        $patch = Get-CimInstance Win32_QuickFixEngineering | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
+        if (-not $patch) { return $null }   # not read: ask again next time
+        $script:lastPatchRead = @{ read = (Get-Date); installed = [datetime]$patch.InstalledOn }
+    }
+    return $script:lastPatchRead.installed
+}
+
 function Invoke-FastScan {
     $os = Get-CimInstance Win32_OperatingSystem
     $cs = Get-CimInstance Win32_ComputerSystem
@@ -744,7 +805,8 @@ function Invoke-FastScan {
     $llmnr = (Get-ItemProperty "HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient").EnableMulticast
     # NetBIOS: look at every connected adapter so the details can say which one is on and why.
     $nbAdapters = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" -ErrorAction SilentlyContinue)
-    $listen139 = @(Get-NetTCPConnection -LocalPort 139 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.LocalAddress })
+    $tcp = @(Get-NetTCPConnection -ErrorAction SilentlyContinue)   # one slow read, used three times below
+    $listen139 = @($tcp | Where-Object { $_.LocalPort -eq 139 -and "$($_.State)" -eq 'Listen' } | ForEach-Object { [string]$_.LocalAddress })
     $nbReport = Get-NetbiosReport $nbAdapters $listen139
     $wifiNB = switch ($nbReport.status) { 'protected' { 2 } 'exposed' { 0 } default { $null } }
     $ra = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance").fAllowToGetHelp
@@ -770,9 +832,9 @@ function Invoke-FastScan {
     $bitlockerKnown = ($diskReport.status -in @('protected', 'exposed'))
     $secureBoot = Get-ObservedFlag (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
     $sigAge = $mp.AntivirusSignatureAge
-    $lastPatch = Get-CimInstance Win32_QuickFixEngineering | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
+    $lastPatch = Get-LastPatchDate
     $patchDays = $null
-    if ($lastPatch) { $patchDays = [int]((Get-Date) - [datetime]$lastPatch.InstalledOn).TotalDays }
+    if ($lastPatch) { $patchDays = [int]((Get-Date) - $lastPatch).TotalDays }
     $pendingReboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
     $guestOn = [bool](Get-LocalUser -Name 'Guest' -ErrorAction SilentlyContinue).Enabled
     $admins = @(Get-AdminMembers)
@@ -791,11 +853,11 @@ function Invoke-FastScan {
     $procMap = @{}
     Get-Process | ForEach-Object { $procMap[$_.Id] = $_.Name }
 
-    $listening = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
+    $listening = @($tcp | Where-Object { "$($_.State)" -eq 'Listen' -and $_.LocalAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
         @{ LocalAddress = $_.LocalAddress; LocalPort = $_.LocalPort; Process = $(if ($procMap[$_.OwningProcess]) { $procMap[$_.OwningProcess] } else { "System" }) }
     } | Sort-Object { $_.LocalPort } -Unique)
 
-    $outbound = @(Get-NetTCPConnection -State Established | Where-Object { $_.RemoteAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
+    $outbound = @($tcp | Where-Object { "$($_.State)" -eq 'Established' -and $_.RemoteAddress -notin @("127.0.0.1", "::1") } | ForEach-Object {
         @{ RemoteAddress = $_.RemoteAddress; RemotePort = $_.RemotePort; Process = $(if ($procMap[$_.OwningProcess]) { $procMap[$_.OwningProcess] } else { "System" }) }
     } | Sort-Object { $_.Process } -Unique | Select-Object -First 25)
 
@@ -1149,9 +1211,10 @@ $familyDnsMap = @{
 }
 
 function Get-FamilyStatus {
-    $cfg = Read-JsonFile $familyFile
-    $hasPin = [bool]($cfg -and $cfg.pinHash)
-    $locked = ($hasPin -and -not $script:familyUnlocked)
+    $state = Get-FamilyFileState $familyFile
+    $cfg = $state.config
+    $hasPin = [bool]($state.damaged -or ($cfg -and $cfg.pinHash))
+    $locked = [bool](Get-FamilyRefusal $state $script:familyUnlocked)
 
     $hostsText = [IO.File]::ReadAllText((Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'))
     $blockCount = 0
@@ -1161,7 +1224,7 @@ function Get-FamilyStatus {
 
     $dnsProviders = @()
     foreach ($a in @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)) {
-        $servers = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
+        $servers = @((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses | Where-Object { $_ })
         $prov = ($servers | ForEach-Object { $familyDnsMap[$_] } | Where-Object { $_ } | Select-Object -First 1)
         $dnsProviders += @{ adapter = $a.Name; up = ($a.Status -eq 'Up'); servers = $servers; provider = $(if ($prov) { $prov } else { '' }) }
     }
@@ -1199,6 +1262,8 @@ function Get-FamilyStatus {
     return @{
         hasPin = $hasPin
         locked = $locked
+        damaged = $state.damaged
+        message = $(if ($state.damaged) { Get-FamilyRefusal $state $false } else { '' })
         settings = $settings
         hostsBlocked = $blockCount
         dns = $dnsProviders
@@ -1211,7 +1276,8 @@ function Get-FamilyStatus {
 }
 
 function Save-FamilySettings($incoming) {
-    $cfg = Read-JsonFile $familyFile
+    if ($incoming -isnot [System.Management.Automation.PSCustomObject]) { throw 'family settings.json could not be saved. The page sent no settings, so the saved ones were kept.' }
+    $cfg = (Get-FamilyFileState $familyFile).config
     $pinHash = $null; $pinSalt = $null; $pinVer = $null
     if ($cfg) { $pinHash = $cfg.pinHash; $pinSalt = $cfg.pinSalt; $pinVer = $cfg.pinVer }
     $obj = [ordered]@{}
@@ -1260,6 +1326,9 @@ try {
             $hostHeader = $req.Headers['Host']
             if ($hostHeader -notin @("127.0.0.1:$port", "localhost:$port")) { $res.StatusCode = 403; $res.Close(); continue }
 
+            # A HEAD answer may not carry a body, and writing one leaves the caller waiting.
+            if ($method -ceq 'HEAD') { $res.StatusCode = 405; $res.Close(); continue }
+
             if ($path -eq "/" -or $path -eq "/index.html") {
                 $htmlFile = Join-Path $engineDir $dashboardName
                 $content = (Get-Content -LiteralPath $htmlFile -Raw -Encoding UTF8).Replace('%%TOOLKIT-TOKEN%%', $token)
@@ -1285,7 +1354,7 @@ try {
             if ($script:guestMode) {
                 $decision = Get-GuestRequestDecision -Path $path -Method $method -Consented $script:scanConsented
                 if (-not $decision.Allowed) { Send-Json $res @{ ok = $false; code = $decision.Code; message = $decision.Message } $decision.Status; continue }
-            }
+            } elseif (-not (Test-OwnerMethod $path $method)) { Send-Json $res @{ ok = $false; code = 'method_not_allowed'; message = 'POST required.' } 405; continue }
 
             $body = $null
             if ($method -eq 'POST') {
@@ -1481,10 +1550,12 @@ try {
                 '/api/voice-install' {
                     # Opens a visible, normal (not admin) PowerShell window that downloads and checks the files.
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
-                    $vsTools = Join-Path $rootDir 'Tools'; New-Item -ItemType Directory -Path $vsTools -Force | Out-Null
-                    $vsScript = Join-Path $vsTools 'Install offline voice.ps1'
+                    $vsTools = Join-Path $rootDir 'Tools'
+                    # In an installed copy only this folder of Tools can be written without admin rights.
+                    $vsHome = Join-Path $vsTools 'Offline Voice'; New-Item -ItemType Directory -Path $vsHome -Force | Out-Null
+                    $vsScript = Join-Path $vsHome 'Install offline voice.ps1'
                     [IO.File]::WriteAllText($vsScript, (Get-OfflineVoiceInstallScript $vsTools), (New-Object Text.UTF8Encoding($true)))
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$vsScript`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Write-Log 'INFO' 'Offline voice install window opened (owner clicked)'
                     Send-Json $res @{ ok = $true; message = 'A window opened that downloads and checks the voice files. When it says installed, click Check again.' }
                     break
@@ -1551,8 +1622,9 @@ try {
                     $def = Get-VpnDefinition ([string]$body.id)
                     if (-not $def) { Send-Json $res @{ ok = $false; message = 'Unknown VPN.' } 400; break }
                     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-                        Start-Process $def.site -ErrorAction SilentlyContinue
-                        Send-Json $res @{ ok = $true; message = "winget is not on this PC, so the official $($def.name) download page was opened instead." }; break
+                        if (Open-Window $def.site) { Send-Json $res @{ ok = $true; message = "winget is not on this PC, so the official $($def.name) download page was opened instead." } }
+                        else { Send-Json $res @{ ok = $false; message = "winget is not on this PC. Get $($def.name) from $($def.site)" } }
+                        break
                     }
                     Send-Json $res (Start-Elevated (Get-VpnInstallScript $def) "Install $($def.id).ps1" "installing $($def.name)")
                     break
@@ -1568,8 +1640,7 @@ try {
                         New-Item -ItemType Directory -Path $work -Force | Out-Null
                         $outDir = Join-Path $reportsDir 'Diagnostics'
                         New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-                        $pairs = @(@($env:USERPROFILE, '%USERPROFILE%'), @(($env:USERPROFILE -replace '\\', '\\'), '%USERPROFILE%'), @($env:COMPUTERNAME, 'THIS-PC'), @($env:USERNAME, 'USER'))
-                        if ($script:lastScan -and $script:lastScan.wifi -and $script:lastScan.wifi.ssid) { $pairs += ,@([string]$script:lastScan.wifi.ssid, 'WIFI-NAME') }
+                        $pairs = @(Get-PersonalPairs)
                         $clean = { param($t) Get-TailText (Get-RedactedText ([string]$t) $pairs @($token)) }
                         $files = New-Object System.Collections.ArrayList
                         $save = { param($name, $text) [IO.File]::WriteAllText((Join-Path $work $name), (& $clean $text), (New-Object Text.UTF8Encoding($false))); [void]$files.Add($name) }
@@ -1601,7 +1672,7 @@ try {
                         $zip = Join-Path $outDir $zipName
                         Compress-Archive -Path (Join-Path $work '*') -DestinationPath $zip -Force -ErrorAction Stop
                         Write-Log 'INFO' "Diagnostic file created: $zipName ($($files.Count + 1) files)"
-                        if ($body.reveal) { Start-Process explorer.exe -ArgumentList ('/select,"' + $zip + '"') }
+                        if ($body.reveal) { $null = Open-Window 'explorer.exe' ('/select,"' + $zip + '"') }
                         Send-Json $res @{ ok = $true; name = $zipName; folder = 'Reports\Diagnostics'; files = @(@('READ ME - report.txt') + @($files)); sizeKB = [math]::Ceiling((Get-Item -LiteralPath $zip).Length / 1KB); message = "Saved $zipName in Reports\Diagnostics." }
                     } catch {
                         Write-Log 'ERROR' "Diagnostic file failed: $($_.Exception.Message)"
@@ -1665,16 +1736,21 @@ try {
                     $policy = if ($browser -eq 'Edge') { 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallBlocklist' } else { 'HKLM:\SOFTWARE\Policies\Google\Chrome\ExtensionInstallBlocklist' }
                     $folder = if ($browser -eq 'Edge') { "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Extensions\$extId" } else { "$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Extensions\$extId" }
                     $script = @"
-`$ErrorActionPreference = 'SilentlyContinue'
+`$ErrorActionPreference = 'Stop'
 `$p = $(Quote-PS $policy)
-if (-not (Test-Path -LiteralPath `$p)) { New-Item -Path `$p -Force | Out-Null }
-`$existing = @((Get-Item `$p).GetValueNames() | ForEach-Object { (Get-ItemProperty `$p).`$_ })
-if (`$existing -notcontains '$extId') {
-    `$idx = ((Get-Item `$p).ValueCount) + 1
-    Set-ItemProperty `$p -Name "`$idx" -Value '$extId' -Type String -Force
-}
-Remove-Item $(Quote-PS $folder) -Recurse -Force
-Write-Host "Blocked and removed $browser extension $extId. Restart $browser to finish." -ForegroundColor Green
+try {
+    if (-not (Test-Path -LiteralPath `$p)) { New-Item -Path `$p -Force | Out-Null }
+    `$key = Get-Item -LiteralPath `$p
+    `$names = @(`$key.GetValueNames())
+    if (@(`$names | ForEach-Object { `$key.GetValue(`$_) }) -notcontains '$extId') {
+        `$idx = 1; while (`$names -contains "`$idx") { `$idx++ }   # the first free number, so no other entry is replaced
+        Set-ItemProperty -LiteralPath `$p -Name "`$idx" -Value '$extId' -Type String -Force
+    }
+    Write-Host "$browser will no longer load extension $extId. Restart $browser to finish." -ForegroundColor Green
+    if (Test-Path -LiteralPath $(Quote-PS $folder)) {
+        try { Remove-Item -LiteralPath $(Quote-PS $folder) -Recurse -Force } catch { Write-Host "Its files are still in use. Close $browser and $browser removes them itself." -ForegroundColor Yellow }
+    }
+} catch { Write-Host "The extension was NOT blocked: `$(`$_.Exception.Message)" -ForegroundColor Red }
 "@
                     Send-Json $res (Start-Elevated $script "Block Extension $extId.ps1" "blocking extension $extId")
                 }
@@ -1683,8 +1759,10 @@ Write-Host "Blocked and removed $browser extension $extId. Restart $browser to f
                     $p = 0
                     if (-not [int]::TryParse([string]$body.port, [ref]$p) -or $p -lt 1 -or $p -gt 65535) { Send-Json $res @{ ok = $false; message = 'Not a valid port.' }; break }
                     $script = @"
-New-NetFirewallRule -DisplayName "Toolkit Block Public Port $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True -ErrorAction SilentlyContinue | Out-Null
-Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
+try {
+    New-NetFirewallRule -DisplayName "Toolkit Block Public Port $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Block -Profile Public -Enabled True -ErrorAction Stop | Out-Null
+    Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
+} catch { Write-Host "Port $p was NOT blocked: `$(`$_.Exception.Message)" -ForegroundColor Red }
 "@
                     Send-Json $res (Start-Elevated $script "Block Port $p.ps1" "blocking port $p")
                 }
@@ -1692,25 +1770,35 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 '/api/disable-startup' {
                     $name = [string]$body.name
                     if (-not $name) { Send-Json $res @{ ok = $false; message = 'No startup item given.' }; break }
-                    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-                    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $recovery -Mode Snapshot -Label "Before disabling startup $name" -Quiet | Out-Null
-                    $userKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
                     $userStartupDir = [Environment]::GetFolderPath('Startup')
-                    $startupFiles = @(Get-ChildItem -LiteralPath $userStartupDir -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -ieq $name -or $_.Name -ieq $name })
-                    if (Get-ItemProperty -LiteralPath $userKey -Name $name -ErrorAction SilentlyContinue) {
-                        Remove-ItemProperty -LiteralPath $userKey -Name $name -Force
+                    $startupFiles = @(if ($userStartupDir) { Get-ChildItem -LiteralPath $userStartupDir -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -ieq $name -or $_.Name -ieq $name } })
+                    $inUserRun = @(Get-UserRunNames) -contains $name
+                    if ($inUserRun -or $startupFiles.Count -gt 0) {
+                        $snap = [string](& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $recovery -Mode Snapshot -Label "Before disabling startup $($name -replace '[^A-Za-z0-9 .()-]', ' ')" -Quiet | Select-Object -Last 1)
+                        if (-not (Test-SnapshotFile $snap)) { Send-Json $res @{ ok = $false; message = 'The recovery snapshot could not be saved, so nothing was changed. Check free space on the toolkit drive.' }; break }
+                    }
+                    if ($inUserRun) {
+                        try { Remove-UserRunValue $name } catch { Send-Json $res @{ ok = $false; message = "Windows did not allow turning off '$name'. Nothing was changed." }; break }
                         Send-Json $res @{ ok = $true; message = "Disabled startup item '$name'. (Undo it any time in Recovery Mode.)" }
                     } elseif ($startupFiles.Count -gt 0) {
                         $disDir = Join-Path $backupDir 'DisabledStartup'
                         New-Item -ItemType Directory -Path $disDir -Force | Out-Null
-                        foreach ($sf in $startupFiles) {
-                            Move-Item -LiteralPath $sf.FullName -Destination (Join-Path $disDir $sf.Name) -Force
-                        }
+                        try { foreach ($sf in $startupFiles) { Move-Item -LiteralPath $sf.FullName -Destination (Join-Path $disDir $sf.Name) -Force -ErrorAction Stop } }
+                        catch { Send-Json $res @{ ok = $false; message = "'$name' could not be moved out of the Startup folder, so it will still start." }; break }
                         Send-Json $res @{ ok = $true; message = "Moved Startup folder item '$name' to DisabledStartup backup. (Undo in Recovery Mode.)" }
-                    } elseif ((Get-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $name -ErrorAction SilentlyContinue) -or (Get-ItemProperty -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -Name $name -ErrorAction SilentlyContinue)) {
-                        $q = Quote-PS $name
-                        $script = "Remove-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $q -Force -EA 0; Remove-ItemProperty -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -Name $q -Force -EA 0; Write-Host 'Startup item removed.' -ForegroundColor Green"
-                        Send-Json $res (Start-Elevated $script 'Disable Startup.ps1' '')
+                    } elseif (@(Get-MachineRunNames) -contains $name) {
+                        $script = @"
+`$name = $(Quote-PS $name)
+`$removed = 0
+try {
+    foreach (`$path in 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
+        `$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(`$path, `$true)
+        if (`$key) { try { if (`$key.GetValueNames() -contains `$name) { `$key.DeleteValue(`$name); `$removed++ } } finally { `$key.Close() } }
+    }
+    if (`$removed) { Write-Host 'Startup item removed.' -ForegroundColor Green } else { Write-Host 'The startup item was already gone.' -ForegroundColor Yellow }
+} catch { Write-Host "The startup item was NOT removed: `$(`$_.Exception.Message)" -ForegroundColor Red }
+"@
+                        Send-Json $res (Start-Elevated $script 'Disable Startup.ps1' 'disabling a startup item')
                     } else {
                         Send-Json $res @{ ok = $false; message = "'$name' is managed by Windows Task Manager or a system Startup folder. Open Task Manager > Startup apps to turn it off." }
                     }
@@ -1719,22 +1807,25 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 '/api/clean-caches' {
                     $before = [math]::Round((Get-PSDrive C).Free / 1GB, 2)
                     # .cache (Codex runtimes etc.) and ms-playwright are left alone: tools on this PC need them.
+                    $left = 0
                     foreach ($c in @("$env:LOCALAPPDATA\npm-cache", "$env:USERPROFILE\.nuget\packages", "$env:LOCALAPPDATA\Temp")) {
-                        if (Test-Path -LiteralPath $c) { Remove-Item "$c\*" -Recurse -Force -ErrorAction SilentlyContinue }
+                        if (Test-Path -LiteralPath $c) {
+                            Remove-Item "$c\*" -Recurse -Force -ErrorAction SilentlyContinue
+                            $left += @(Get-ChildItem -LiteralPath $c -Force -ErrorAction SilentlyContinue).Count
+                        }
                     }
                     $after = [math]::Round((Get-PSDrive C).Free / 1GB, 2)
-                    Send-Json $res @{ ok = $true; message = "Cleaned safe caches. Free space: $before GB -> $after GB." }
+                    Send-Json $res @{ ok = $true; message = "Cleaned safe caches. Free space: $before GB -> $after GB.$(if ($left) { " $left item(s) are in use or protected and were left alone." })" }
                 }
 
                 '/api/ollama' {
                     try {
-                        $tags = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3
                         # Embedding models (for example nomic-embed-text) cannot chat; skip them.
                         # Use the model picked in AI settings if it is installed, else the newest chat model.
-                        $chatModels = @($tags.models | Where-Object { $_.name -notmatch 'embed' -and -not (Test-BlockedModelId ([string]$_.name)) } | Sort-Object { [string]$_.modified_at } -Descending | ForEach-Object { [string]$_.name })
+                        $chatModels = @(Get-LocalOllamaModels | Where-Object { $_.name -notmatch 'embed' -and -not (Test-BlockedModelId ([string]$_.name)) } | Sort-Object { [string]$_.modified_at } -Descending | ForEach-Object { [string]$_.name })
                         $wanted = [string](Get-AiSettings).model
                         $model = if ($wanted -and $chatModels -contains $wanted) { $wanted } else { $chatModels | Select-Object -First 1 }
-                        if (-not $model) { Send-Json $res @{ ok = $false; answer = ''; message = 'Ollama has no chat model this toolkit uses (Chinese- and Russian-made models are skipped). Run: ollama pull gemma3:1b' }; break }
+                        if (-not $model) { Send-Json $res @{ ok = $false; answer = ''; message = 'Ollama has no chat model this toolkit uses (cloud, Chinese- and Russian-made models are skipped). Run: ollama pull gemma3:1b' }; break }
                         $payload = [Text.Encoding]::UTF8.GetBytes((@{ model = $model; prompt = [string]$body.prompt; stream = $false } | ConvertTo-Json -Compress))
                         $aiRes = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/generate" -Method Post -Body $payload -ContentType 'application/json; charset=utf-8' -TimeoutSec 120
                         $answer = ([regex]::Replace([string]$aiRes.response, '(?s)<think>.*?</think>', '')).Trim()
@@ -1746,31 +1837,33 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                     }
                 }
                 '/api/ios-backup-info' {
-                    $py = Get-Command python -ErrorAction SilentlyContinue
+                    $py = Find-TrustedPython
                     $helper = Join-Path $engineDir 'ios_backup_info.py'
-                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read iPhone backup metadata.' } 400; break }
+                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 from python.org is required to read iPhone backup metadata.' } 400; break }
                     if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { Send-Json $res @{ ok = $false; message = 'Missing Engine\ios_backup_info.py helper.' } 500; break }
                     $iocFile = Join-Path $configDir 'ioc.stix2'
                     $pw = if ($body -and $body.password) { [string]$body.password } else { '' }
                     try {
-                        $raw = ($pw | & $py.Source -I $helper $iocFile 2>&1 | Out-String)
-                        $parsed = $raw | ConvertFrom-Json
-                        if ($null -eq $parsed) { throw "Empty helper output: $raw" }
+                        $online = if ($body -and $body.online -is [bool] -and $body.online) { ' --online' } else { '' }
+                        $run = Invoke-ToolWithInput $py "-I `"$helper`" `"$iocFile`"$online" $pw 120000
+                        $parsed = $run.out | ConvertFrom-Json
+                        if ($null -eq $parsed) { throw "the helper gave no result ($($run.err))" }
                         Send-Json $res $parsed
                     } catch {
                         Send-Json $res @{ ok = $false; message = ("Could not read backup metadata: " + $_.Exception.Message) } 500
                     }
                 }
                 '/api/android-backup-info' {
-                    $py = Get-Command python -ErrorAction SilentlyContinue
+                    $py = Find-TrustedPython
                     $helper = Join-Path $engineDir 'android_backup_info.py'
-                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 is required to read Android bug reports.' } 400; break }
+                    if (-not $py) { Send-Json $res @{ ok = $false; message = 'Python 3 from python.org is required to read Android bug reports.' } 400; break }
                     if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { Send-Json $res @{ ok = $false; message = 'Missing Engine\android_backup_info.py helper.' } 500; break }
                     $customPath = if ($body -and $body.path) { [string]$body.path } else { '' }
+                    if ($customPath -match '["\r\n]') { Send-Json $res @{ ok = $false; message = 'That folder path is not valid.' } 400; break }
                     try {
-                        $raw = (& $py.Source -I $helper $configDir $customPath 2>&1 | Out-String)
-                        $parsed = $raw | ConvertFrom-Json
-                        if ($null -eq $parsed) { throw "Empty helper output: $raw" }
+                        $run = Invoke-ToolWithInput $py "-I `"$helper`" `"$configDir`" `"$($customPath.TrimEnd('\'))`"" '' 120000
+                        $parsed = $run.out | ConvertFrom-Json
+                        if ($null -eq $parsed) { throw "the helper gave no result ($($run.err))" }
                         Send-Json $res $parsed
                     } catch {
                         Send-Json $res @{ ok = $false; message = ("Could not read Android bug report: " + $_.Exception.Message) } 500
@@ -1811,52 +1904,56 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                 }
 
                 '/api/download-tool' {
-                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    # Downloads to a temporary name, checks the vendor's signature while the file is locked, and
+                    # only then keeps and starts it. A copy that was already in Tools stays until that passes.
                     $tool = ([string]$body.tool).ToLowerInvariant()
-                    $toolsDir = Join-Path $root 'Tools'
-                    New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
-                    try {
-                        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-                        if ($tool -eq 'hitmanpro') {
-                            $dest = Join-Path $toolsDir 'HitmanPro_x64.exe'
-                            $url = 'https://download.sophos.com/endpoint/clients/HitmanPro_x64.exe'
-                            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 45
-                            $launch = if (Get-Command Start-VerifiedVendorProcess -ErrorAction SilentlyContinue) { Start-VerifiedVendorProcess -Path $dest -Vendor 'HitmanPro' } else { @{ ok = $false } }
-                            if ($launch.ok) {
-                                Send-Json $res @{ ok = $true; message = "Downloaded & launched HitmanPro (verified Sophos signature: $($launch.organization))." }
-                            } else {
-                                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
-                                Start-Process 'https://www.hitmanpro.com/en-us/downloads' -ErrorAction SilentlyContinue
-                                Send-Json $res @{ ok = $false; message = 'Download signature could not be verified automatically; opened the official HitmanPro download page instead.' }
-                            }
-                        } elseif ($tool -eq 'malwarebytes') {
-                            $dest = Join-Path $toolsDir 'MBSetup.exe'
-                            $url = 'https://www.malwarebytes.com/api/downloads/mb-windows?filename=MBSetup.exe'
-                            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 45
-                            $sig = Get-AuthenticodeSignature -LiteralPath $dest -ErrorAction SilentlyContinue
-                            if ($sig -and $sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'Malwarebytes') {
-                                Start-Process -FilePath $dest -ErrorAction Stop
-                                Send-Json $res @{ ok = $true; message = 'Downloaded & launched verified Malwarebytes installer (Tools\MBSetup.exe).' }
-                            } else {
-                                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
-                                Start-Process 'https://www.malwarebytes.com/for-home/products' -ErrorAction SilentlyContinue
-                                Send-Json $res @{ ok = $false; message = 'Installer signature could not be verified; opened the official Malwarebytes download page instead.' }
-                            }
-                        } else {
-                            Send-Json $res @{ ok = $false; message = 'Unknown tool requested.' } 400
-                        }
-                    } catch {
-                        $fallback = if ($tool -eq 'hitmanpro') { 'https://www.hitmanpro.com/en-us/downloads' } else { 'https://www.malwarebytes.com/for-home/products' }
-                        Start-Process $fallback -ErrorAction SilentlyContinue
-                        Send-Json $res @{ ok = $false; message = "Auto-download failed ($($_.Exception.Message)); opened the official download page instead." }
+                    $info = switch -CaseSensitive ($tool) {
+                        'hitmanpro' { @{ vendor = 'HitmanPro'; file = 'HitmanPro_x64.exe'; url = 'https://download.sophos.com/endpoint/clients/HitmanPro_x64.exe'; page = 'https://www.hitmanpro.com/en-us/downloads' } }
+                        'malwarebytes' { @{ vendor = 'Malwarebytes'; file = 'MBSetup.exe'; url = 'https://www.malwarebytes.com/api/downloads/mb-windows?filename=MBSetup.exe'; page = 'https://www.malwarebytes.com/for-home/products' } }
                     }
+                    if (-not $info) { Send-Json $res @{ ok = $false; message = 'Unknown tool requested.' } 400; break }
+                    $toolsDir = Join-Path $rootDir 'Tools'
+                    $part = Join-Path $toolsDir ("download {0}.exe" -f [guid]::NewGuid().ToString('N'))
+                    $dest = Join-Path $toolsDir $info.file
+                    $check = $null; $step = "$($info.vendor) download failed"
+                    try {
+                        New-Item -ItemType Directory -Path $toolsDir -Force -ErrorAction Stop | Out-Null
+                        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+                        Invoke-WebRequest -Uri $info.url -OutFile $part -UseBasicParsing -TimeoutSec 45 -ErrorAction Stop
+                        $step = "The $($info.vendor) download did not have a valid $($info.vendor) signature, so it was deleted and not started"
+                        $check = Open-VerifiedVendorExecutable -Path $part -Vendor $info.vendor
+                        if (-not $check.ok) { throw $check.reason }
+                        $check.handle.Dispose()
+                        $step = "$($info.vendor) was downloaded but could not be saved in Tools"
+                        [IO.File]::Copy($part, $dest, $true)
+                        # Check the saved copy again and hold it locked until Windows has started it.
+                        $check = Open-VerifiedVendorExecutable -Path $dest -Vendor $info.vendor
+                        if (-not $check.ok) { throw $check.reason }
+                        $step = "$($info.vendor) was downloaded to Tools, but Windows did not start it"
+                        Start-Process -FilePath $dest -ErrorAction Stop
+                        $answer = @{ ok = $true; message = "Downloaded and started $($info.vendor) (signed by $($check.organization))." }
+                    } catch {
+                        Write-Log 'WARN' "${step}: $($_.Exception.Message)"
+                        $page = try { Start-Process $info.page -ErrorAction Stop; 'The official download page was opened instead.' } catch { "Get it from $($info.page)" }
+                        $answer = @{ ok = $false; message = "$step. $page" }
+                    } finally {
+                        if ($check -and $check.handle) { $check.handle.Dispose() }
+                        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+                    }
+                    Send-Json $res $answer
                 }
 
                 '/api/wifi-devices' {
+                    # Looking at other devices is for a network you labelled Home. Checked here, not only in the page.
+                    $network = Get-CurrentNetworkIdentity
+                    if (-not $network -or -not $network.Key) { Send-Json $res @{ ok = $false; message = 'This PC is not on a network it can identify, so there is no Home network to list.'; devices = @() }; break }
+                    $networkLabel = Resolve-NetworkLabel $network.Key (Import-NetworkLabels) $network.Category
+                    if (-not (Test-NetworkFeatureAllowed 'DeviceScan' $networkLabel)) {
+                        Send-Json $res @{ ok = $false; label = $networkLabel; message = "Listing other devices only works on a network you labelled Home. This one counts as $networkLabel. If it is your home network, open WATCH MODE Windows.bat, choose option 7 and label it Home."; devices = @() }; break
+                    }
                     try {
-                        $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
-                        $ifIdx = if ($route) { [int]$route.InterfaceIndex } else { $null }
-                        $gwIp = if ($route) { [string]$route.NextHop } else { '' }
+                        $ifIdx = [int]$network.InterfaceIndex
+                        $gwIp = [string]$network.GatewayIp
                         $localIpObj = if ($null -ne $ifIdx) { Get-NetIPAddress -InterfaceIndex $ifIdx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1 } else { $null }
                         $localIp = if ($localIpObj) { [string]$localIpObj.IPAddress } else { '' }
                         $ouiMap = @{
@@ -1897,18 +1994,25 @@ Write-Host "Blocked inbound TCP port $p on public Wi-Fi." -ForegroundColor Green
                         }
                         Send-Json $res @{ ok = $true; localIp = $localIp; gateway = $gwIp; devices = $devices; count = $devices.Count }
                     } catch {
-                        Send-Json $res @{ ok = $false; message = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"; devices = @() } 500
+                        Write-Log 'ERROR' "wifi-devices: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+                        Send-Json $res @{ ok = $false; message = 'The device list could not be read.'; devices = @() } 500
                     }
                 }
 
                 '/api/block-local-ip' {
                     if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
                     $ip = ([string]$body.ip).Trim()
-                    if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { Send-Json $res @{ ok = $false; message = 'Invalid IPv4 address.' } 400; break }
+                    if ($ip -notmatch '^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$') { Send-Json $res @{ ok = $false; message = 'Invalid IPv4 address.' } 400; break }
+                    $own = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.IPAddress })
+                    $network = Get-CurrentNetworkIdentity
+                    $allowed = Test-BlockableAddress $ip @(if ($network) { [string]$network.GatewayIp }) $own
+                    if (-not $allowed.Ok) { Send-Json $res @{ ok = $false; message = $allowed.Why } 400; break }
                     $script = @"
-New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (In)" -Direction Inbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction SilentlyContinue | Out-Null
-New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (Out)" -Direction Outbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction SilentlyContinue | Out-Null
-Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
+try {
+    New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (In)" -Direction Inbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction Stop | Out-Null
+    New-NetFirewallRule -DisplayName "Toolkit Block LAN Device $ip (Out)" -Direction Outbound -RemoteAddress $ip -Action Block -Profile Any -Enabled True -ErrorAction Stop | Out-Null
+    Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
+} catch { Write-Host "$ip is NOT fully blocked: `$(`$_.Exception.Message)" -ForegroundColor Red }
 "@
                     Send-Json $res (Start-Elevated $script "Block LAN IP $ip.ps1" "blocking LAN device $ip on this PC")
                 }
@@ -1939,42 +2043,18 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                 }
 
                 '/api/update-toolkit' {
-                    if ($script:guestMode) { Send-Json $res @{ ok = $false; message = 'Owner Mode required.' } 403; break }
+                    # The server never replaces its own files. Update Check.ps1 asks first, downloads only a
+                    # published release and checks its SHA-256 before the installer starts.
+                    $updater = Join-Path $engineDir 'Update Check.ps1'
                     try {
-                        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-                        $tmpZip = Join-Path $env:TEMP ("pcst-update-" + [guid]::NewGuid().ToString('N') + ".zip")
-                        $tmpDir = Join-Path $env:TEMP ("pcst-update-" + [guid]::NewGuid().ToString('N'))
-                        $url = 'https://github.com/test3457890/PC-Security-Toolkit/archive/refs/heads/main.zip'
-                        Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 45
-                        Expand-Archive -LiteralPath $tmpZip -DestinationPath $tmpDir -Force
-                        $srcRoot = (Get-ChildItem -LiteralPath $tmpDir -Directory | Select-Object -First 1).FullName
-                        if (-not $srcRoot) { throw 'Downloaded archive had no root folder.' }
-                        $updated = 0
-                        $preserve = @('Config','Reports','Logs','Backups','Recovery','Tools')
-                        foreach ($item in (Get-ChildItem -LiteralPath $srcRoot -Force)) {
-                            if ($item.Name -in $preserve -or $item.Name -like '.git*') { continue }
-                            $dest = Join-Path $root $item.Name
-                            if ($item.PSIsContainer) {
-                                New-Item -ItemType Directory -Path $dest -Force | Out-Null
-                                foreach ($f in (Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force)) {
-                                    $rel = $f.FullName.Substring($item.FullName.Length).TrimStart('\')
-                                    $targetFile = Join-Path $dest $rel
-                                    $targetParent = Split-Path -Parent $targetFile
-                                    if (-not (Test-Path -LiteralPath $targetParent)) { New-Item -ItemType Directory -Path $targetParent -Force | Out-Null }
-                                    Copy-Item -LiteralPath $f.FullName -Destination $targetFile -Force
-                                    $updated++
-                                }
-                            } else {
-                                Copy-Item -LiteralPath $item.FullName -Destination $dest -Force
-                                $updated++
-                            }
+                        if ((Test-Path -LiteralPath (Join-Path $rootDir 'Installer\install.json')) -and (Test-Path -LiteralPath $updater)) {
+                            Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$updater`"" -ErrorAction Stop
+                            Send-Json $res @{ ok = $true; message = 'The update check opened in a new window. It asks before it downloads anything and checks the file before it runs.' }
+                        } else {
+                            Start-Process 'https://github.com/test3457890/PC-Security-Toolkit/releases' -ErrorAction Stop
+                            Send-Json $res @{ ok = $true; message = 'This is a portable copy, so it does not update itself. The releases page was opened; nothing was changed.' }
                         }
-                        Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
-                        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-                        Send-Json $res @{ ok = $true; updatedFiles = $updated; message = "Updated $updated files from GitHub main (Config, Reports, Logs & Tools preserved). Press F5 to reload UI!" }
-                    } catch {
-                        Send-Json $res @{ ok = $false; message = "Update failed: $($_.Exception.Message)" } 500
-                    }
+                    } catch { Send-Json $res @{ ok = $false; message = 'Windows did not open the update check. Nothing was changed.' } }
                 }
 
                 '/api/ai-settings' {
@@ -1995,7 +2075,11 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                             if ($ins.Length -gt 2000) { Send-Json $res @{ ok = $false; message = 'My instructions can be at most 2000 characters.' }; break }
                             $s.instructions = $ins.Trim()
                         }
-                        if ($prov -eq 'custom') { $s.customBase = $custom }
+                        if ($prov -eq 'custom') {
+                            # A key and a privacy choice belong to one address. Moving to another needs both again.
+                            if ($custom -cne $s.customBase) { $s.keys.Remove('custom'); $s.consent.Remove('custom') }
+                            $s.customBase = $custom
+                        }
                         $key = ([string]$body.apiKey).Trim()
                         if ($body.clearKey) { $s.keys.Remove($prov); $s.consent.Remove($prov) }
                         elseif ($key) {
@@ -2019,7 +2103,11 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     $s = Get-AiSettings
                     $prov = [string]$body.provider
                     if ($aiProviders.Contains($prov)) { $s.provider = $prov }
-                    if ($s.provider -eq 'custom' -and $body.customBase) { $s.customBase = ([string]$body.customBase).Trim().TrimEnd('/') }
+                    if ($s.provider -eq 'custom' -and $body.customBase) {
+                        $typedBase = ([string]$body.customBase).Trim().TrimEnd('/')
+                        if ($typedBase -cne $s.customBase) { $s.keys.Remove('custom') }   # the saved key is for the saved address
+                        $s.customBase = $typedBase
+                    }
                     $t = Get-AiTarget $s
                     $typedKey = ([string]$body.apiKey).Trim()
                     if ($typedKey -and $typedKey -match '^[\x21-\x7E]{8,400}$') { $t.key = $typedKey }
@@ -2031,8 +2119,14 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     $r = Invoke-AiHttp 'GET' "$($t.base)/models" $headers $null 20
                     if (-not $r.ok) { Send-Json $res @{ ok = $false; message = "Could not list models: $($r.error)" }; break }
                     $all = @($r.json.data | ForEach-Object { [string]$_.id } | Where-Object { $_ } | Select-Object -First 300)
+                    $cloud = 0
+                    if ($t.local) {
+                        $here = @($all | Where-Object { -not (Test-OllamaCloudModel @{ name = $_ }) })
+                        if ($t.base -match ':11434(/|$)') { try { $installed = @(Get-LocalOllamaModels | ForEach-Object { [string]$_.name }); $here = @($here | Where-Object { $installed -contains $_ }) } catch {} }
+                        $cloud = $all.Count - $here.Count; $all = $here
+                    }
                     $ids = @(Select-AllowedModels $all)
-                    Send-Json $res @{ ok = $true; models = $ids; hiddenChinese = ($all.Count - $ids.Count) }
+                    Send-Json $res @{ ok = $true; models = $ids; hiddenChinese = ($all.Count - $ids.Count); hiddenCloud = $cloud }
                 }
 
                 '/api/ai-chat' {
@@ -2079,9 +2173,10 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                 '/api/save-report' {
                     $html = [string]$body.html
                     if ($html.Length -gt 5MB) { Send-Json $res @{ ok = $false; message = 'Report too large.' }; break }
-                    New-Item -ItemType Directory -Path $reportsDir -Force | Out-Null
-                    $file = Join-Path $reportsDir ("{0} report {1}.html" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyy-MM-dd HH-mm'))
-                    Set-Content -LiteralPath $file -Value $html -Encoding UTF8
+                    $stem = "{0} report {1}" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyy-MM-dd HH-mm')
+                    $file = Join-Path $reportsDir "$stem.html"
+                    for ($n = 2; Test-Path -LiteralPath $file; $n++) { $file = Join-Path $reportsDir "$stem ($n).html" }
+                    Write-TextFileSafely $file $html
                     Send-Json $res @{ ok = $true; message = "Report saved to the USB: Reports\$([IO.Path]::GetFileName($file))" }
                 }
 
@@ -2150,8 +2245,9 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
 
                 '/api/open' {
                     $what = [string]$body.what
-                    $known = $true
-                    switch ($what) {
+                    $known = $true; $opened = $true
+                    $oldPreference = $ErrorActionPreference; $ErrorActionPreference = 'Stop'
+                    try { switch ($what) {
                         'cleanmgr'      { Start-Process cleanmgr.exe }
                         'security'      { Start-Process 'windowsdefender:' }
                         'update'        { Start-Process 'ms-settings:windowsupdate' }
@@ -2169,8 +2265,10 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                         'android-tools' { foreach ($sub in 'adb', 'androidqf') { New-Item -ItemType Directory -Path (Join-Path $rootDir "Tools\$sub") -Force | Out-Null }; Start-Process explorer.exe "`"$(Join-Path $rootDir 'Tools')`"" }
                         'ipad-tools'    { $d = Join-Path $rootDir 'Tools\libimobiledevice'; New-Item -ItemType Directory -Path $d -Force | Out-Null; Start-Process explorer.exe "`"$d`"" }
                         default         { $known = $false }
-                    }
-                    if ($known) { Send-Json $res @{ ok = $true; message = 'Opened.' } } else { Send-Json $res @{ ok = $false; message = 'Unknown item.' } }
+                    } } catch { $opened = $false; Write-Log 'WARN' "open ${what}: $($_.Exception.Message)" } finally { $ErrorActionPreference = $oldPreference }
+                    if (-not $known) { Send-Json $res @{ ok = $false; message = 'Unknown item.' } }
+                    elseif (-not $opened) { Send-Json $res @{ ok = $false; message = 'Windows could not open that. Try it from the Start menu.' } }
+                    else { Send-Json $res @{ ok = $true; message = 'Opened.' } }
                 }
 
                 '/api/mobile-scan' {
@@ -2213,7 +2311,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                             if (-not $t) { Send-Json $res @{ ok = $false; message = 'idevicebackup2.exe is not in Tools\libimobiledevice.' }; break }
                             $dest = Join-Path $rootDir 'Backups\iPad and iPhone'
                             New-Item -ItemType Directory -Path $dest -Force | Out-Null
-                            Start-Process cmd.exe -ArgumentList "/k `"`"$t`" $u backup --full `"$dest`"`""
+                            if (-not (Open-Window 'cmd.exe' "/k `"`"$t`" $u backup --full `"$dest`"`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                             Send-Json $res @{ ok = $true; message = "Backup started in a new window. Keep the device plugged in and unlocked. Saving to Backups\iPad and iPhone on the USB." }
                         }
                         'uninstall' {
@@ -2231,7 +2329,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     # Amnesty International's Mobile Verification Toolkit (MVT) inside WSL.
                     $checker = Join-Path $engineDir 'Apple Spyware Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Apple Spyware Check.ps1 is missing from the Engine folder.' }; break }
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Send-Json $res @{ ok = $true; message = 'The spyware check opened in a new window. Follow the steps there.' }
                 }
 
@@ -2240,7 +2338,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     # through the RUN window as administrator so it can read the Security log.
                     $checker = Join-Path $engineDir 'Hack Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Hack Check.ps1 is missing from the Engine folder.' }; break }
-                    $days = 30; if ([int]$body.days -in 7, 30, 90) { $days = [int]$body.days }
+                    $days = 30; if ([string]$body.days -in '7', '30', '90') { $days = [int][string]$body.days }
                     if ($body.deep) {
                         $outFile = Join-Path $reportsDir 'Was I hacked - latest deep check.json'
                         $code = [IO.File]::ReadAllText($checker)
@@ -2273,7 +2371,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     # own phone over USB debugging, then MVT checks it inside WSL.
                     $checker = Join-Path $engineDir 'Android Spyware Check.ps1'
                     if (-not (Test-Path -LiteralPath $checker)) { Send-Json $res @{ ok = $false; message = 'Android Spyware Check.ps1 is missing from the Engine folder.' }; break }
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`""
+                    if (-not (Open-Window 'powershell.exe' "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$checker`" -ToolkitRoot `"$rootDir`"")) { Send-Json $res @{ ok = $false; message = $windowNotOpened }; break }
                     Send-Json $res @{ ok = $true; message = 'The Android spyware check opened in a new window. Follow the steps there.' }
                 }
 
@@ -2281,7 +2379,9 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                 '/api/family-status' { Send-Json $res (Get-FamilyStatus) }
 
                 '/api/family-unlock' {
-                    $cfg = Read-JsonFile $familyFile
+                    $state = Get-FamilyFileState $familyFile
+                    if ($state.damaged) { Send-Json $res @{ ok = $false; message = (Get-FamilyRefusal $state $false) }; break }
+                    $cfg = $state.config
                     if (-not ($cfg -and $cfg.pinHash)) { $script:familyUnlocked = $true; Send-Json $res @{ ok = $true }; break }
                     $wait = 0; if ($script:pinLockUntil -gt (Get-Date)) { $wait = [int][Math]::Ceiling(($script:pinLockUntil - (Get-Date)).TotalSeconds) }
                     if ($wait -gt 0) { Send-Json $res @{ ok = $false; message = "Too many wrong PINs. Try again in $wait seconds." }; break }
@@ -2292,7 +2392,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                             # Quietly upgrade an old-style PIN hash to the stronger version 2.
                             $obj = [ordered]@{}; foreach ($p in $cfg.PSObject.Properties) { $obj[$p.Name] = $p.Value }
                             $rec = New-PinRecord ([string]$body.pin); foreach ($k in $rec.Keys) { $obj[$k] = $rec[$k] }
-                            Write-JsonFile $familyFile $obj
+                            try { Write-JsonFile $familyFile $obj } catch { Write-Log 'WARN' "The stronger PIN record was not saved: $($_.Exception.Message)" }
                         }
                         Send-Json $res @{ ok = $true }
                     } else {
@@ -2305,9 +2405,10 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                 '/api/family-lock' { $script:familyUnlocked = $false; Send-Json $res @{ ok = $true } }
 
                 '/api/family-pin' {
-                    $cfg = Read-JsonFile $familyFile
-                    $hasPin = [bool]($cfg -and $cfg.pinHash)
-                    if ($hasPin -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Unlock first.' }; break }
+                    $state = Get-FamilyFileState $familyFile
+                    $refusal = Get-FamilyRefusal $state $script:familyUnlocked
+                    if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
+                    $cfg = $state.config
                     $pin = [string]$body.pin
                     if ($pin -notmatch '^\d{4,8}$') { Send-Json $res @{ ok = $false; message = 'Use 4 to 8 numbers.' }; break }
                     $obj = [ordered]@{}
@@ -2319,25 +2420,30 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                 }
 
                 '/api/family-save' {
-                    $cfg = Read-JsonFile $familyFile
-                    if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }
+                    $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
+                    if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
+                    if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
                     Save-FamilySettings $body.settings
                     Send-Json $res @{ ok = $true; message = 'Family settings saved to the USB.' }
                 }
 
                 '/api/family-apply' {
-                    $cfg = Read-JsonFile $familyFile
-                    if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }
+                    $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
+                    if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
+                    if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
                     Save-FamilySettings $body.settings
                     Send-Json $res (Start-Elevated ([string]$body.script) 'PC Security Toolkit Family Plan.ps1' 'Family Plan')
                 }
 
                 '/api/family-schedules' {
-                    $cfg = Read-JsonFile $familyFile
-                    if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }
+                    $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
+                    if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
                     $v = Test-FamilySchedules @($body.schedules)
                     if (-not $v.ok) { Send-Json $res @{ ok = $false; message = $v.message }; break }
-                    if ($body.settings) { Save-FamilySettings $body.settings }
+                    if ($null -ne $body.settings) {
+                        if ($body.settings -isnot [System.Management.Automation.PSCustomObject]) { Send-Json $res @{ ok = $false; message = 'The page sent no Family Plan settings, so nothing was changed.' } 400; break }
+                        Save-FamilySettings $body.settings
+                    }
                     $lib = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Family Schedule.ps1'))
                     Send-Json $res (Start-Elevated (Get-ScheduleInstallScript $v.schedules $lib) 'Family schedules.ps1' 'Family Plan schedules')
                     break
@@ -2369,8 +2475,8 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     break
                 }
                 '/api/family-remove' {
-                    $cfg = Read-JsonFile $familyFile
-                    if ($cfg -and $cfg.pinHash -and -not $script:familyUnlocked) { Send-Json $res @{ ok = $false; message = 'Enter the parent PIN first.' }; break }
+                    $refusal = Get-FamilyRefusal (Get-FamilyFileState $familyFile) $script:familyUnlocked
+                    if ($refusal) { Send-Json $res @{ ok = $false; message = $refusal }; break }
                     Send-Json $res (Start-Recovery 'RemoveFamily')
                 }
 
@@ -2392,7 +2498,7 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     $label = ([string]$body.label -replace '[^A-Za-z0-9 \-\.\(\)]', '').Trim()
                     if (-not $label) { $label = 'Manual snapshot' }
                     $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $recovery -Mode Snapshot -Label $label -Quiet
-                    $ok = ($out -and (Test-Path -LiteralPath ([string]($out | Select-Object -Last 1))))
+                    $ok = Test-SnapshotFile ([string]($out | Select-Object -Last 1))
                     Send-Json $res @{ ok = $ok; message = $(if ($ok) { "Snapshot saved: $label" } else { 'Snapshot failed.' }) }
                 }
 
@@ -2401,7 +2507,9 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
                     $full = Join-Path $backupDir $file
                     if ($file -notmatch '^[^\\/:*?"<>|]+\.json$' -or -not (Test-Path -LiteralPath $full)) { Send-Json $res @{ ok = $false; output = 'Snapshot not found.' }; break }
                     $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $recovery -Mode Restore -DryRun -SnapshotPath $full 2>&1
-                    Send-Json $res @{ ok = $true; output = (($out | ForEach-Object { "$_" }) -join "`n") }
+                    $text = ($out | ForEach-Object { "$_" }) -join "`n"
+                    $ok = ($LASTEXITCODE -eq 0 -and $text.Trim())
+                    Send-Json $res @{ ok = [bool]$ok; output = $(if ($ok) { $text } else { "The preview did not finish, so do not rely on it.`n$text" }) }
                 }
 
                 '/api/recovery-action' {
@@ -2434,7 +2542,9 @@ Write-Host "Blocked all traffic between this PC and $ip." -ForegroundColor Green
             }
         } catch {
             Write-Log 'ERROR' "$path failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
-            try { Send-Json $res @{ ok = $false; message = 'Scan or request failed. No current result is available. Check device permissions and try again.' } 500 } catch {}
+            # Our own "could not be saved" messages are safe to show; other errors stay in the log.
+            $reason = if ($_.Exception.Message -match '^[\w .-]+ could not be saved\. ') { $_.Exception.Message } else { 'Scan or request failed. No current result is available. Check device permissions and try again.' }
+            try { Send-Json $res @{ ok = $false; message = $reason } 500 } catch { try { $res.Abort() } catch {} }
         }
     }
 } finally {

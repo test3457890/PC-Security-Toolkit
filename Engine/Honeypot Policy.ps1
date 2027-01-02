@@ -153,11 +153,14 @@ function Get-HoneypotHome([string]$ProgramData) {
 # program set up in advance (an extra allow rule, or owning the folder) survives.
 function Get-LockedFolderLines {
     return @(
+        'function Stop-IfLink($Items) { if (@($Items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw ''The folder for the toolkit''''s protected files is, or contains, a link to another place. Nothing was set up. Delete that link, then try again.'' } }',
+        'Stop-IfLink (Get-Item -LiteralPath $dir -Force)',
         '$lockAcl = New-Object Security.AccessControl.DirectorySecurity',
         '$lockAcl.SetAccessRuleProtection($true, $false)',
         'foreach ($r in @(@(''S-1-5-32-544'', ''FullControl''), @(''S-1-5-18'', ''FullControl''), @(''S-1-5-32-545'', ''ReadAndExecute''))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], ''ContainerInherit, ObjectInherit'', ''None'', ''Allow''))) }',
         '$lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-544''))',
         'Set-Acl -LiteralPath $dir -AclObject $lockAcl',
+        'Stop-IfLink (@(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force))',
         'icacls.exe $dir /setowner ''*S-1-5-32-544'' /T /C /Q | Out-Null',
         'if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir ''*'') /reset /T /C /Q | Out-Null }'
     )
@@ -230,7 +233,11 @@ function Get-HoneypotSetupScript($Paths) {
     $L += ''
     $L += '# 3. Decoy saved password in the registry, audited for reading'
     $L += "`$regPath = 'HKCU:\$script:DecoyRegistrySubkey'"
-    $L += 'New-Item -Path $regPath -Force | Out-Null'
+    $L += '$regOwn = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue'
+    $L += 'if ((Test-Path -Path $regPath) -and $regOwn.ProxyPassword -ne ''decoy-not-a-real-password'') {'
+    $L += '    Write-Host ''You already have a PuTTY session with the decoy name, so it was left alone and no registry decoy was placed.'' -ForegroundColor Yellow'
+    $L += '} else {'
+    $L += 'if (-not (Test-Path -Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }'
     $L += 'Set-ItemProperty -Path $regPath -Name HostName -Value ''prod-db-01.internal'' -Force'
     $L += 'Set-ItemProperty -Path $regPath -Name UserName -Value ''dbadmin'' -Force'
     $L += 'Set-ItemProperty -Path $regPath -Name ProxyPassword -Value ''decoy-not-a-real-password'' -Force'
@@ -238,6 +245,7 @@ function Get-HoneypotSetupScript($Paths) {
     $L += '$racl.AddAuditRule((New-Object Security.AccessControl.RegistryAuditRule(''Everyone'', ''QueryValues'', ''None'', ''None'', ''Success'')))'
     $L += 'Set-Acl -Path $regPath -AclObject $racl'
     $L += '$state.registry = $regPath'
+    $L += '}'
     $L += ''
     $L += '# 4. Decoy account: disabled, long random password nobody knows'
     $L += "if (-not (Get-LocalUser -Name '$script:DecoyAccount' -ErrorAction SilentlyContinue)) {"

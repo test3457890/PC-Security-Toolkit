@@ -15,8 +15,8 @@
   :root, [data-theme="midnight"] {
     --bg:#0b1120; --card:#162033; --panel:rgba(2,6,23,.45); --border:#2a3950;
     --text:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --accent-ink:#0f172a; --accent-soft:rgba(56,189,248,.16);
-    --green:#22c55e; --green-ink:#052e16; --amber:#f59e0b; --amber-ink:#451a03; --red:#ef4444; --red-ink:#fff; --orange:#f97316;
-    --ok-text:#4ade80; --bad-text:#f87171; --ok-soft:rgba(34,197,94,.2); --bad-soft:rgba(239,68,68,.2);
+    --green:#22c55e; --green-ink:#052e16; --amber:#f59e0b; --amber-ink:#451a03; --red:#ef4444; --red-ink:#210404; --orange:#f97316;
+    --ok-text:#4ade80; --bad-text:#f87171; --warn-text:var(--amber); --ok-soft:rgba(34,197,94,.2); --bad-soft:rgba(239,68,68,.2);
     --code-bg:#020617; --code-text:#e2e8f0; --sec:#334155; --sec-ink:#f8fafc; --chip:#1e293b; --backdrop:rgba(2,6,23,.78);
     --font:'Segoe UI', system-ui, sans-serif; --mono:Consolas, 'Cascadia Mono', monospace; --head-font:var(--font);
     --radius:12px; --radius-sm:8px; --glow:none; --bw:1px; color-scheme: dark;
@@ -32,16 +32,16 @@
   }
   [data-theme="light"] {
     --bg:#f4f6fb; --card:#ffffff; --panel:#eef2f7; --border:#cbd5e1;
-    --text:#0f172a; --muted:#475569; --accent:#0369a1; --accent-ink:#fff; --accent-soft:rgba(3,105,161,.12);
+    --text:#0f172a; --muted:#475569; --accent:#075985; --accent-ink:#fff; --accent-soft:rgba(3,105,161,.12);
     --green:#15803d; --green-ink:#fff; --amber:#b45309; --amber-ink:#fff; --red:#b91c1c; --red-ink:#fff; --orange:#c2410c;
-    --ok-text:#15803d; --bad-text:#b91c1c; --ok-soft:rgba(21,128,61,.12); --bad-soft:rgba(185,28,28,.1);
+    --ok-text:#166534; --bad-text:#b91c1c; --ok-soft:rgba(21,128,61,.12); --bad-soft:rgba(185,28,28,.1);
     --code-bg:#0f172a; --code-text:#e2e8f0; --sec:#e2e8f0; --sec-ink:#0f172a; --chip:#e2e8f0; --backdrop:rgba(15,23,42,.45);
     color-scheme: light;
   }
   [data-theme="cyberpunk"] {
     --bg:#120826; --card:#1f113d; --panel:#28174c; --border:#6d42b8;
-    --text:#f8f2ff; --muted:#d4c2ef; --accent:#e11d74; --accent-ink:#ffffff; --accent-soft:rgba(225,29,116,.22);
-    --green:#06b6d4; --green-ink:#041821; --amber:#facc15; --amber-ink:#1c1400; --red:#f43f5e; --red-ink:#fff; --orange:#fb923c;
+    --text:#f8f2ff; --muted:#d4c2ef; --accent:#ff6aa9; --accent-ink:#1f0616; --accent-soft:rgba(225,29,116,.22);
+    --green:#06b6d4; --green-ink:#041821; --amber:#facc15; --amber-ink:#1c1400; --red:#f43f5e; --red-ink:#1a0208; --orange:#fb923c;
     --ok-text:#38e8ff; --bad-text:#ff85a8; --ok-soft:rgba(6,182,212,.18); --bad-soft:rgba(244,63,94,.2);
     --code-bg:#0b0419; --code-text:#e0f7ff; --sec:#321b63; --sec-ink:#ffffff; --chip:#2a1752; --backdrop:rgba(10,4,24,.85);
     --head-font:'Segoe UI', system-ui, sans-serif; --radius:6px; --radius-sm:4px; --glow:none;
@@ -74,9 +74,9 @@
   }
   [data-theme="graphite"] {
     --bg:#232427; --card:#2c2d30; --panel:#323336; --border:#3d3f43;
-    --text:#dcdee1; --muted:#a7aab0; --accent:#7fb2e5; --accent-ink:#10161d; --accent-soft:rgba(79,141,204,.22);
+    --text:#dcdee1; --muted:#b2b5bb; --accent:#8abbec; --accent-ink:#10161d; --accent-soft:rgba(79,141,204,.22);
     --green:#5aa36f; --green-ink:#0b1a10; --amber:#d9a441; --amber-ink:#241803; --red:#c4513f; --red-ink:#fff; --orange:#d9813a;
-    --ok-text:#7cc68a; --bad-text:#f08a7a; --ok-soft:rgba(90,163,111,.18); --bad-soft:rgba(208,97,79,.2);
+    --ok-text:#7cc68a; --bad-text:#f59687; --ok-soft:rgba(90,163,111,.18); --bad-soft:rgba(208,97,79,.2);
     --code-bg:#1a1b1d; --code-text:#d4d6d9; --sec:#38393c; --sec-ink:#dcdee1; --chip:#303134; --backdrop:rgba(16,17,19,.8);
     --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
     --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
@@ -91,7 +91,7 @@
     --bg:#0e4a88; --card:#ffffff; --panel:#f5f8fc; --border:#c3d3e5;
     --text:#1e1e1e; --muted:#5b6b80; --accent:#1c63b7; --accent-ink:#fff; --accent-soft:#dcebfc;
     --green:#06b025; --green-ink:#fff; --amber:#e9a514; --amber-ink:#2d1d00; --red:#d0311f; --red-ink:#fff; --orange:#d2691e;
-    --ok-text:#11772a; --bad-text:#b3261e; --ok-soft:#e1f5e4; --bad-soft:#fbe4e1;
+    --ok-text:#11772a; --bad-text:#b3261e; --warn-text:#8a5a00; --ok-soft:#e1f5e4; --bad-soft:#fbe4e1;
     --code-bg:#ffffff; --code-text:#1e1e1e; --sec:#e8e8e8; --sec-ink:#000; --chip:#f1f5fa; --backdrop:rgba(6,24,48,.55);
     --font:'Segoe UI', Tahoma, system-ui, sans-serif; --head-font:var(--font);
     --radius:7px; --radius-sm:3px; --glow:none; --bw:1px;
@@ -103,7 +103,7 @@
     --bg:#f3f4f6; --card:#fff; --panel:#f5f6f8; --border:#d7dce3;
     --text:#20242b; --muted:#515c6a; --accent:#1f5b94; --accent-ink:#fff; --accent-soft:#e1edf9;
     --green:#247547; --green-ink:#fff; --amber:#f0c36d; --amber-ink:#422800; --red:#a8372a; --red-ink:#fff; --orange:#8a490d;
-    --ok-text:#205e3b; --bad-text:#9d3226; --ok-soft:#e1f2e7; --bad-soft:#fce8e4;
+    --ok-text:#205e3b; --bad-text:#9d3226; --warn-text:#7a4b06; --ok-soft:#e1f2e7; --bad-soft:#fce8e4;
     --code-bg:#edf0f3; --code-text:#263342; --sec:#eef0f3; --sec-ink:#20242b; --chip:#eef0f3; --backdrop:rgba(29,36,46,.55);
     --font:'Segoe UI', system-ui, sans-serif; --head-font:var(--font);
     --radius:3px; --radius-sm:2px; --glow:none; --bw:1px;
@@ -143,8 +143,9 @@
   .card h3 { margin: 14px 0 8px; font-size: 0.95rem; }
   .h-left { display: flex; align-items: center; gap: 8px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-2 > *, .grid-3 > * { min-width: 0; }  /* long words and tables scroll or wrap inside their card */
   .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
-  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } .card { overflow-wrap: anywhere; } }
   .muted { color: var(--muted); } .small { font-size: 0.8rem; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .table-wrap { overflow-x: auto; }
@@ -355,6 +356,8 @@
   [data-theme="aero"] .tab-btn { background: transparent; border: 1px solid transparent; border-radius: 4px; color: #fff; font-weight: 400; text-shadow: 0 1px 2px rgba(0,0,0,.7); padding: 7px 12px; }
   [data-theme="aero"] .tab-btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.1) 50%, rgba(255,255,255,.02) 51%, rgba(255,255,255,.14)); border-color: rgba(255,255,255,.45); }
   [data-theme="aero"] .tab-btn.active { color: #fff; background: linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.18) 50%, rgba(255,255,255,.06) 51%, rgba(140,205,255,.45) 100%); border-color: rgba(255,255,255,.75); box-shadow: inset 0 0 10px rgba(170,225,255,.65), 0 0 6px rgba(120,200,255,.5); }
+[data-theme="aero"] .card .tab-btn { color: var(--text); text-shadow: none; border-color: var(--border); }
+[data-theme="aero"] .card .tab-btn.active { color: #0d3f78; background: var(--accent-soft); border-color: var(--accent); }
   /* Cards look like Aero windows: glass title bar, white inside */
   [data-theme="aero"] .card { background: #fff; border: 1px solid rgba(10,30,60,.75); border-radius: 7px; padding: 12px 14px 14px; margin-bottom: 12px; box-shadow: 0 0 0 4px rgba(150,195,240,.5), 0 0 0 5px rgba(10,30,60,.4), 0 10px 26px rgba(0,0,0,.4); }
   [data-theme="aero"] .card h2 { margin: -12px -14px 12px; padding: 7px 14px; border-radius: 6px 6px 0 0; border-bottom: 1px solid #a9c2de; background: linear-gradient(180deg, #e9f3fd 0%, #d6e8fa 48%, #c4dcf5 50%, #cfe3f8 100%); color: var(--a-title); font-size: .98rem; font-weight: 400; text-shadow: 0 0 8px #fff, 0 0 2px #fff; }
@@ -605,7 +608,7 @@
             <button class="btn btn-sec btn-sm" id="btnOpenRouter" style="display:none;" onclick="openRouterAdmin()">🌐 Router Admin (Kick / Block)</button>
           </span>
         </h2>
-        <p class="small muted" style="margin-top:0;">Lists devices active on your local Wi-Fi/router. To kick an unknown device off your Wi-Fi cleanly, use your router's admin page; you can also block any LAN IP from reaching <em>this</em> PC.</p>
+        <p class="small muted" style="margin-top:0;">Works only on a network you labelled Home (WATCH MODE Windows.bat, option 7). Lists devices this PC has already seen there. To kick an unknown device off your Wi-Fi cleanly, use your router's admin page; you can also block any LAN IP from reaching <em>this</em> PC.</p>
         <div id="wifiDevicesBox"><p class="small muted">Click <b>Scan Wi-Fi Devices</b> to discover who is on your network.</p></div>
       </div>
       <div class="card">
@@ -680,8 +683,8 @@
           <label class="opt-item"><input type="checkbox" id="disableRemote" checked onchange="generate()"><span><span class="opt-label">Disable Remote Assistance, RDP, WinRM & LMS <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_remote')">i</button></span></span></label>
           <label class="opt-item"><input type="checkbox" id="disableGuest" checked onchange="generate()"><span><span class="opt-label">Disable the Guest Account</span></span></label>
           <label class="opt-item"><input type="checkbox" id="doSvcHttp" checked onchange="generate()"><span><span class="opt-label">Stop Windows Update P2P Sharing <button class="info-btn" onclick="event.preventDefault();showInfo('ctrl_dosvc')">i</button></span></span></label>
-          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
-          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="screenLock" checked onchange="generate()"><span><span class="opt-label">Auto Screen Lock</span><span class="opt-sub">After <input type="number" id="lockBattery" aria-label="Minutes before the screen locks on battery" class="param-in" min="1" max="240" value="10" oninput="generate()"> min on battery, <input type="number" id="lockPlugged" aria-label="Minutes before the screen locks when plugged in" class="param-in" min="1" max="240" value="15" oninput="generate()"> min plugged in</span></span></label>
+          <label class="opt-item"><input type="checkbox" id="blockPublicPorts" checked onchange="generate()"><span><span class="opt-label">Block Ports on Public Wi-Fi</span><span class="opt-sub">Ports: <input type="text" id="publicPorts" aria-label="Ports to block on public Wi-Fi" class="param-in" style="width:140px" value="3306, 5040" oninput="generate()"> (3306 = MySQL, 5040 = CDP)</span></span></label>
           <label class="opt-item"><input type="checkbox" id="dbManual" checked onchange="generate()"><span><span class="opt-label">Set MySQL, SQL Server & Maps services to Manual</span></span></label>
           <label class="opt-item"><input type="checkbox" id="browserPolicy" checked onchange="generate()"><span><span class="opt-label">Disable Edge/Chrome Password Manager & Background Mode</span></span></label>
           <label class="opt-item"><input type="checkbox" id="filmoraLockdown" onchange="generate()"><span><span class="opt-label">Wondershare Filmora Offline Isolation (If Installed)</span></span></label>
@@ -768,6 +771,7 @@
             <input type="password" id="iosBackupPw" placeholder="Optional: backup password for deep Manifest.db check (never saved)" style="flex:1;min-width:220px;" autocomplete="off" onkeydown="if(event.key==='Enter') inspectLocalIosBackup()">
             <button class="btn btn-sec btn-sm" type="button" onclick="const i=$('iosBackupPw'); i.type=(i.type==='password'?'text':'password');">👁️ Show</button>
           </div>
+          <label class="small" style="display:block;margin-bottom:10px;"><input type="checkbox" id="iosOnlineCheck"> Also check for a newer iOS version on the internet (downloads the version list from endoflife.date; nothing about your device is sent)</label>
           <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to scan your local backup offline against Echap's stalkerware indicators. Leave the password blank for a quick app-list check, or enter your backup password to unlock and scan the encrypted <code>Manifest.db</code> in memory (never saved to disk).</div>
         </div>
         <div class="card" id="androidCard" data-mgroup="android">
@@ -882,7 +886,7 @@
     </div>
     <div class="card">
       <h2><span class="h-left">📜 Activity Log <button class="info-btn" onclick="showInfo('logs')">i</button></span>
-        <span class="row"><select id="logPick" onchange="readLog(this.value)" style="max-width:320px;"></select><button class="btn btn-sec btn-sm" onclick="loadLogs()">🔄 Refresh</button><button class="btn btn-sec btn-sm" onclick="copyLog()">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="openThing('logs')">📂 Open Logs</button></span></h2>
+        <span class="row"><select id="logPick" aria-label="Log file" onchange="readLog(this.value)" style="max-width:320px;"></select><button class="btn btn-sec btn-sm" onclick="loadLogs()">🔄 Refresh</button><button class="btn btn-sec btn-sm" onclick="copyLog()">📋 Copy</button><button class="btn btn-sec btn-sm" onclick="openThing('logs')">📂 Open Logs</button></span></h2>
       <p class="small muted" style="margin-top:0;">Everything the toolkit does is written here: scans, every button you click, scripts it ran (with their full output), Recovery Mode, and any errors. If something goes wrong, this is the first place to look, and you can copy it when asking for help.</p>
       <pre id="logBox">No log loaded yet.</pre>
     </div>
@@ -987,13 +991,13 @@ const API_LABELS = {
   '/api/ollama': 'Running local Ollama AI analysis',
   '/api/ai-chat': 'Asking AI Advisor',
   '/api/canary': 'Checking Canary honeypot monitor',
-  '/api/snapshots': 'Loading recovery snapshots',
+  '/api/recovery-list': 'Loading recovery snapshots',
   '/api/family-status': 'Loading Family Plan status',
   '/api/disable-startup': 'Saving snapshot & disabling startup app',
-  '/api/wifi-devices': 'Scanning local Wi-Fi / LAN devices',
+  '/api/wifi-devices': 'Reading devices on your Home network',
   '/api/bluetooth-devices': 'Scanning Bluetooth devices',
   '/api/download-tool': 'Downloading & verifying official security tool',
-  '/api/update-toolkit': 'Downloading latest PC Security Toolkit from GitHub',
+  '/api/update-toolkit': 'Opening the update check',
   '/api/block-local-ip': 'Preparing firewall block rule for LAN IP',
 };
 function loaderHtml(title, sub) {
@@ -1005,7 +1009,7 @@ function updateNetPill() {
   if (!el) return;
   if (!navigator.onLine) {
     el.textContent = '✈️ Offline (local checks only)';
-    el.style.color = 'var(--amber)';
+    el.style.color = 'var(--warn-text)';
     return;
   }
   const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -1117,13 +1121,29 @@ window.addEventListener('unhandledrejection', (ev) => {
 })();
 logEvent('Dashboard opened', { ua: navigator.userAgent, screen: `${screen.width}x${screen.height}` }, 'INFO');
 
-async function api(path, body) {
+// How long the page waits. The server answers one request at a time, so this includes waiting for
+// a scan that is still running. Giving up earlier would report a failure while the work goes on.
+const API_WAIT_MS = {
+  '/api/ai-chat': 310000, '/api/ollama': 130000, 
+  '/api/hack-check': 190000, '/api/ios-backup-info': 130000, '/api/android-backup-info': 130000,
+  '/api/download-tool': 120000,
+  '/api/cache-sizes': 180000, '/api/clean-caches': 310000, 
+};
+// Clicking twice, or opening a tab again, joins the request that is already running. The server
+// answers one request at a time, so copies would only make everything else wait.
+const apiRunning = new Map();
+function api(path, body) {
+  const key = path + '\n' + (body === undefined ? '' : JSON.stringify(body));
+  if (!apiRunning.has(key)) apiRunning.set(key, apiSend(path, body).finally(() => apiRunning.delete(key)));
+  return apiRunning.get(key);
+}
+async function apiSend(path, body) {
   const t0 = performance.now();
   beginBusy(path);
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   // The server waits up to 5 minutes for a local AI; the page must wait at least as long,
   // or it gives up while the answer is still coming.
-  const timeoutMs = (path === '/api/ai-chat') ? 310000 : (path === '/api/ollama') ? 130000 : (path === '/api/diagnostic-bundle') ? 60000 : 25000;
+  const timeoutMs = API_WAIT_MS[path] || 90000;
   const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Toolkit-Token': TOKEN } };
   if (ctrl) opts.signal = ctrl.signal;
@@ -1142,7 +1162,7 @@ async function api(path, body) {
     const isAbort = err && err.name === 'AbortError';
     logEvent(isAbort ? `Request timed out calling ${path}` : `Network error calling ${path}`, String(err), 'ERROR');
     if (isAbort) return { ok: false, message: `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for ${path}.` };
-    throw err;
+    return { ok: false, unreachable: true, message: 'The toolkit server did not answer. Is its window still open? If not, start the toolkit again.' };
   } finally {
     if (tid) clearTimeout(tid);
     endBusy(path, (performance.now() - t0) / 1000);
@@ -1230,6 +1250,33 @@ window.addEventListener('wheel', e => {
   navMove(direction, true);
 }, { passive: true });
 document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.addEventListener('click', () => goTab(b.dataset.tab)));
+// Tabs for keyboards and screen readers: one Tab stop, then arrow keys, Home and End.
+function markTabs(id) {
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(b => {
+    const on = b.dataset.tab === id;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
+}
+(() => {
+  const bar = document.querySelector('nav.tabs'), tabs = [...bar.querySelectorAll('.tab-btn[data-tab]')];
+  bar.setAttribute('aria-label', 'Toolkit sections');
+  tabs.forEach(b => {
+    b.id = b.dataset.tab + 'Btn'; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', b.dataset.tab);
+    const panel = $(b.dataset.tab); panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', b.id);
+  });
+  markTabs('tab1');
+  bar.addEventListener('keydown', e => {
+    const i = tabs.indexOf(document.activeElement); if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return;
+    e.preventDefault(); const next = tabs[(to + tabs.length) % tabs.length]; goTab(next.dataset.tab); next.focus({ preventScroll: true });
+  });
+  // Clickable tiles are not buttons (they hold buttons), so Enter and Space are added here.
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.status-tile.clickable')) { e.preventDefault(); e.target.click(); }
+  });
+})();
 function goTab(id, fromBack) {
   if (!id || !$(id)) return;
   if (id !== currentTabId) {
@@ -1245,7 +1292,7 @@ function goTab(id, fromBack) {
   currentTabId = id;
   updateBackBtn();
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === id));
-  document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  markTabs(id);
   try { sessionStorage.setItem('toolkit-tab', id); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (id === 'tab6') setMobileGroup(currentMobileGroup);
@@ -1387,8 +1434,30 @@ function showInfo(key) {
     <div class="modal-box"><strong>Safety / impact:</strong> ${esc(item.safe)}</div>`;
   $('infoModal').classList.add('open');
 }
-function closeInfo() { $('infoModal').classList.remove('open'); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo(); });
+let infoOpener = null;
+function closeInfo() {
+  if (!$('infoModal').classList.contains('open')) return;
+  $('infoModal').classList.remove('open');
+  if (infoOpener && infoOpener.isConnected) infoOpener.focus({ preventScroll: true });
+  infoOpener = null;
+}
+// Every window opens by adding the 'open' class: move the keyboard into it, and keep it there.
+new MutationObserver(() => {
+  const box = $('infoModal');
+  if (!box.classList.contains('open') || box.contains(document.activeElement)) return;
+  infoOpener = document.activeElement;
+  box.querySelector('.modal-head button').focus({ preventScroll: true });
+}).observe($('infoModal'), { attributes: true, attributeFilter: ['class'] });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') return closeInfo();
+  const box = $('infoModal');
+  if (e.key !== 'Tab' || !box.classList.contains('open')) return;
+  const stops = [...box.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex="0"]')].filter(x => !x.disabled && x.offsetParent);
+  const first = stops[0], last = stops[stops.length - 1]; if (!first) return;
+  if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 // ============================================================================
 // Start-up
@@ -1470,32 +1539,34 @@ const PROTECTS = {
 
 function protectionLists(d) {
   const labels = CONTROL_LABELS[d.platform || platform] || CONTROL_LABELS.Windows;
-  const yes = [], no = [];
-  for (const [lbl, key] of labels) (d.controls && d.controls[key] ? yes : no).push({ lbl, threat: PROTECTS[key] || lbl });
+  const yes = [], no = [], unknown = [];
+  const lists = { protected: yes, exposed: no, unknown };   // 'na' belongs in none of them
+  for (const [lbl, key] of labels) { const list = lists[controlStatus(d, key)]; if (list) list.push({ lbl, threat: PROTECTS[key] || lbl }); }
   if (d.platform === 'Windows' || !d.platform) {
     (d.stickyKeysClean && !(d.ifeoHijacks || []).length ? yes : no).push({ lbl: 'Login-screen backdoor check', threat: 'Sticky Keys / IFEO tricks that bypass the Windows login' });
     if (d.patchDays != null) (d.patchDays <= 45 ? yes : no).push({ lbl: `Windows updates (${d.patchDays} days ago)`, threat: 'Known security holes that updates already fixed' });
     if (d.wifi && d.wifi.connected) (d.wifi.auth !== 'Open' ? yes : no).push({ lbl: `Wi-Fi encryption (${d.wifi.auth})`, threat: 'People nearby reading your Wi-Fi traffic' });
   }
   ((d.riskyExts || []).length ? no : yes).push({ lbl: 'Browser extensions', threat: 'Coupon and adware extensions tracking your browsing' });
-  return { yes, no };
+  return { yes, no, unknown };
 }
 
 function renderProtection() {
   const box = $('protSummary'); if (!box) return;
   if (!lastScan) { box.innerHTML = '<span class="muted">Run a scan first (🔍 Rescan PC at the top).</span>'; return; }
-  const { yes, no } = protectionLists(lastScan);
+  const { yes, no, unknown } = protectionLists(lastScan);
   const li = (x, ok) => `<div class="finding ${ok ? 'OK' : 'HIGH'}"><b>${ok ? '✅' : '⚠️'} ${esc(x.threat)}</b><br><span class="small muted">${esc(x.lbl)}</span></div>`;
   box.innerHTML = `<p style="margin-top:0;">${esc(lastScan.hostname)} - score <b>${esc(lastScan.score)}/100</b> - protected against <b>${yes.length}</b> of <b>${yes.length + no.length}</b> threats checked.</p>
     <div class="grid-2"><div><h3 style="color:var(--ok-text)">Protected from</h3>${yes.map(x => li(x, true)).join('') || '<p class="muted">Nothing yet.</p>'}</div>
     <div><h3 style="color:var(--bad-text)">Not protected from yet</h3>${no.map(x => li(x, false)).join('') || '<p class="muted">Nothing - everything checked is covered!</p>'}
-    ${no.length ? '<p class="small muted">Fix these in ⚙️ Script Builder (pick a profile and click Run), and check 📊 Overview for details.</p>' : ''}</div></div>`;
+    ${no.length ? '<p class="small muted">Fix these in ⚙️ Script Builder (pick a profile and click Run), and check 📊 Overview for details.</p>' : ''}</div></div>${unknown.length ? `<h3>Could not tell</h3><p class="small muted">Windows did not let the toolkit read these, so they count as neither protected nor exposed: ${unknown.map(x => esc(x.lbl)).join(', ')}.</p>` : ''}`;
 }
 
 async function loadLogs() {
   if (!isLocalServer) { $('logBox').textContent = 'Logs need the toolkit server.'; return; }
   const j = await api('/api/logs');
-  const files = j.files || [];
+  if (!j.files) { $('logBox').textContent = j.message || 'The logs could not be loaded.'; return; }
+  const files = j.files;
   const pick = $('logPick'); const cur = pick.value;
   pick.innerHTML = files.map(f => `<option value="${esc(f.name)}">${esc(f.name.replace(/\.log$/, ''))} (${esc(f.sizeKB)} KB)</option>`).join('') || '<option value="">No logs yet</option>';
   if (cur && files.some(f => f.name === cur)) pick.value = cur;
@@ -1504,7 +1575,7 @@ async function loadLogs() {
 async function readLog(file) {
   if (!file) return;
   const j = await api('/api/log-read', { file });
-  const box = $('logBox'); box.textContent = j.text || '(empty)'; box.scrollTop = box.scrollHeight;
+  const box = $('logBox'); box.textContent = j.text || j.message || '(empty)'; box.scrollTop = box.scrollHeight;
 }
 function copyLog() { navigator.clipboard.writeText($('logBox').textContent).then(() => showToast('Copied the log.')); }
 
@@ -1517,7 +1588,7 @@ async function runLiveScan() {
   lastScan = d; platform = d.platform || platform;
 
   const color = d.score >= 85 ? 'var(--green)' : (d.score >= 60 ? 'var(--amber)' : 'var(--red)');
-  $('scoreNum').style.color = color; $('scoreCircle').style.borderColor = color;
+  $('scoreNum').style.color = d.score >= 85 ? 'var(--ok-text)' : (d.score >= 60 ? 'var(--warn-text)' : 'var(--bad-text)'); $('scoreCircle').style.borderColor = color;
   animateScore(Number(d.score) || 0, color);
   $('sysIdentity').textContent = `${d.hostname} - User: ${d.user} (${d.os})`;
   trackScore(d);
@@ -1567,7 +1638,7 @@ async function runLiveScan() {
       ? `<button class="btn btn-primary btn-sm" style="padding:2px 8px;min-height:22px;font-size:.74rem;" onclick="event.stopPropagation();fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')">⚡ Fix</button>`
       : '';
     const sum = det && det.summary ? `<span class="tile-sum">${esc(det.summary)}</span>` : '';
-    return `<div class="status-tile clickable" title="Click for what was found and why" onclick="fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')"><span class="tile-left"><span>${esc(lbl)}${sum}</span> <button class="info-btn" onclick="event.stopPropagation();showInfo('${info}')">i</button></span><span class="row" style="gap:6px;align-items:center;">${fixBtn}<span class="badge ${cls}">${word}</span></span></div>`;
+    return `<div class="status-tile clickable" tabindex="0" role="group" aria-label="${esc(lbl)}: ${word}. Press Enter for details" title="Click for what was found and why" onclick="fixControlMatrixItem('${esc(key)}','${esc(info)}','${esc(lbl)}')"><span class="tile-left"><span>${esc(lbl)}${sum}</span> <button class="info-btn" onclick="event.stopPropagation();showInfo('${info}')">i</button></span><span class="row" style="gap:6px;align-items:center;">${fixBtn}<span class="badge ${cls}">${word}</span></span></div>`;
   }).join('');
 
   renderProtection();
@@ -1586,12 +1657,12 @@ const CONTROL_FIX_SCRIPTS = {
   llmnrOff: {
     label: 'Disable LLMNR Name Spoofing',
     why: 'LLMNR lets anyone on the same Wi-Fi answer mistyped network names and capture your Windows NTLM login hash. Turning it off stops local credential theft.',
-    script: `New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Force | Out-Null\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name 'EnableMulticast' -Type DWord -Value 0\nWrite-Host 'LLMNR disabled.' -ForegroundColor Green`
+    script: `if (-not (Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient')) { New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Force | Out-Null }\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name 'EnableMulticast' -Type DWord -Value 0\nWrite-Host 'LLMNR disabled.' -ForegroundColor Green`
   },
   smb1Off: {
     label: 'Disable Legacy SMBv1',
     why: 'SMBv1 is a 30-year-old file-sharing protocol exploited by WannaCry ransomware. Modern Windows uses SMBv3.',
-    script: `Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart -ErrorAction SilentlyContinue | Out-Null\nSet-SmbServerConfiguration -EnableSMB1Protocol $false -Force -ErrorAction SilentlyContinue\nWrite-Host 'SMBv1 disabled.' -ForegroundColor Green`
+    script: `Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart -ErrorAction SilentlyContinue | Out-Null\nSet-SmbServerConfiguration -EnableSMB1Protocol $false -Force\nWrite-Host 'SMBv1 disabled.' -ForegroundColor Green`
   },
   firewallOn: {
     label: 'Enable Windows Firewall (All Profiles)',
@@ -1601,7 +1672,7 @@ const CONTROL_FIX_SCRIPTS = {
   doSvcHttpOnly: {
     label: 'Disable Windows Update P2P Sharing',
     why: 'Stops your PC from uploading Windows Updates to unknown PCs on local networks or the internet.',
-    script: `New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Force | Out-Null\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Name 'DODownloadMode' -Type DWord -Value 0\nWrite-Host 'Windows Update P2P sharing disabled.' -ForegroundColor Green`
+    script: `if (-not (Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization')) { New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Force | Out-Null }\nSet-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Name 'DODownloadMode' -Type DWord -Value 0\nWrite-Host 'Windows Update P2P sharing disabled.' -ForegroundColor Green`
   },
   rdpOff: {
     label: 'Disable Remote Desktop (RDP)',
@@ -1619,6 +1690,10 @@ const CONTROL_FIX_SCRIPTS = {
     script: `Set-MpPreference -PUAProtection Enabled\nWrite-Host 'Defender PUA blocking enabled.' -ForegroundColor Green`
   }
 };
+// A step that fails stops the fix and says so, instead of ending in a green success line.
+for (const fix of Object.values(CONTROL_FIX_SCRIPTS)) {
+  fix.script = `$ErrorActionPreference = 'Stop'\ntry {\n${fix.script.split('\n').map(l => '    ' + l).join('\n')}\n} catch { Write-Host "NOT done: $($_.Exception.Message)" -ForegroundColor Red }`;
+}
 // Fill the score ring and count the number up from 0, so people notice where the score
 // stops and ask why. Skipped (shown at once) for people who turn off animations in Windows.
 let scoreAnimFrame = 0;
@@ -1723,7 +1798,7 @@ function renderCaches(caches, sizes) {
 async function loadCacheSizes() {
   try {
     const j = await api('/api/cache-sizes');
-    if (lastScan) { lastScan.cacheSizes = j.sizes || {}; renderCaches(lastScan.caches || [], lastScan.cacheSizes); }
+    if (lastScan && j.sizes) { lastScan.cacheSizes = j.sizes; renderCaches(lastScan.caches || [], lastScan.cacheSizes); }
   } catch (e) {}
 }
 
@@ -2124,6 +2199,7 @@ async function switchDiagLogView(mode) {
     pre.textContent = 'Loading the server log...';
     try {
       const j = await api('/api/logs');
+      if (!j.files) throw new Error('no answer');
       const today = (j.files || []).find(f => /^toolkit /.test(f.name));
       const t = today ? await api('/api/log-read', { file: today.name }) : null;
       lines = t && t.text ? t.text.split('\n') : [];
@@ -2287,7 +2363,7 @@ function openSettingsHub() {
         <b>🐛 Report a Bug / 💡 Suggestions &amp; Feedback</b>
         <div class="small muted" style="margin:4px 0 6px;">Makes a diagnostic file (your description + logs, with names, passwords and keys removed), shows it in File Explorer, and opens an email draft to <code>${SUPPORT_EMAIL}</code>. You drag the file into the email and press Send; nothing is sent by the toolkit.</div>
         <div class="row" style="gap:6px;margin-bottom:6px;">
-          <select id="fbKind" style="padding:5px 8px;"><option value="Bug Report">Bug Report</option><option value="Suggestion">Suggestion / Idea</option><option value="Theme Feedback">Theme / UI Feedback</option></select>
+          <select id="fbKind" aria-label="Kind of feedback" style="padding:5px 8px;"><option value="Bug Report">Bug Report</option><option value="Suggestion">Suggestion / Idea</option><option value="Theme Feedback">Theme / UI Feedback</option></select>
           <input type="text" id="fbTitle" placeholder="Short summary..." style="flex:1;min-width:160px;">
         </div>
         <textarea id="fbNotes" rows="3" placeholder="Describe what happened or your suggestion..." style="width:100%;margin-bottom:6px;font-family:inherit;"></textarea>
@@ -2301,10 +2377,10 @@ function openSettingsHub() {
         <div id="fbStatus" class="small muted" style="margin-top:6px;"></div>
       </div>
       <div class="finding LOW">
-        <b>🔄 Updates &amp; One-Click Installer</b>
+        <b>🔄 Updates</b>
         <div class="row" style="margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" id="btnUpdateToolkit" onclick="runToolkitUpdate()">🔄 Update PC Security Toolkit Now</button>
-          <span class="small muted">Preserves <code>Config</code>, <code>Reports</code>, <code>Logs</code> &amp; <code>Tools</code>.</span>
+          <button class="btn btn-primary btn-sm" id="btnUpdateToolkit" onclick="runToolkitUpdate()">🔄 Check for updates</button>
+          <span class="small muted">Asks before it downloads anything, and checks the file before it runs.</span>
         </div>
         <div id="updateToolkitStatus" class="small muted" style="margin-top:6px;"></div>
       </div>
@@ -2515,6 +2591,8 @@ function openAiSettings() {
   </div>`;
   document.querySelectorAll('input[name=aiMode]').forEach(r => { r.checked = r.value === startMode; r.onchange = aiModeChanged; });
   $('aiCustom').value = aiCfg.customBase || '';
+  // The saved key and the privacy tick are for the saved address only.
+  $('aiCustom').oninput = () => { if ($('aiCustom').value.trim().replace(/\/+$/, '') !== (aiCfg.customBase || '')) { $('aiConsent').checked = false; $('aiKey').placeholder = 'Paste the API key for this address'; } };
   $('aiInstructions').value = aiCfg.instructions || '';
   aiModeChanged(true);
   $('infoModal').classList.add('open');
@@ -2564,6 +2642,7 @@ async function loadAiModels() {
   const ids = (j.models || []).slice().sort();
   $('aiModelList').innerHTML = ids.map(id => `<option value="${esc(id)}">`).join('');
   $('aiModelsMsg').textContent = (ids.length ? `${ids.length} models found - click the Model box to pick one.` : 'No models found. For a local AI, download a model first (for example gemma3).')
+    + (j.hiddenCloud ? ` ${j.hiddenCloud} cloud model(s) hidden: they do not run on this PC.` : '')
     + (j.hiddenChinese ? ` ${j.hiddenChinese} Chinese- or Russian-made model(s) hidden.` : '');
   if (!$('aiModel').value && ids.length) $('aiModel').value = ids[0];
 }
@@ -2759,15 +2838,15 @@ async function loadHoneypots() {
       ${a.ai ? `<div class="small" style="margin-top:4px;">🤖 ${esc(a.ai)}</div>` : ''}</div>`).join('') : '<p class="small muted">No alerts yet.</p>';
   const s = j.settings;
   box.innerHTML = `<p class="small muted" style="margin-top:0;">Decoys that nothing legitimate should touch. Windows records a touch and starts the toolkit's alert <b>only then</b>: no background program, no CPU use while you work. Your local AI (if Ollama is running, never a Chinese- or Russian-made model) explains what happened.</p>
-    ${j.partial ? '<p class="small" style="color:var(--amber)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
-    ${j.installed && j.outdated ? `<p class="small" style="color:var(--amber)"><b>Security update:</b> re-arm the honeypots so their alert runs from a folder only administrators can change. <button class="btn btn-sec btn-sm" onclick="setupHoneypots('setup')">🔒 Re-arm honeypots</button></p>` : ''}
+    ${j.partial ? '<p class="small" style="color:var(--warn-text)">Partly set up. Click Set up again to repair, or Remove.</p>' : ''}
+    ${j.installed && j.outdated ? `<p class="small" style="color:var(--warn-text)"><b>Security update:</b> re-arm the honeypots so their alert runs from a folder only administrators can change. <button class="btn btn-sec btn-sm" onclick="setupHoneypots('setup')">🔒 Re-arm honeypots</button></p>` : ''}
     <div class="grid-3">${tiles}</div>
     <div class="row" style="margin-top:10px;">
       ${j.installed ? `<button class="btn btn-sec btn-sm" onclick="testHoneypot()">🧪 Test: trip a decoy</button><button class="btn btn-red btn-sm" onclick="setupHoneypots('remove')">Remove honeypots</button>`
                     : `<button class="btn btn-green btn-sm" onclick="setupHoneypots('setup')">🪤 Set up honeypots</button>`}
     </div>
     <label class="opt-item" style="margin-top:10px;"><input type="checkbox" id="honeyAuto" ${s.autoQuarantine ? 'checked' : ''} onchange="saveHoneySettings()">
-      <span><span class="opt-label">Auto-block if I don't answer within <input type="number" id="honeyCountdown" min="15" max="600" value="${esc(s.countdown)}" style="width:64px" onchange="saveHoneySettings()"> seconds</span>
+      <span><span class="opt-label">Auto-block if I don't answer within <input type="number" id="honeyCountdown" aria-label="Seconds before the quarantine starts" min="15" max="600" value="${esc(s.countdown)}" style="width:64px" onchange="saveHoneySettings()"> seconds</span>
       <span class="opt-sub">Off: an alert only asks. On: an unanswered alert blocks the program or device with a firewall rule. Nothing is deleted; Undo removes the block. This is the one place the toolkit acts without a click, so it is off until you turn it on.</span></span></label>
     ${quar}${alerts}`;
 }
@@ -2888,16 +2967,16 @@ async function runToolkitUpdate() {
   const btn = $('btnUpdateToolkit');
   const st = $('updateToolkitStatus');
   if (!isLocalServer) return needServer();
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Updating...'; }
-  if (st) st.innerHTML = loaderHtml('Downloading latest PC Security Toolkit from GitHub...', 'Your Config, Reports, Logs, and Tools folders are preserved.');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Opening...'; }
+  if (st) st.innerHTML = loaderHtml('Opening the update check...');
   try {
     const j = await api('/api/update-toolkit', {});
-    if (st) st.innerHTML = j.ok ? `<span style="color:var(--ok-text);font-weight:600;">✅ ${esc(j.message)}</span>` : `<span style="color:var(--bad-text);">⚠️ ${esc(j.message || 'Update failed.')}</span>`;
-    showToast(j.message || (j.ok ? 'Updated!' : 'Update failed.'), !j.ok);
+    if (st) st.innerHTML = j.ok ? `<span style="color:var(--ok-text);font-weight:600;">✅ ${esc(j.message)}</span>` : `<span style="color:var(--bad-text);">⚠️ ${esc(j.message || 'Could not open the update check.')}</span>`;
+    showToast(j.message || (j.ok ? 'Opened.' : 'Could not open the update check.'), !j.ok);
   } catch (e) {
     if (st) st.innerHTML = `<span style="color:var(--bad-text);">⚠️ ${esc(String(e))}</span>`;
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🔄 Update PC Security Toolkit Now'; }
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 Check for updates'; }
   }
 }
 let lastWifiGateway = '';
@@ -2914,7 +2993,7 @@ async function scanWifiDevices() {
   const btn = $('btnScanWifi');
   if (!isLocalServer) return needServer();
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
-  if (box) box.innerHTML = loaderHtml('Scanning local Wi-Fi / LAN subnet...', 'Pinging active local addresses and resolving device names (~2–3 seconds).');
+  if (box) box.innerHTML = loaderHtml('Reading devices on your Home network...', 'Uses the devices Windows has already seen and looks up their names. Nothing is sent to other devices.');
   try {
     const j = await api('/api/wifi-devices');
     if (!j || !j.ok) {
@@ -2965,7 +3044,9 @@ async function executeLive() {
 }
 async function shutdownServer() {
   if (!confirm('Stop the toolkit server? You can then close this tab and unplug the USB.')) return;
-  try { await api('/api/shutdown', {}); } catch (e) {}
+  let j;
+  try { j = await api('/api/shutdown', {}); } catch (e) { j = { ok: false, message: 'The server did not answer. It may already be stopped.' }; }
+  if (!j.ok) return showToast(`${j.message || 'The server did not stop.'} If its window is still open, close it before you unplug the USB.`, true);
   $('serverStatus').textContent = 'Server stopped. Safe to close this tab and eject the USB.';
   showToast('Server stopped.');
 }
@@ -3368,7 +3449,7 @@ function downloadIosBackupDoc() {
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
-</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
+</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> ${r.onlineLookup ? 'Read-only; the iOS version list was downloaded from endoflife.date' : '100% Offline, read-only'} (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -3449,7 +3530,7 @@ async function inspectLocalIosBackup() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
   if (box) box.innerHTML = `<div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span>${password ? 'Unlocking encrypted Manifest.db &amp; scanning 15,000+ threat indicators...' : 'Scanning local iPhone backups against Echap + AmnestyTech feeds...'}</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div><div class="small muted">${password ? 'Apple KeyBag decryption runs 10M PBKDF2 rounds locally — this usually takes 3–6 seconds. Stay on this screen.' : 'Reading backup metadata and checking iOS update status — please wait a moment.'}</div></div>`;
   try {
-    const r = await api('/api/ios-backup-info', password ? { password } : {});
+    const r = await api('/api/ios-backup-info', { ...(password ? { password } : {}), online: !!$('iosOnlineCheck')?.checked });
     if (!r || !r.ok) {
       if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect local iPhone backups.')}</div>`;
       return;
@@ -3983,7 +4064,8 @@ async function loadFamily() {
   if (platform !== 'Windows') { $('familyRoot').innerHTML = '<div class="card"><h2>👨‍👩‍👧 Family Plan</h2><p>The Family Plan is for Windows PCs. On a Mac, use System Settings > Screen Time > Content & Privacy (it works like an iPad). On Linux, set a family DNS filter such as 1.1.1.3 in your network settings.</p></div>'; return; }
   $('familyRoot').innerHTML = `<div class="card">${loaderHtml('Loading Family Plan settings & Windows accounts...', 'Checking SafeSearch policies, DNS filters, and bedtime schedules.')}</div>`;
   familyState = await api('/api/family-status');
-  if (familyState.locked) return renderFamilyLock();
+  if (familyState.locked) { renderFamilyLock(); if (familyState.damaged) $('familyRoot').querySelector('p').textContent = familyState.message; return; }
+  if (!familyState.users) { $('familyRoot').innerHTML = `<div class="card"><p>${esc(familyState.message || 'The Family Plan could not be loaded.')}</p><button class="btn btn-sec" onclick="loadFamily()">Try again</button></div>`; return; }
   const s = familyState.settings || {};
   family = JSON.parse(JSON.stringify(DEFAULT_FAMILY));
   Object.assign(family, s); family.safe = Object.assign({}, DEFAULT_FAMILY.safe, s.safe || {});
@@ -4005,7 +4087,7 @@ async function unlockFamily() {
   const j = await api('/api/family-unlock', { pin: $('pinEntry').value });
   if (j.ok) { showToast('Unlocked.'); loadFamily(); } else { showToast(j.message || 'Wrong PIN.', true); $('pinEntry').value = ''; }
 }
-async function lockFamily() { await api('/api/family-lock', {}); showToast('Family Plan locked.'); loadFamily(); }
+async function lockFamily() { const j = await api('/api/family-lock', {}); showToast(j.ok ? 'Family Plan locked.' : `NOT locked. ${j.message || ''}`, !j.ok); if (j.ok) loadFamily(); }
 async function setPin() {
   const pin = prompt('Choose a parent PIN (4 to 8 numbers). Keep it secret from the kids:');
   if (pin === null) return;
@@ -4072,7 +4154,7 @@ function renderFamily() {
           ${st.hasPin ? '<button class="btn btn-sec btn-sm" onclick="lockFamily()">🔒 Lock</button><button class="btn btn-sec btn-sm" onclick="setPin()">Change PIN</button>' : '<button class="btn btn-amber btn-sm" onclick="setPin()">🔑 Set a parent PIN</button>'}
         </span></h2>
       ${statusTiles}
-      ${!st.hasPin ? '<p class="small" style="color:var(--amber);margin-bottom:0;">Tip: set a parent PIN so the kids can\'t open this screen.</p>' : ''}
+      ${!st.hasPin ? '<p class="small" style="color:var(--warn-text);margin-bottom:0;">Tip: set a parent PIN so the kids can\'t open this screen.</p>' : ''}
       <div class="row family-subnav" style="margin-top:12px;">
         ${sub('kids', '👧 Kids & hours')}${sub('block', '🚫 Websites')}${sub('schedules', '⏰ Schedules')}${sub('safe', '🛡️ Safe browsing & DNS')}${sub('test', '🧪 Test my blocks')}${sub('ipad', '📱 iPad / iPhone')}
       </div>
@@ -4243,6 +4325,17 @@ function readFamilyForm() {
 const psq = s => "'" + String(s).replace(/'/g, "''") + "'";
 const psArr = list => list.length ? '@(\n    ' + list.map(psq).join(',\n    ') + '\n)' : '@()';
 
+// Locks $dir to Administrators and SYSTEM. Same lines as Get-ScheduleLockLines in Family Schedule.ps1 (a test keeps them equal).
+const LOCK_FOLDER_LINES = String.raw`function Stop-IfLink($Items) { if (@($Items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'The folder for the toolkit''s protected files is, or contains, a link to another place. Nothing was set up. Delete that link, then try again.' } }
+Stop-IfLink (Get-Item -LiteralPath $dir -Force)
+$lockAcl = New-Object Security.AccessControl.DirectorySecurity
+$lockAcl.SetAccessRuleProtection($true, $false)
+foreach ($r in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) { $lockAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow'))) }
+$lockAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+Set-Acl -LiteralPath $dir -AclObject $lockAcl
+Stop-IfLink (@(Get-Item -LiteralPath $dir -Force) + @(Get-ChildItem -LiteralPath $dir -Recurse -Force))
+icacls.exe $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+if (Get-ChildItem -LiteralPath $dir -Force) { icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null }`;
 function buildFamilyScript() {
   readFamilyForm();
   const sites = new Set(), hosts = new Set();
@@ -4322,9 +4415,18 @@ Write-Host ("Browser rules set: " + $urlRules.Count + " blocked sites and search
 
   L.push('# ---------- 4. Kids\' accounts: sign-in hours, bedtime, Standard account ----------', String.raw`$taskFolder = '\PC Security Toolkit\'
 try { $sch = New-Object -ComObject Schedule.Service; $sch.Connect(); foreach ($t in @($sch.GetFolder('\PC Security Toolkit').GetTasks(1))) { if ($t.Name -like 'Family Bedtime *') { Unregister-ScheduledTask -TaskPath $taskFolder -TaskName $t.Name -Confirm:$false } } } catch {}
-$bedDir = Join-Path $env:ProgramData 'PC Security Toolkit'
+$bedReady = $false
+` + (!family.kids.some(k => k.limit && k.bedtime) ? '' : String.raw`$bedDir = Join-Path $env:ProgramData 'PC Security Toolkit'
 $bedScript = Join-Path $bedDir 'Bedtime.ps1'
-New-Item -ItemType Directory -Path $bedDir -Force | Out-Null
+# Only Administrators and SYSTEM may change files here: the bedtime script runs as SYSTEM.
+try {
+& {
+$ErrorActionPreference = 'Stop'
+$dir = $bedDir
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+` + LOCK_FOLDER_LINES + String.raw`
+if (Test-Path -LiteralPath $bedScript) { Remove-Item -LiteralPath $bedScript -Force }
+}
 @'
 param([string]$User)
 msg.exe $User /TIME:120 "Bedtime in 5 minutes. Save your work now. (Family Plan)" 2>$null
@@ -4336,8 +4438,10 @@ foreach ($line in @(quser.exe 2>$null | Select-Object -Skip 1)) {
         if ($id) { logoff.exe $id }
     }
 }
-'@ | Set-Content -LiteralPath $bedScript -Encoding UTF8
-$admins = @(net localgroup Administrators | Select-Object -Skip 6 | Where-Object { $_ -and $_ -notmatch 'command completed' } | ForEach-Object { $_.Trim() })
+'@ | Set-Content -LiteralPath $bedScript -Encoding UTF8 -ErrorAction Stop
+$bedReady = $true
+} catch { Write-Host "Bedtime sign-out was NOT set up: $($_.Exception.Message)" -ForegroundColor Red }
+`) + String.raw`$admins = @(net localgroup Administrators | Select-Object -Skip 6 | Where-Object { $_ -and $_ -notmatch 'command completed' } | ForEach-Object { $_.Trim() })
 `);
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
   for (const k of family.kids) {
@@ -4350,7 +4454,7 @@ $admins = @(net localgroup Administrators | Select-Object -Skip 6 | Where-Object
       const at = h => `${String(h - 1).padStart(2, '0')}:55`;
       L.push(`$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $bedScript + '" -User ' + ${psq('"' + k.name + '"')})`,
         `$triggers = @((New-ScheduledTaskTrigger -Weekly -DaysOfWeek ${days.join(',')} -At '${at(k.wdTo)}'), (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday,Sunday -At '${at(k.weTo)}'))`,
-        `Register-ScheduledTask -TaskPath $taskFolder -TaskName ${psq('Family Bedtime ' + k.name)} -Action $action -Trigger $triggers -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest) -Force | Out-Null`);
+        `if ($bedReady) { Register-ScheduledTask -TaskPath $taskFolder -TaskName ${psq('Family Bedtime ' + k.name)} -Action $action -Trigger $triggers -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest) -Force | Out-Null }`);
     }
     if (k.standard) L.push(`if ($admins -contains ${n} -and ${n} -ne $env:USERNAME -and @($admins | Where-Object { $_ -ne ${n} }).Count -ge 1) { net localgroup Administrators ${n} /delete | Out-Null; net localgroup Users ${n} /add 2>$null | Out-Null; Write-Host ${psq(k.name + ' is now a Standard account.')} -ForegroundColor Green }`);
     L.push('');
@@ -4383,7 +4487,8 @@ async function loadSnapshots() {
   if (!isLocalServer) { $('snapList').innerHTML = 'Recovery Mode needs the toolkit server. If the dashboard will not start, double-click <code>RECOVERY MODE Windows.bat</code>.'; return; }
   if (platform !== 'Windows') { $('snapList').innerHTML = 'Snapshots and repair tools are for Windows. On a Mac use Time Machine and macOS Recovery (hold the power button on Apple silicon). On Linux use Timeshift snapshots and the recovery option in your boot menu.'; return; }
   const j = await api('/api/recovery-list');
-  const list = j.snapshots || [];
+  if (!j.snapshots) { $('snapList').textContent = j.message || 'The snapshots could not be loaded.'; return; }
+  const list = j.snapshots;
   $('snapList').innerHTML = list.length ? list.map(s => `<div class="snap">
       <span><b>${esc(s.label)}</b><br><span class="small muted">${esc(new Date(s.created).toLocaleString())} - ${esc(s.sizeKB)} KB ${s.elevated ? '' : '- taken without admin (Defender details may be missing)'}</span></span>
       <span class="row"><button class="btn btn-sec btn-sm" data-f="${esc(s.file)}" onclick="previewSnapshot(this.dataset.f)">👁️ Preview</button><button class="btn btn-amber btn-sm" data-f="${esc(s.file)}" data-l="${esc(s.label)}" onclick="restoreSnapshot(this.dataset.f, this.dataset.l)">↩️ Restore</button></span>
@@ -4398,7 +4503,7 @@ async function takeSnapshot() {
 async function previewSnapshot(file) {
   const box = $('previewBox'); box.style.display = 'block'; box.textContent = 'Comparing this PC with the snapshot...';
   const j = await api('/api/recovery-preview', { file });
-  box.textContent = j.output || 'No output.';
+  box.textContent = j.output || j.message || 'No output.';
 }
 async function restoreSnapshot(file, label) {
   if (!confirm(`Put this PC's settings back to "${label}"?\n\nTip: click Preview first to see the changes. The current state is saved first, so this can be undone too.`)) return;

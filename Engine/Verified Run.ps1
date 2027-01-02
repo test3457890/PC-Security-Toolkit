@@ -25,6 +25,14 @@ if ($actual -ne $Sha256.ToLowerInvariant()) {
 }
 $text = [Text.Encoding]::UTF8.GetString($bytes)
 
+# What you read must be what runs: refuse characters that can hide or reorder text in this window.
+if ($text -match '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]|\r(?!\n)') {
+    Write-Host ''
+    Write-Host '  STOPPED: this script has invisible control characters, so this window cannot show exactly what would run.' -ForegroundColor Red
+    Write-Host '  Nothing was run.' -ForegroundColor Red
+    Read-Host '  Press Enter to close' | Out-Null; exit 1
+}
+
 # Network guard: refuse scripts that would disable a service Wi-Fi or networking needs.
 # (Real incident: disabling WinHttpAutoProxySvc took Wi-Fi down at the next restart.)
 # Fails closed: if the guard file is missing, nothing runs.

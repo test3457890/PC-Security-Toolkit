@@ -70,6 +70,7 @@ $Tracked = @(
     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'; Mode = 'values'; Values = @('LmCompatibilityLevel','restrictanonymous') },
     @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'; Mode = 'values'; Values = @('NoDriveTypeAutoRun','NoAutorun') },
     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Remote Assistance'; Mode = 'values'; Values = @('fAllowToGetHelp') },
+    @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'; Mode = 'values'; Values = @('fDenyTSConnections') },
     @{ Path = 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\SystemRestore'; Mode = 'values'; Values = @('SystemRestorePointCreationFrequency') },
     @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy'; Mode = 'values'; Values = @('01','04') },
     @{ Path = 'HKCU:\Software\Microsoft\InputPersonalization'; Mode = 'values'; Values = @('RestrictImplicitTextCollection','RestrictImplicitInkCollection') },
@@ -115,6 +116,9 @@ function Step([string]$Description, [scriptblock]$Action) {
     try { & $Action; Say "  done:  $Description" 'Green' }
     catch { Say "  FAILED: $Description ($($_.Exception.Message))" 'Red' }
 }
+
+# net.exe and bcdedit.exe do not raise errors, so their exit code is checked.
+function Assert-ExitCode([string]$What) { if ($LASTEXITCODE -ne 0) { throw "$What failed (code $LASTEXITCODE)" } }
 
 # Sets a service start type. sc.exe is tried first. Some services (WinHttpAutoProxySvc) refuse
 # configuration changes even from administrators by design; then the Start value is written in the
@@ -342,7 +346,7 @@ function New-Snapshot([string]$SnapLabel) {
         LogonHours  = $hours
         Admins      = @(Get-AdminMembers)
         Tasks       = $tasks
-        HostsBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($HostsPath))
+        HostsBase64 = $(if (Test-Path -LiteralPath $HostsPath) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($HostsPath)) } else { '' })
     }
 
     New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
@@ -351,6 +355,16 @@ function New-Snapshot([string]$SnapLabel) {
     if (-not $safe) { $safe = 'Snapshot' }
     $file = Join-Path $BackupDir ("{0} {1}.json" -f (Get-Date -Format 'yyyy-MM-dd HH-mm-ss'), $safe)
     $snap | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file -Encoding UTF8
+    # Only a snapshot that can be read back counts (full or read-only drive).
+    try { if (([IO.File]::ReadAllText($file) | ConvertFrom-Json -ErrorAction Stop).Format -eq $snap.Format) { return $file } } catch {}
+    if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    return $null
+}
+
+# Before any change made here. $null means: stop, nothing may be changed.
+function Save-SafetySnapshot([string]$SnapLabel) {
+    $file = New-Snapshot $SnapLabel
+    if (-not $file) { Write-Host 'The current state could not be saved, so nothing was changed. Check free space on the toolkit drive, then try again.' -ForegroundColor Red }
     return $file
 }
 
@@ -370,15 +384,21 @@ function Restore-Snapshot([string]$Path) {
     Say "Snapshot: $($snap.Label)   (taken $($snap.Created))" 'Cyan'
     if ($DryRun) { Say 'PREVIEW ONLY - nothing will be changed.' 'Yellow' }
     else {
-        $before = New-Snapshot "Before restoring $($snap.Label)"
+        $before = Save-SafetySnapshot "Before restoring $($snap.Label)"
+        if (-not $before) { return }
         Say "Safety net: the current state was saved first ($([IO.Path]::GetFileName($before)))" 'DarkGray'
     }
 
     Say ''; Say '[Registry settings]' 'Cyan'
+    # The file is not trusted to choose what is written: only settings this toolkit changes are restored.
+    $known = @{}; foreach ($t in $Tracked) { $known[$t.Path] = $t }
     foreach ($r in $snap.Registry) {
-        $p = $r.Path
+        $p = [string]$r.Path
+        $rule = $known[$p]
+        if (-not $rule) { Say "  skip: $p is not a setting this toolkit changes" 'Yellow'; continue }
+        $keyMode = if ($r.Mode -eq $rule.Mode) { $rule.Mode } elseif ($rule.Mode -eq 'readd') { 'readd' } else { 'values' }
         $exists = Test-Path -LiteralPath $p
-        if ($r.Mode -eq 'key') {
+        if ($keyMode -eq 'key') {
             if (-not $r.Exists) {
                 if ($exists) { Step "Remove $p" { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop } }
                 continue
@@ -395,12 +415,13 @@ function Restore-Snapshot([string]$Path) {
         }
         foreach ($d in @($r.Data)) {
             if (-not $d.Name) { continue }
+            if ($rule.Mode -eq 'values' -and $rule.Values -notcontains $d.Name) { Say "  skip: $p\$($d.Name) is not a setting this toolkit changes" 'Yellow'; continue }
             $cur = Get-ValueState $p $d.Name
             if ($d.Exists) {
                 if ((Get-Fingerprint $cur) -ne (Get-Fingerprint $d)) {
                     Step "Set $p\$($d.Name) = $($d.Value)" { Set-RegValue $p $d.Name $d.Kind $d.Value }
                 }
-            } elseif ($cur -and $r.Mode -ne 'readd') {
+            } elseif ($cur -and $keyMode -ne 'readd') {
                 Step "Remove $p\$($d.Name)" { Remove-ItemProperty -LiteralPath $p -Name $d.Name -Force -ErrorAction Stop }
             }
         }
@@ -409,6 +430,8 @@ function Restore-Snapshot([string]$Path) {
     Say ''; Say '[Windows services]' 'Cyan'
     foreach ($s in @($snap.Services)) {
         if (-not $s.Exists) { continue }
+        if ($TrackedServices -notcontains $s.Name) { Say "  skip: service $($s.Name) is not one this toolkit changes" 'Yellow'; continue }
+        if ($s.StartMode -eq 'Disabled' -and $NetworkCriticalServices -and $NetworkCriticalServices.Contains($s.Name)) { Say "  skip: $($s.Name) was off in this snapshot, but networking needs it. Left as it is." 'Yellow'; continue }
         $svc = Get-ServiceState $s.Name
         if (-not $svc) { continue }
         if ($svc.StartMode -ne $s.StartMode -or [bool]$svc.Delayed -ne [bool]$s.Delayed) {
@@ -423,7 +446,7 @@ function Restore-Snapshot([string]$Path) {
     foreach ($n in @($snap.NetBios)) {
         $a = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "SettingID='$($n.Id)'" -ErrorAction SilentlyContinue
         if ($a -and $a.TcpipNetbiosOptions -ne $n.Value -and $null -ne $n.Value) {
-            Step "NetBIOS on '$($n.Name)' -> $($n.Value)" { Invoke-CimMethod -InputObject $a -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]$n.Value } | Out-Null }
+            Step "NetBIOS on '$($n.Name)' -> $($n.Value)" { $done = Invoke-CimMethod -InputObject $a -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]$n.Value } -ErrorAction Stop; if ($done.ReturnValue -notin 0, 1) { throw "Windows refused it (code $($done.ReturnValue))" } }
         }
     }
     foreach ($d in @($snap.Dns)) {
@@ -487,12 +510,15 @@ function Restore-Snapshot([string]$Path) {
         if ($now -ne $h.Hours) {
             $arg = ConvertTo-TimesArg $h.Hours
             if ($null -eq $arg) { Say "  skip: could not read the old sign-in hours for $($h.User) ($($h.Hours))" 'Yellow'; continue }
-            Step "Sign-in hours for $($h.User) -> $(if ($h.Hours) { $h.Hours } else { 'All' })" { net user "$($h.User)" "/times:$arg" | Out-Null }
+            Step "Sign-in hours for $($h.User) -> $(if ($h.Hours) { $h.Hours } else { 'All' })" { net user "$($h.User)" "/times:$arg" | Out-Null; Assert-ExitCode 'net user' }
         }
     }
     $nowAdmins = @(Get-AdminMembers)
     foreach ($m in @($snap.Admins)) {
-        if ($nowAdmins -notcontains $m) { Step "Give admin rights back to $m" { net localgroup Administrators "$m" /add | Out-Null } }
+        if ($nowAdmins -contains $m) { continue }
+        # A snapshot is an ordinary file, so making someone an administrator needs its own yes.
+        if (-not $DryRun -and (Read-Host "  Give administrator rights back to '$m'? Only answer Y if you know this account (Y/N)") -notmatch '^[Yy]$') { Say "  skip: $m was not made an administrator" 'Yellow'; continue }
+        Step "Give admin rights back to $m" { net localgroup Administrators "$m" /add | Out-Null; Assert-ExitCode 'net localgroup' }
     }
     $keepTasks = @($snap.Tasks)
     foreach ($tn in @(Get-ToolkitTasks)) {
@@ -538,7 +564,7 @@ function Remove-FamilyPlan {
         Step "Remove Family task '$tn'" { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $name -Confirm:$false -ErrorAction Stop }
     }
     foreach ($k in ($kids | Where-Object { $_ } | Select-Object -Unique)) {
-        if ((Get-LogonHours $k) -and (Get-LogonHours $k) -ne 'All') { Step "Sign-in hours for $k -> any time" { net user "$k" /times:all | Out-Null } }
+        if ((Get-LogonHours $k) -and (Get-LogonHours $k) -ne 'All') { Step "Sign-in hours for $k -> any time" { net user "$k" /times:all | Out-Null; Assert-ExitCode 'net user' } }
     }
     Remove-FamilyScheduleBlock
     if (Test-Path -LiteralPath (Join-Path $ProgramDataDir 'Family Schedule.ps1')) {
@@ -650,9 +676,11 @@ function Invoke-Tool([string]$Which) {
         'Repair' {
             Say 'Step 1 of 2: DISM is repairing the Windows component store (can take 10-20 minutes)...' 'Cyan'
             DISM.exe /Online /Cleanup-Image /RestoreHealth
+            $dismCode = $LASTEXITCODE
             Say 'Step 2 of 2: System File Checker is repairing Windows files...' 'Cyan'
             sfc.exe /scannow
-            Say 'Repair finished. Restart the PC when you can.' 'Green'
+            if ($dismCode -in 0, 3010) { Say 'Repair finished. Read the File Checker result above, then restart the PC when you can.' 'Green' }
+            else { Say "DISM could not finish the repair (code $dismCode). Read the messages above." 'Red' }
         }
         'NetReset' {
             Say 'Resetting Winsock, TCP/IP and the DNS cache...' 'Cyan'
@@ -663,19 +691,25 @@ function Invoke-Tool([string]$Which) {
         }
         'HostsReset' {
             $copy = Join-Path $BackupDir ("hosts backup {0}.txt" -f (Get-Date -Format 'yyyy-MM-dd HH-mm-ss'))
-            New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-            Copy-Item -LiteralPath $HostsPath -Destination $copy -Force
-            attrib.exe -r $HostsPath 2>$null | Out-Null
-            [IO.File]::WriteAllText($HostsPath, $DefaultHosts + "`r`n", [Text.Encoding]::ASCII)
-            ipconfig.exe /flushdns | Out-Null
-            Say "Hosts file is back to the Windows default. Old copy saved to: $copy" 'Green'
+            try {
+                New-Item -ItemType Directory -Path $BackupDir -Force -ErrorAction Stop | Out-Null
+                if (Test-Path -LiteralPath $HostsPath) { Copy-Item -LiteralPath $HostsPath -Destination $copy -Force -ErrorAction Stop }
+            } catch { Say "The hosts file could not be backed up, so it was not changed: $($_.Exception.Message)" 'Red'; return }
+            try {
+                attrib.exe -r $HostsPath 2>$null | Out-Null
+                [IO.File]::WriteAllText($HostsPath, $DefaultHosts + "`r`n", [Text.Encoding]::ASCII)
+                ipconfig.exe /flushdns | Out-Null
+                Say "Hosts file is back to the Windows default. Old copy saved to: $copy" 'Green'
+            } catch { Say "The hosts file could not be reset: $($_.Exception.Message)" 'Red' }
         }
         'NetOff' {
-            Get-NetAdapter -Physical | Disable-NetAdapter -Confirm:$false
+            try { Get-NetAdapter -Physical -ErrorAction Stop | Disable-NetAdapter -Confirm:$false -ErrorAction Stop }
+            catch { Say "NOT all adapters are off: $($_.Exception.Message) Unplug the cable or turn Wi-Fi off by hand." 'Red'; return }
             Say 'All network adapters are OFF. Run "Restore internet" (NetOn) to turn them back on.' 'Yellow'
         }
         'NetOn' {
-            Get-NetAdapter -Physical | Enable-NetAdapter -Confirm:$false
+            try { Get-NetAdapter -Physical -ErrorAction Stop | Enable-NetAdapter -Confirm:$false -ErrorAction Stop }
+            catch { Say "Not all adapters came back on: $($_.Exception.Message)" 'Red'; return }
             Say 'Network adapters are back ON.' 'Green'
         }
         'WinRE' {
@@ -684,11 +718,13 @@ function Invoke-Tool([string]$Which) {
         }
         'SafeOn' {
             bcdedit.exe /set '{current}' safeboot network | Out-Null
+            if ($LASTEXITCODE -ne 0) { Say "Windows did not accept the Safe Mode setting (code $LASTEXITCODE). Nothing was changed." 'Red'; return }
             Say 'Next restart will boot into Safe Mode with Networking.' 'Yellow'
             Say 'To go back to normal: double-click "RECOVERY MODE Windows.bat" on the USB and pick "Leave Safe Mode".' 'Yellow'
         }
         'SafeOff' {
             bcdedit.exe /deletevalue '{current}' safeboot | Out-Null
+            if ($LASTEXITCODE -ne 0) { Say "Windows could not turn Safe Mode off (code $LASTEXITCODE). It may already be off. To check: run msconfig and look at the Boot tab." 'Yellow'; return }
             Say 'Safe Mode is turned off. The next restart will be a normal start.' 'Green'
         }
     }
@@ -738,9 +774,9 @@ function Show-Menu {
                     if ($script:Changes -gt 0 -and (Read-Host 'Apply these changes? (Y/N)') -match '^[Yy]') { $script:Changes = 0; Restore-Snapshot $file }
                 }
             }
-            '2'  { if ((Read-Host 'Undo every toolkit change on this PC? (Y/N)') -match '^[Yy]') { New-Snapshot 'Before Windows defaults' | Out-Null; $script:Changes = 0; Set-WindowsDefaults } }
-            '3'  { New-Snapshot 'Before removing Family Plan' | Out-Null; $script:Changes = 0; Remove-FamilyPlan; Say 'Family Plan is off.' 'Green' }
-            '4'  { $l = Read-Host 'Name for this snapshot'; if (-not $l) { $l = 'Manual snapshot' }; Write-Host "Saved: $(New-Snapshot $l)" -ForegroundColor Green }
+            '2'  { if ((Read-Host 'Undo every toolkit change on this PC? (Y/N)') -match '^[Yy]') { if (Save-SafetySnapshot 'Before Windows defaults') { $script:Changes = 0; Set-WindowsDefaults } } }
+            '3'  { if (Save-SafetySnapshot 'Before removing Family Plan') { $script:Changes = 0; Remove-FamilyPlan; Say 'Family Plan removal finished. Lines marked FAILED above still need attention.' 'Green' } }
+            '4'  { $l = Read-Host 'Name for this snapshot'; if (-not $l) { $l = 'Manual snapshot' }; $f = New-Snapshot $l; if ($f) { Write-Host "Saved: $f" -ForegroundColor Green } else { Write-Host 'The snapshot could not be saved. Check free space on the toolkit drive.' -ForegroundColor Red } }
             '5'  { Invoke-Tool 'RestorePoint' }
             '6'  { Invoke-Tool 'SystemRestore' }
             '7'  { Invoke-Tool 'Repair' }
@@ -776,7 +812,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 switch ($Mode) {
-    'Snapshot' { $f = New-Snapshot $Label; if ($Quiet) { $f } else { Say "Snapshot saved: $f" 'Green' } }
+    'Snapshot' { $f = New-Snapshot $Label; if (-not $f) { Say 'The snapshot could not be saved. Check free space on the toolkit drive.' 'Red'; exit 1 }; if ($Quiet) { $f } else { Say "Snapshot saved: $f" 'Green' } }
     'List' {
         foreach ($s in Get-SnapshotList) { $s.BaseName }
     }
@@ -784,8 +820,8 @@ switch ($Mode) {
         if (-not $DryRun) { Assert-Admin; Start-RecoveryLog }
         Restore-Snapshot $SnapshotPath
     }
-    'Defaults'     { Assert-Admin; Start-RecoveryLog; New-Snapshot 'Before Windows defaults' | Out-Null; Set-WindowsDefaults }
-    'RemoveFamily' { Assert-Admin; Start-RecoveryLog; New-Snapshot 'Before removing Family Plan' | Out-Null; Remove-FamilyPlan; Say ''; Say 'Family Plan is off. Restart browsers to finish.' 'Green' }
+    'Defaults'     { Assert-Admin; Start-RecoveryLog; if (Save-SafetySnapshot 'Before Windows defaults') { Set-WindowsDefaults } }
+    'RemoveFamily' { Assert-Admin; Start-RecoveryLog; if (Save-SafetySnapshot 'Before removing Family Plan') { Remove-FamilyPlan; Say ''; Say 'Family Plan removal finished. Lines marked FAILED above still need attention. Restart browsers to finish.' 'Green' } }
     'Menu'         { Assert-Admin; Start-RecoveryLog; Show-Menu }
     default        { Assert-Admin; Start-RecoveryLog; Invoke-Tool $Mode }
 }

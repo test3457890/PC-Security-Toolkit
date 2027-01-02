@@ -65,6 +65,7 @@ function Test-InstalledApp($rootDir) {
 
 $lock = $null
 $stage = $null
+$keepStage = $false
 $status = 0
 
 try {
@@ -126,6 +127,7 @@ try {
             # the big downloads you chose (offline voice, GeoIP, MAC makers, adb tools). Keep in step with
             # Get-InstallDataFolders in Installer\Install Steps.ps1 (a test checks this).
             $preserveDirs = @('Reports', 'Config', 'Logs', 'Backups', 'Tools\Offline Voice', 'Tools\GeoIP', 'Tools\MacVendors', 'Tools\adb', 'Tools\androidqf')
+            $backupDir = $null
             if (Test-Path -LiteralPath $appDir -PathType Container) {
                 foreach ($sub in $preserveDirs) {
                     $existingSub = Join-Path $appDir $sub
@@ -140,8 +142,21 @@ try {
                 [IO.Directory]::Move($appDir, $backupDir)
             }
 
-            [IO.Directory]::Move($stagedApp, $appDir)
-            Test-InstalledApp $appDir
+            try {
+                [IO.Directory]::Move($stagedApp, $appDir)
+                Test-InstalledApp $appDir
+            } catch {
+                # Put the working version back. It holds your reports, settings and recovery backups.
+                $why = $_.Exception.Message
+                if (-not $backupDir) { throw }
+                $keepStage = $true
+                try {
+                    if (Test-Path -LiteralPath $appDir) { [IO.Directory]::Move($appDir, (Join-Path $stage 'failed-app')) }
+                    [IO.Directory]::Move($backupDir, $appDir)
+                    $keepStage = $false
+                } catch { throw "$why The previous version is safe in: $backupDir" }
+                throw "$why The previous version was put back."
+            }
 
             $meta = @{
                 source_url   = $zipUrl
@@ -209,7 +224,7 @@ try {
     [Console]::Error.WriteLine('Setup did not finish. Resolve the error above and run setup again.')
     $status = 1
 } finally {
-    if ($stage -and (Split-Path -LiteralPath $stage) -eq $install -and (Test-Path -LiteralPath $stage)) {
+    if ($stage -and -not $keepStage -and (Split-Path -LiteralPath $stage) -eq $install -and (Test-Path -LiteralPath $stage)) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($lock) { $lock.Dispose() }

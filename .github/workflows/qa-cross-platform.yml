@@ -1,0 +1,130 @@
+name: QA cross-platform campaign
+# Wider than guest-checks.yml, and not required for a merge. Runs on build/qa- branches or by hand.
+# Every job has a time limit, because Mac runners have stalled before. Nothing here is published.
+on:
+  push:
+    branches: ['build/qa-**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        # There is no hosted Windows 10. windows-11-arm is real Windows 11; the other two are Windows Server.
+        os: [windows-11-arm, windows-2025, windows-2022]
+        shell: [powershell.exe, pwsh.exe]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PCST_QA_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: What this is
+        shell: pwsh
+        run: |
+          $v = & $env:PCST_QA_SHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          "$((Get-CimInstance Win32_OperatingSystem).Caption) build $([Environment]::OSVersion.Version.Build) $env:PROCESSOR_ARCHITECTURE, PowerShell $v, $(python --version)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Every PowerShell suite in this PowerShell
+        shell: pwsh
+        run: |
+          $bad = 0
+          $names = Select-String '.github/workflows/guest-checks.yml' -Pattern '\./(Tests/[^"]+\.ps1)"' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -notmatch 'Probe' } | Select-Object -Unique
+          foreach ($n in $names) {
+            $out = & $env:PCST_QA_SHELL -NoProfile -ExecutionPolicy Bypass -File $n 2>&1 | Out-String
+            if ($LASTEXITCODE -or $out -match '\bFAIL\b') { $bad++; "FAIL $n"; $out } else { "PASS $n" }
+          }
+          if ($bad) { exit 1 }
+      - name: Real folder permissions (this runner is discarded afterwards)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          PCST_DISPOSABLE_WINDOWS: '1'
+        run: '& $env:PCST_QA_SHELL -NoProfile -ExecutionPolicy Bypass -File "Tests/System Folder Tests.ps1"; exit $LASTEXITCODE'
+      - name: Owner server, installer and Verified Run regression tests
+        if: ${{ !cancelled() }}
+        run: |
+          python -m unittest discover -v -s Tests -p "test_owner_server_safety.py"
+          if ($LASTEXITCODE) { exit 1 }
+          python -m unittest discover -v -s Tests -p "test_setup_and_run_safety.py"
+        shell: pwsh
+      - name: Monkey tester, API and dashboard
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $bad = 0
+          python Tests/monkey_api.py --target owner --seed 64 65 --steps 300 --out monkey; if ($LASTEXITCODE) { $bad++ }
+          python Tests/monkey_api.py --target guest --seed 64 --steps 300 --out monkey; if ($LASTEXITCODE) { $bad++ }
+          foreach ($target in 'owner', 'guest') {
+            python Tests/monkey_ui.py --target $target --seed 64 --seconds 60 --out monkey
+            if ($LASTEXITCODE -eq 3) { "| dashboard, $target | NOT TESTED (no browser) |" >> $env:GITHUB_STEP_SUMMARY } elseif ($LASTEXITCODE) { $bad++ }
+          }
+          if ($bad) { exit 1 }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: monkey ${{ matrix.os }} ${{ matrix.shell }}
+          path: monkey
+          if-no-files-found: ignore
+  mac-and-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is Apple Silicon, macos-15-intel is Intel.
+        os: [macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: What this is
+        run: echo "$(uname -srm) $(sw_vers 2>/dev/null | tr '\n' ' ' || true) $(python3 --version)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Full Python suite (Windows-only tests skip themselves)
+        run: python3 -m unittest discover -s Tests -p "test_*.py"
+      - name: The launcher a person double-clicks starts a working server
+        if: ${{ !cancelled() }}
+        run: python3 Tests/unix_launcher_smoke.py
+      - name: Monkey tester, API and dashboard
+        if: ${{ !cancelled() }}
+        run: |
+          python3 Tests/monkey_api.py --target unix --seed 64 65 66 --steps 400 --out monkey
+          python3 Tests/monkey_ui.py --target unix --seed 64 --seconds 60 --out monkey || { code=$?; [ $code = 3 ] && echo "dashboard NOT TESTED (no browser)" >> "$GITHUB_STEP_SUMMARY" || exit $code; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: monkey ${{ matrix.os }}
+          path: monkey
+          if-no-files-found: ignore
+  linux-distros:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:12', get: 'apt-get update -q && apt-get install -y -q python3' }
+          - { image: 'fedora:latest', get: 'dnf install -y -q python3' }
+          - { image: 'archlinux:latest', get: 'pacman -Sy --noconfirm python' }
+          - { image: 'opensuse/tumbleweed:latest', get: 'zypper -n install python3' }
+          - { image: 'alpine:latest', get: 'apk add --no-cache python3 bash' }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Server, launcher and API monkey in ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} sh -c '${{ matrix.get }} >/dev/null && cp -r /src /app && cd /app && . /etc/os-release && echo "$PRETTY_NAME $(python3 --version)" && python3 -m unittest discover -s Tests -p "test_unix_server_reliability.py" && python3 Tests/unix_launcher_smoke.py && python3 Tests/monkey_api.py --target unix --seed 64 --steps 400' | tee result.txt
+          exit ${PIPESTATUS[0]}

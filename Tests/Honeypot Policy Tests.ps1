@@ -104,6 +104,22 @@ Assert ($setup.Contains("Copy-Item -LiteralPath 'X:\App\Logs\PC\honeypot quarant
 . (Join-Path $root 'Engine\Family Schedule.ps1')
 Assert (((Get-LockedFolderLines) -join "`n") -ceq ((Get-ScheduleLockLines) -join "`n")) 'Family Schedule locks its folder the same way'
 Assert ($setup -match 'NotContentIndexed') 'decoys left out of Windows Search'
+# The registry part of the setup, run with stand-ins: the real registry is never touched.
+$from = $setup.IndexOf('# 3. Decoy saved password'); $part = $setup.Substring($from, $setup.IndexOf('# 4. Decoy account') - $from)
+foreach ($case in @(@{ name = 'no such session yet'; there = $false; proxy = $null; writes = $true }, @{ name = 'your own session with that name'; there = $true; proxy = 'mine'; writes = $false }, @{ name = 'your own session without a password'; there = $true; proxy = $null; writes = $false }, @{ name = 'the decoy from last time'; there = $true; proxy = 'decoy-not-a-real-password'; writes = $true })) {
+    $wrote = & {
+        function Test-Path { $case.there }
+        function Get-ItemProperty { if ($case.there) { [pscustomobject]@{ ProxyPassword = $case.proxy } } }
+        function New-Item { 'write' }
+        function Set-ItemProperty { 'write' }
+        function Get-Acl { New-Object Security.AccessControl.RegistrySecurity }
+        function Set-Acl { 'write' }
+        function Write-Host { }
+        $state = @{}
+        & ([scriptblock]::Create("$part`n`$null = `$state; if (`$state.registry) { 'recorded' }"))
+    }
+    Assert ([bool]$wrote -eq $case.writes) "registry decoy, $($case.name): $(if ($case.writes) { 'placed' } else { 'left alone' })"
+}
 $remove = Get-HoneypotRemoveScript $paths
 $err = $null; [void][Management.Automation.PSParser]::Tokenize($remove, [ref]$err)
 Assert (@($err).Count -eq 0) 'remove script parses'

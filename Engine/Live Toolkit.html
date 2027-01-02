@@ -771,6 +771,7 @@
             <input type="password" id="iosBackupPw" placeholder="Optional: backup password for deep Manifest.db check (never saved)" style="flex:1;min-width:220px;" autocomplete="off" onkeydown="if(event.key==='Enter') inspectLocalIosBackup()">
             <button class="btn btn-sec btn-sm" type="button" onclick="const i=$('iosBackupPw'); i.type=(i.type==='password'?'text':'password');">👁️ Show</button>
           </div>
+          <label class="small" style="display:block;margin-bottom:10px;"><input type="checkbox" id="iosOnlineCheck"> Also check for a newer iOS version on the internet (downloads the version list from endoflife.date; nothing about your device is sent)</label>
           <div id="appleBox" class="muted small">Click <b>Inspect Local iPhone Backup</b> to scan your local backup offline against Echap's stalkerware indicators. Leave the password blank for a quick app-list check, or enter your backup password to unlock and scan the encrypted <code>Manifest.db</code> in memory (never saved to disk).</div>
         </div>
         <div class="card" id="androidCard" data-mgroup="android">
@@ -3448,7 +3449,7 @@ function downloadIosBackupDoc() {
   #globalBusyBar { position: sticky; top: 0; z-index: 90; display: none; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
   #globalBusyBar.show { display: flex; }
   .net-pill { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
-</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> 100% Offline, read-only (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
+</style></head><body><h1>PC Security Toolkit &mdash; Local iPhone Backup Report</h1><p><b>Generated:</b> ${esc(now)} &middot; <b>Mode:</b> ${r.onlineLookup ? 'Read-only; the iOS version list was downloaded from endoflife.date' : '100% Offline, read-only'} (no data uploaded, password never stored)</p>${rows}<p style="color:#6b7280;font-size:9.5pt;margin-top:18px;">Note: A clean check cannot rule out iCloud account access or zero-day spyware. Complete the Apple Safety Checklist as well.</p></body></html>`;
   const blob = new Blob(['\ufeff' + docHtml], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -3529,7 +3530,7 @@ async function inspectLocalIosBackup() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning...'; }
   if (box) box.innerHTML = `<div class="pcst-loader"><div class="pcst-loader-row"><span class="pcst-spin"></span><span>${password ? 'Unlocking encrypted Manifest.db &amp; scanning 15,000+ threat indicators...' : 'Scanning local iPhone backups against Echap + AmnestyTech feeds...'}</span></div><div class="pcst-bar"><div class="pcst-bar-fill"></div></div><div class="small muted">${password ? 'Apple KeyBag decryption runs 10M PBKDF2 rounds locally — this usually takes 3–6 seconds. Stay on this screen.' : 'Reading backup metadata and checking iOS update status — please wait a moment.'}</div></div>`;
   try {
-    const r = await api('/api/ios-backup-info', password ? { password } : {});
+    const r = await api('/api/ios-backup-info', { ...(password ? { password } : {}), online: !!$('iosOnlineCheck')?.checked });
     if (!r || !r.ok) {
       if (box) box.innerHTML = `<div class="finding MEDIUM">${esc((r && r.message) || 'Could not inspect local iPhone backups.')}</div>`;
       return;

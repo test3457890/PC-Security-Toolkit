@@ -252,6 +252,16 @@ class ElevatedChanges(OwnerServerCase):
 
 
 class HonestResults(OwnerServerCase):
+    def test_clean_caches_says_what_it_had_to_leave(self):
+        temp = self.server.home / "AppData/Local/Temp"
+        (temp / "free.tmp").write_text("x", encoding="utf-8")
+        with open(temp / "in use.tmp", "w", encoding="utf-8") as held:
+            held.write("x"); held.flush()
+            message = self.server.post("/api/clean-caches")[1]["message"]
+        self.assertFalse((temp / "free.tmp").exists())
+        self.assertTrue((temp / "in use.tmp").exists())
+        self.assertRegex(message, r"[1-9]\d* item\(s\) are in use or protected and were left alone")
+
     def test_open_reports_a_failed_launch(self):
         self.assertTrue(self.server.post("/api/open", {"what": "security"})[1]["ok"])
         self.server.flags(launchFails=True)
@@ -363,6 +373,25 @@ class NetworkRules(OwnerServerCase):
     def test_no_network_is_refused(self):
         self.server.flags(neighbors=self.NEIGHBORS, network="none")
         self.assertFalse(self.server.get("/api/wifi-devices")[1]["ok"])
+
+
+class IphoneCheck(OwnerServerCase):
+    def test_the_version_list_is_downloaded_only_when_asked_for(self):
+        helper = self.server.root / "helper.py"  # the real helper, with the download replaced
+        source = next(self.server.root.rglob("ios_backup_info.py")).read_text(encoding="utf-8")
+        helper.write_text("import urllib.request\ndef asked(*a, **k):\n    print('ASKED')\n    raise OSError('mocked')\nurllib.request.urlopen = asked\n" + source.replace("from __future__ import annotations", ""), encoding="utf-8")
+        env = dict(os.environ, USERPROFILE=str(self.server.home), APPDATA=str(self.server.home / "AppData/Roaming"))
+        for extra, asked in (([], False), (["--online"], True)):
+            run = subprocess.run([sys.executable, "-I", str(helper), "", *extra], input="", capture_output=True, text=True, env=env, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual("ASKED" in run.stdout, asked, extra)
+
+    def test_the_page_must_ask_for_it(self):
+        for body, asked in (({}, False), ({"online": False}, False), ({"online": "yes"}, False), ({"online": True}, True)):
+            answer = self.server.post("/api/ios-backup-info", body)[1]
+            if "python.org" in answer["message"]:
+                self.skipTest("no Python from python.org on this PC")
+            self.assertEqual("--online" in self.server.calls("Invoke-ToolWithInput")[-1]["args"], asked, body)
 
 
 class AiPrivacy(OwnerServerCase):

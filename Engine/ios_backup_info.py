@@ -373,7 +373,9 @@ def main() -> int:
 
     ioc_feeds, ioc_tokens = load_stix_feeds(config_arg)
     total_ioc_count = sum(f["count"] for f in ioc_feeds)
-    ios_releases = fetch_ios_release_table()
+    # Nothing leaves this PC unless the person ticked the box for it.
+    online = "--online" in sys.argv[2:]
+    ios_releases = fetch_ios_release_table() if online else []
 
     backups = []
     for root in roots:
@@ -429,6 +431,7 @@ def main() -> int:
 
     print(json.dumps({
         "ok": True,
+        "onlineLookup": online,
         "iocLoaded": total_ioc_count > 0,
         "iocCount": total_ioc_count,
         "iocFeeds": ioc_feeds,

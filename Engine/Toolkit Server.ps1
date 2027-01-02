@@ -1844,7 +1844,8 @@ try {
                     $iocFile = Join-Path $configDir 'ioc.stix2'
                     $pw = if ($body -and $body.password) { [string]$body.password } else { '' }
                     try {
-                        $run = Invoke-ToolWithInput $py "-I `"$helper`" `"$iocFile`"" $pw 120000
+                        $online = if ($body -and $body.online -is [bool] -and $body.online) { ' --online' } else { '' }
+                        $run = Invoke-ToolWithInput $py "-I `"$helper`" `"$iocFile`"$online" $pw 120000
                         $parsed = $run.out | ConvertFrom-Json
                         if ($null -eq $parsed) { throw "the helper gave no result ($($run.err))" }
                         Send-Json $res $parsed
